@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quizmass host</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,800;1,600&family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  body { display: flex; justify-content: center; }
+  .app {
+    width: 100%; max-width: 1180px; min-height: 100%;
+    padding: 18px clamp(16px, 3vw, 30px) 22px;
+    display: flex; flex-direction: column; gap: clamp(12px, 2vh, 20px);
+  }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .pinbadge { display: flex; align-items: center; gap: 14px; }
+  .pinbadge .lbl { font-size: .7rem; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); font-weight: 700; }
+  .pinbadge .val { font-family: var(--font-display); font-weight: 800; font-size: 1.9rem; color: var(--gold); letter-spacing: .12em; line-height: 1; }
+
+  /* ---- lobby ---- */
+  .lobby { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 20px; align-items: start; }
+  .bigpin { font-family: var(--font-display); font-weight: 800; font-size: clamp(3.4rem, 12vw, 7rem); color: var(--gold); letter-spacing: .1em; line-height: 1; }
+  .joinurl { font-family: var(--font-display); font-size: clamp(1.3rem, 3.2vw, 2rem); font-weight: 600; word-break: break-all; }
+  .playerwall { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; min-height: 48px; }
+  .who {
+    display: inline-flex; align-items: center; gap: 9px; padding: 9px 15px;
+    border-radius: 999px; background: var(--panel-hi); border: 1px solid var(--line); font-weight: 600;
+  }
+  .who button { color: var(--muted); font-size: 1.1rem; line-height: 1; }
+  .who button:hover { color: var(--cranberry); }
+  .empty { color: var(--muted); font-style: italic; }
+
+  .rounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .roundcard { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 15px; display: flex; flex-direction: column; gap: 5px; transition: background .15s ease, border-color .15s ease; }
+  .roundcard:hover { background: var(--panel-hi); border-color: #543f6a; }
+  .roundcard .n { font-family: var(--font-display); font-style: italic; color: var(--gold); font-size: .92rem; }
+  .roundcard .t { font-family: var(--font-display); font-size: 1.3rem; font-weight: 800; line-height: 1.15; }
+  .roundcard .d { color: var(--muted); font-size: .86rem; line-height: 1.4; }
+  .roundcard .meta { margin-top: 5px; display: flex; gap: 8px; align-items: center; font-size: .76rem; color: var(--muted); }
+  .pill { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid currentColor; }
+  .pill.done { color: var(--sage); } .pill.music { color: var(--peri); }
+  .pill.film { color: var(--cranberry); } .pill.tune { color: var(--gold); }
+
+  /* ---- question ---- */
+  .qhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .qbody { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: clamp(14px, 2.6vh, 28px); min-height: 0; }
+  .qtext { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.6rem, 4.6vw, 3.1rem); line-height: 1.18; text-align: center; text-wrap: balance; }
+  .qtext.lyric { font-style: italic; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(9px, 1.4vw, 15px); }
+  .opt {
+    display: flex; align-items: center; gap: 15px; padding: clamp(13px, 2vh, 22px) clamp(15px, 1.8vw, 22px);
+    border-radius: var(--r); border: 2px solid var(--line); background: var(--panel);
+    font-size: clamp(1.05rem, 2vw, 1.4rem); font-weight: 600; line-height: 1.25;
+    transition: opacity .25s ease, border-color .25s ease, background .25s ease;
+  }
+  .opt .letter { flex: none; width: 2.1em; height: 2.1em; display: grid; place-items: center; border-radius: 10px; font-family: var(--font-display); font-weight: 800; font-size: .85em; color: #190f24; }
+  .opt .count { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 800; color: var(--muted); font-size: .9em; }
+  .opt.right { border-color: var(--sage); background: #1f3a2c; }
+  .opt.faded { opacity: .32; }
+
+  .tunebox { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .playbtn { width: clamp(90px, 14vw, 130px); height: clamp(90px, 14vw, 130px); border-radius: 50%; background: var(--gold); color: #2a1c0a; display: grid; place-items: center; box-shadow: 0 14px 34px -14px rgba(233,188,93,.7); transition: transform .12s ease, background .15s ease; }
+  .playbtn:hover { background: #f0c974; }
+  .playbtn:active { transform: scale(.96); }
+  .playbtn.playing { background: var(--sage); box-shadow: 0 14px 34px -14px rgba(116,199,155,.7); }
+
+  .answered { display: flex; align-items: center; gap: 12px; }
+  .answered .n { font-family: var(--font-display); font-size: 2rem; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1; }
+  .answernote { color: var(--muted); font-size: .95rem; line-height: 1.45; text-align: center; }
+
+  /* ---- scores ---- */
+  .ladder { display: flex; flex-direction: column; gap: 9px; }
+  .rung { display: grid; grid-template-columns: 2.4rem 1fr auto; align-items: center; gap: 14px; padding: 13px 16px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); }
+  .rung.lead { border-color: var(--gold); background: #2e2214; }
+  .rung .pos { font-family: var(--font-display); font-size: 1.35rem; font-weight: 800; color: var(--muted); text-align: center; }
+  .rung.lead .pos { color: var(--gold); }
+  .rung .nm { font-weight: 700; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rung .pts { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .rung .delta { font-size: .8rem; font-weight: 700; color: var(--sage); }
+  @media (max-width: 820px) { .lobby { grid-template-columns: 1fr; } .options { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="wordmark"><h1>Quizmass</h1><span class="star" aria-hidden="true">&#10022;</span></div>
+    <div class="row" style="align-items:center;gap:18px">
+      <div class="pinbadge hidden" id="pinbadge">
+        <span><span class="lbl">Players</span> <span class="val tnum" id="hdr-players">0</span></span>
+        <span><span class="lbl">PIN</span> <span class="val tnum" id="hdr-pin">----</span></span>
+      </div>
+      <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
+    </div>
+  </header>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="view-lobby" class="hidden" style="display:flex;flex-direction:column;gap:20px;flex:1">
+    <div class="lobby">
+      <div class="card">
+        <p class="eyebrow">On your phone, go to</p>
+        <p class="joinurl" id="join-url" style="margin-top:8px">&nbsp;</p>
+        <p class="eyebrow" style="margin-top:20px">and enter the PIN</p>
+        <p class="bigpin tnum" id="big-pin">----</p>
+        <p class="muted small" style="margin-top:10px">Everyone needs to be on the same wifi as this machine.</p>
+      </div>
+      <div class="card">
+        <div class="spread">
+          <div>
+            <p class="eyebrow">In the game</p>
+            <h2 style="font-size:1.4rem;margin-top:4px"><span class="tnum" id="lobby-count">0</span> players</h2>
+          </div>
+        </div>
+        <div class="playerwall" id="player-wall"><span class="empty">Nobody yet. Read out the PIN.</span></div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow" style="margin-bottom:10px">Start a round</p>
+      <div class="rounds" id="round-grid"></div>
+    </div>
+  </section>
+
+  <!-- ============ QUESTION / REVEAL ============ -->
+  <section id="view-play" class="hidden" style="display:flex;flex-direction:column;gap:clamp(12px,2vh,20px);flex:1">
+    <div class="qhead">
+      <div>
+        <p class="eyebrow" id="play-round">Round</p>
+        <p class="small muted tnum" id="play-counter">Question 1 of 8</p>
+      </div>
+      <div class="answered">
+        <span class="n tnum" id="answered-n">0</span>
+        <span class="small muted">of <span class="tnum" id="answered-of">0</span><br>answered</span>
+      </div>
+    </div>
+    <div class="timer" id="timer"><i id="timer-fill"></i></div>
+
+    <div class="qbody">
+      <p class="qtext" id="qtext">&nbsp;</p>
+      <div class="tunebox hidden" id="tunebox">
+        <button class="playbtn" id="btn-tune" type="button" aria-label="Play the tune">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.2-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3c-.7-.4-1.6.1-1.6.9z"/></svg>
+        </button>
+        <p class="muted small" id="tune-hint">Press play. As many times as you like.</p>
+      </div>
+      <div class="options" id="options"></div>
+      <p class="answernote hidden" id="answernote"></p>
+    </div>
+
+    <div class="row">
+      <button class="btn btn-primary" id="btn-advance" type="button" style="flex:1">Show the answer</button>
+      <button class="btn" id="btn-abandon" type="button">End round</button>
+    </div>
+  </section>
+
+  <!-- ============ SCORES ============ -->
+  <section id="view-scores" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
+    <div class="spread">
+      <div>
+        <p class="eyebrow">Standings</p>
+        <h2 style="font-size:clamp(1.6rem,4vw,2.4rem);margin-top:4px" id="scores-title">End of the round</h2>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" id="btn-scores-next" type="button">Pick the next round</button>
+      </div>
+    </div>
+    <div class="ladder" id="ladder"></div>
+  </section>
+</div>
+
+<div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
+
+<script src="/tunes.js"></script>
+<script>
+(function () {
+  "use strict";
+  var el = function (id) { return document.getElementById(id); };
+  var LETTERS = ["A", "B", "C", "D"];
+  var session = null;      // {pin, token}
+  var state = null;
+  var tunes = {};
+  var raf = null;
+  var lastQuestionKey = "";
+
+  /* ---------- session: a host that reloads keeps its game ---------- */
+  try {
+    var saved = sessionStorage.getItem("quizmass-host");
+    if (saved) session = JSON.parse(saved);
+  } catch (e) {}
+
+  function startHosting() {
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        session = { pin: data.pin, token: data.token };
+        try { sessionStorage.setItem("quizmass-host", JSON.stringify(session)); } catch (e) {}
+        connect();
+      })
+      .catch(function () { el("conn").classList.remove("hidden"); });
+  }
+
+  /* ---------- live state ---------- */
+  var source = null;
+  function connect() {
+    if (source) source.close();
+    source = new EventSource("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token));
+    source.addEventListener("state", function (ev) {
+      el("conn").classList.add("hidden");
+      try { render(JSON.parse(ev.data)); } catch (e) {}
+    });
+    source.onerror = function () {
+      el("conn").classList.remove("hidden");
+      // A game the server has forgotten (restart) needs a fresh one.
+      fetch("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token))
+        .then(function (r) {
+          if (r.status === 404 || r.status === 403) {
+            try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
+            source.close();
+            startHosting();
+          }
+        }).catch(function () {});
+    };
+  }
+
+  function act(payload) {
+    payload.pin = session.pin;
+    payload.token = session.token;
+    return fetch("/api/action", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    }).catch(function () {});
+  }
+
+  /* ---------- rendering ---------- */
+  function show(which) {
+    ["lobby", "play", "scores"].forEach(function (v) {
+      el("view-" + v).classList.toggle("hidden", v !== which);
+    });
+  }
+
+  function render(next) {
+    state = next;
+    el("pinbadge").classList.remove("hidden");
+    el("hdr-pin").textContent = state.pin;
+    el("hdr-players").textContent = state.playerCount;
+    el("btn-menu").classList.toggle("hidden", state.stage === "lobby");
+
+    if (state.stage === "lobby") renderLobby();
+    else if (state.stage === "question" || state.stage === "reveal") renderPlay();
+    else renderScores();
+  }
+
+  function renderLobby() {
+    show("lobby");
+    stopClock();
+    Tunes.stop();
+    lastQuestionKey = "";
+    el("big-pin").textContent = state.pin;
+    el("join-url").textContent = state.joinHost || location.host;
+    el("lobby-count").textContent = state.playerCount;
+
+    var wall = el("player-wall");
+    wall.textContent = "";
+    if (!state.players.length) {
+      var empty = document.createElement("span");
+      empty.className = "empty";
+      empty.textContent = "Nobody yet. Read out the PIN.";
+      wall.appendChild(empty);
+    }
+    state.players.forEach(function (p) {
+      var chip = document.createElement("span");
+      chip.className = "who";
+      var nm = document.createElement("span");
+      nm.textContent = p.name;
+      var rm = document.createElement("button");
+      rm.type = "button"; rm.textContent = "×";
+      rm.setAttribute("aria-label", "Remove " + p.name);
+      rm.addEventListener("click", function () { act({ action: "kick", id: p.id }); });
+      chip.appendChild(nm); chip.appendChild(rm);
+      wall.appendChild(chip);
+    });
+
+    var grid = el("round-grid");
+    grid.textContent = "";
+    state.rounds.forEach(function (r) {
+      var card = document.createElement("button");
+      card.className = "roundcard"; card.type = "button";
+      add(card, "span", "n", "Round " + (r.index + 1));
+      add(card, "span", "t", r.name);
+      add(card, "span", "d", r.blurb);
+      var meta = document.createElement("span"); meta.className = "meta";
+      var kind = document.createElement("span");
+      kind.className = "pill " + (r.kind === "tune" ? "tune" : r.kind);
+      kind.textContent = r.kind === "tune" ? "Audio" : r.kind;
+      meta.appendChild(kind);
+      add(meta, "span", "", r.questions + " questions");
+      if (r.played) {
+        var done = document.createElement("span");
+        done.className = "pill done"; done.textContent = "Played";
+        meta.appendChild(done);
+      }
+      card.appendChild(meta);
+      card.addEventListener("click", function () {
+        if (!state.playerCount && !confirm("Nobody has joined yet. Start anyway?")) return;
+        act({ action: "startRound", round: r.index });
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function add(parent, tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+
+  function renderPlay() {
+    show("play");
+    var q = state.question;
+    var revealed = state.stage === "reveal";
+    el("play-round").textContent = state.round.name;
+    el("play-counter").textContent = "Question " + state.progress.n + " of " + state.progress.total;
+    el("answered-n").textContent = state.answered;
+    el("answered-of").textContent = state.playerCount;
+
+    var key = state.round.name + "|" + state.progress.n;
+    var fresh = key !== lastQuestionKey;
+    lastQuestionKey = key;
+
+    var isTune = state.round.kind === "tune";
+    el("tunebox").classList.toggle("hidden", !isTune);
+    el("qtext").classList.toggle("hidden", isTune);
+    if (!isTune) {
+      el("qtext").textContent = q.text;
+      el("qtext").classList.toggle("lyric", !!q.lyric);
+    } else if (fresh) {
+      Tunes.stop();
+      el("tune-hint").textContent = "Press play. As many times as you like.";
+    }
+
+    var box = el("options");
+    if (fresh) box.textContent = "";
+    q.options.forEach(function (text, i) {
+      var node = box.children[i];
+      if (!node) {
+        node = document.createElement("div");
+        node.className = "opt";
+        var letter = document.createElement("span");
+        letter.className = "letter c" + i;
+        letter.textContent = LETTERS[i];
+        var label = document.createElement("span");
+        label.textContent = text;
+        var count = document.createElement("span");
+        count.className = "count";
+        node.appendChild(letter); node.appendChild(label); node.appendChild(count);
+        box.appendChild(node);
+      }
+      node.classList.toggle("right", revealed && i === state.answer);
+      node.classList.toggle("faded", revealed && i !== state.answer);
+      node.lastChild.textContent = revealed && state.tally ? state.tally[i] : "";
+    });
+
+    el("answernote").classList.toggle("hidden", !revealed || !state.note);
+    el("answernote").textContent = revealed ? (state.note || "") : "";
+    if (revealed && isTune) el("tune-hint").textContent = "The answer is " + LETTERS[state.answer] + ".";
+
+    el("btn-advance").textContent = revealed
+      ? (state.progress.n >= state.progress.total ? "Finish the round" : "Next question")
+      : "Show the answer";
+
+    if (revealed) { stopClock(); el("timer-fill").style.width = "0%"; }
+    else startClock();
+  }
+
+  /* ---------- the clock, drawn from the server's deadline ---------- */
+  function startClock() {
+    stopClock();
+    var step = function () {
+      if (!state || state.stage !== "question") return;
+      var left = Math.max(0, state.deadline - Date.now());
+      var pct = Math.max(0, (left / state.limitMs) * 100);
+      el("timer-fill").style.width = pct + "%";
+      el("timer").classList.toggle("low", pct < 30);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function stopClock() { if (raf) { cancelAnimationFrame(raf); raf = null; } }
+
+  function renderScores() {
+    show("scores");
+    stopClock();
+    Tunes.stop();
+    lastQuestionKey = "";
+    var final = state.stage === "final";
+    el("scores-title").textContent = final ? "Final scores" : "End of the round";
+    el("btn-scores-next").textContent = final ? "Back to the rounds" : "Pick the next round";
+    var ladder = el("ladder");
+    ladder.textContent = "";
+    if (!state.players.length) {
+      add(ladder, "p", "muted", "No players.");
+      return;
+    }
+    state.players.forEach(function (p, i) {
+      var rung = document.createElement("div");
+      rung.className = "rung" + (i === 0 && p.score > 0 ? " lead" : "");
+      add(rung, "span", "pos", String(i + 1));
+      add(rung, "span", "nm", p.name);
+      var pts = document.createElement("span");
+      pts.className = "pts";
+      pts.textContent = p.score;
+      if (p.last && p.last.correct) {
+        var delta = document.createElement("span");
+        delta.className = "delta";
+        delta.textContent = " +" + p.last.points;
+        pts.appendChild(delta);
+      }
+      rung.appendChild(pts);
+      ladder.appendChild(rung);
+    });
+  }
+
+  /* ---------- controls ---------- */
+  el("btn-advance").addEventListener("click", function () { act({ action: "next" }); });
+  el("btn-abandon").addEventListener("click", function () { act({ action: "menu" }); });
+  el("btn-menu").addEventListener("click", function () { act({ action: "menu" }); });
+  el("btn-scores-next").addEventListener("click", function () { act({ action: "menu" }); });
+
+  el("btn-tune").addEventListener("click", function () {
+    if (!state || !state.question || !state.question.tune) return;
+    if (Tunes.isPlaying()) { Tunes.stop(); return; }
+    var tune = tunes[state.question.tune];
+    if (!tune) { el("tune-hint").textContent = "That tune did not load. Hum it yourself."; return; }
+    if (!Tunes.play(tune)) el("tune-hint").textContent = "This browser would not play audio.";
+  });
+  Tunes.onChange(function (playing) { el("btn-tune").classList.toggle("playing", playing); });
+
+  // Space advances, so a presentation clicker drives the whole quiz.
+  document.addEventListener("keydown", function (ev) {
+    if (!state) return;
+    var tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "BUTTON") return;
+    if (ev.code === "Space" || ev.key === "Enter") {
+      ev.preventDefault();
+      if (state.stage === "question" || state.stage === "reveal") act({ action: "next" });
+    }
+  });
+
+  /* ---------- go ---------- */
+  fetch("/api/tunes").then(function (r) { return r.json(); })
+    .then(function (data) { tunes = data || {}; })
+    .catch(function () {});
+
+  if (session && session.pin && session.token) connect(); else startHosting();
+}());
+</script>
+</body>
+</html>

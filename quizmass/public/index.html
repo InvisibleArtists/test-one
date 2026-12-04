@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Join Quizmass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap {
+    min-height: 100%; display: flex; flex-direction: column; justify-content: center;
+    gap: 22px; max-width: 460px; margin: 0 auto;
+    padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .hostlink { text-align: center; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="text-align:center">
+    <div class="wordmark" style="justify-content:center">
+      <h1>Quizmass</h1><span class="star" aria-hidden="true">&#10022;</span>
+    </div>
+    <p class="muted small" style="margin-top:8px">Music and film. Answer on your phone.</p>
+  </div>
+
+  <form class="card" id="join-form" novalidate>
+    <div class="field">
+      <label for="pin">Game PIN</label>
+      <input id="pin" class="pin" type="tel" inputmode="numeric" maxlength="4"
+             placeholder="0000" autocomplete="off" required>
+    </div>
+    <div class="field" style="margin-top:16px">
+      <label for="name">Your name</label>
+      <input id="name" type="text" maxlength="16" placeholder="Nan" autocomplete="nickname" required>
+    </div>
+    <p class="notice hidden" id="error" style="margin-top:14px"></p>
+    <button class="btn btn-primary" id="go" type="submit" style="width:100%;margin-top:18px">Join the quiz</button>
+  </form>
+
+  <p class="muted small hostlink">Running the quiz? <a href="/host">Open the host screen</a></p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var form = document.getElementById("join-form");
+  var pin = document.getElementById("pin");
+  var name = document.getElementById("name");
+  var go = document.getElementById("go");
+  var error = document.getElementById("error");
+
+  // A PIN in the address (from a QR code or a pasted link) fills itself in.
+  var fromUrl = new URLSearchParams(location.search).get("pin");
+  if (fromUrl && /^\d{4}$/.test(fromUrl)) { pin.value = fromUrl; name.focus(); } else { pin.focus(); }
+
+  try {
+    var saved = localStorage.getItem("quizmass-name");
+    if (saved && !name.value) name.value = saved;
+  } catch (e) {}
+
+  pin.addEventListener("input", function () {
+    pin.value = pin.value.replace(/\D/g, "").slice(0, 4);
+  });
+
+  function fail(message) {
+    error.textContent = message;
+    error.classList.remove("hidden");
+    go.disabled = false;
+    go.textContent = "Join the quiz";
+  }
+
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var p = pin.value.trim(), n = name.value.trim();
+    if (p.length !== 4) return fail("The PIN is four digits. It is on the big screen.");
+    if (!n) return fail("Put a name in so everyone knows who you are.");
+    error.classList.add("hidden");
+    go.disabled = true;
+    go.textContent = "Joining…";
+
+    fetch("/api/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: p, name: n })
+    }).then(function (res) {
+      return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (r) {
+      if (!r.ok) return fail(r.data.error || "Could not join that game.");
+      try {
+        localStorage.setItem("quizmass-name", r.data.name);
+        sessionStorage.setItem("quizmass-session", JSON.stringify({ pin: r.data.pin, token: r.data.token, name: r.data.name }));
+      } catch (e) {}
+      location.href = "/play";
+    }).catch(function () {
+      fail("Could not reach the quiz. Check you are on the same wifi.");
+    });
+  });
+}());
+</script>
+</body>
+</html>

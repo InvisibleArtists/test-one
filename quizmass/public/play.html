@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quizmass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  body { overscroll-behavior: none; }
+  .app {
+    min-height: 100%; display: flex; flex-direction: column;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+    gap: 12px; max-width: 620px; margin: 0 auto;
+  }
+  .me { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .me .nm { font-weight: 800; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me .sc { text-align: right; line-height: 1.1; }
+  .me .sc b { font-family: var(--font-display); font-size: 1.5rem; color: var(--gold); font-variant-numeric: tabular-nums; display: block; }
+  .me .sc span { font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+
+  .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; min-height: 0; }
+  .buzzers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .buzz {
+    border-radius: 18px; min-height: clamp(104px, 21vh, 160px);
+    display: grid; place-items: center; color: #190f24;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(2.2rem, 10vw, 3.4rem);
+    border: 3px solid transparent;
+    transition: transform .1s ease, opacity .2s ease, border-color .2s ease;
+  }
+  .buzz:active { transform: scale(.96); }
+  .buzz.dim { opacity: .22; }
+  .buzz.chosen { border-color: var(--cream); opacity: 1; }
+  .buzz[disabled] { cursor: default; }
+
+  .headline { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.7rem, 7vw, 2.4rem); text-align: center; line-height: 1.12; text-wrap: balance; }
+  .sub { text-align: center; color: var(--muted); line-height: 1.45; }
+  .verdict { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .verdict .mark { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem; font-weight: 800; }
+  .verdict .mark.yes { background: #1f3a2c; color: var(--sage); border: 3px solid var(--sage); }
+  .verdict .mark.no { background: #3a1f26; color: var(--cranberry); border: 3px solid var(--cranberry); }
+  .gained { font-family: var(--font-display); font-size: 2rem; font-weight: 800; color: var(--gold); }
+  .streak { font-size: .86rem; color: var(--gold); font-weight: 700; }
+
+  .top { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .toprow { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: 10px; align-items: center; padding: 9px 13px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: .92rem; }
+  .toprow.you { border-color: var(--gold); background: #2e2214; }
+  .toprow .p { color: var(--muted); font-weight: 700; text-align: center; }
+  .toprow .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toprow .s { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--gold); }
+  .foot { text-align: center; font-size: .76rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="me">
+    <span class="nm" id="my-name">&nbsp;</span>
+    <span class="sc"><b class="tnum" id="my-score">0</b><span id="my-rank">&nbsp;</span></span>
+  </header>
+  <div class="timer hidden" id="timer"><i id="timer-fill"></i></div>
+
+  <main class="stage" id="stage"></main>
+
+  <p class="foot" id="foot">&nbsp;</p>
+</div>
+<div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
+
+<script>
+(function () {
+  "use strict";
+  var el = function (id) { return document.getElementById(id); };
+  var LETTERS = ["A", "B", "C", "D"];
+  var session = null, state = null, raf = null, pending = null;
+
+  try { session = JSON.parse(sessionStorage.getItem("quizmass-session") || "null"); } catch (e) {}
+  if (!session || !session.pin || !session.token) { location.href = "/"; return; }
+  el("my-name").textContent = session.name || "You";
+
+  /* ---------- live state ---------- */
+  var source = new EventSource("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token));
+  source.addEventListener("state", function (ev) {
+    el("conn").classList.add("hidden");
+    try { render(JSON.parse(ev.data)); } catch (e) {}
+  });
+  source.addEventListener("kicked", function () {
+    source.close();
+    try { sessionStorage.removeItem("quizmass-session"); } catch (e) {}
+    document.body.innerHTML = "";
+    var p = document.createElement("div");
+    p.style.cssText = "padding:40px 20px;text-align:center";
+    p.innerHTML = '<p class="headline">You have left the game</p><p class="sub" style="margin-top:12px"><a href="/">Join again</a></p>';
+    document.body.appendChild(p);
+  });
+  source.onerror = function () { el("conn").classList.remove("hidden"); };
+
+  function answer(choice) {
+    if (pending !== null) return;
+    pending = choice;
+    paintBuzzers();
+    fetch("/api/action", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: session.pin, token: session.token, action: "answer", choice: choice })
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) { if (!r.ok) { pending = null; paintBuzzers(); } })
+      .catch(function () { pending = null; paintBuzzers(); });
+  }
+
+  /* ---------- rendering ---------- */
+  function render(next) {
+    var sameQuestion = state && next.stage === "question" && state.stage === "question" &&
+      state.progress && next.progress && state.progress.n === next.progress.n &&
+      state.round && next.round && state.round.name === next.round.name;
+    if (next.stage === "question" && !sameQuestion) pending = null;
+    state = next;
+
+    if (state.you) {
+      el("my-name").textContent = state.you.name;
+      el("my-score").textContent = state.you.score;
+      el("my-rank").textContent = state.you.rank
+        ? (ordinal(state.you.rank) + " of " + state.playerCount)
+        : "points";
+    }
+    el("timer").classList.toggle("hidden", state.stage !== "question");
+    if (state.stage === "question") startClock(); else stopClock();
+
+    if (state.stage === "lobby") return renderWaiting();
+    if (state.stage === "question") return renderQuestion();
+    if (state.stage === "reveal") return renderReveal();
+    return renderBreak();
+  }
+
+  function clearStage() { el("stage").textContent = ""; return el("stage"); }
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function renderWaiting() {
+    var s = clearStage();
+    s.appendChild(node("p", "headline", "You’re in"));
+    s.appendChild(node("p", "sub", state.playerCount === 1
+      ? "Waiting for everyone else. Keep an eye on the big screen."
+      : state.playerCount + " players so far. Waiting for the host to start a round."));
+    el("foot").textContent = "Game " + state.pin;
+  }
+
+  function renderQuestion() {
+    var s = el("stage");
+    if (!s.querySelector(".buzzers")) {
+      s.textContent = "";
+      s.appendChild(node("p", "sub", "Look at the big screen, then tap your answer."));
+      var grid = node("div", "buzzers");
+      for (var i = 0; i < (state.optionCount || 4); i++) {
+        (function (index) {
+          var b = node("button", "buzz c" + index, LETTERS[index]);
+          b.type = "button";
+          b.setAttribute("aria-label", "Answer " + LETTERS[index]);
+          b.addEventListener("click", function () { answer(index); });
+          grid.appendChild(b);
+        }(i));
+      }
+      s.appendChild(grid);
+    }
+    if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
+    paintBuzzers();
+    el("foot").textContent = state.round
+      ? state.round.name + " · question " + state.progress.n + " of " + state.progress.total
+      : "";
+  }
+
+  function paintBuzzers() {
+    var grid = document.querySelector(".buzzers");
+    if (!grid) return;
+    for (var i = 0; i < grid.children.length; i++) {
+      var b = grid.children[i];
+      var chosen = pending === i;
+      b.classList.toggle("chosen", chosen);
+      b.classList.toggle("dim", pending !== null && !chosen);
+      b.disabled = pending !== null;
+    }
+    var sub = document.querySelector(".stage .sub");
+    if (sub) {
+      sub.textContent = pending !== null
+        ? "Locked in: " + LETTERS[pending] + ". Hold tight."
+        : "Look at the big screen, then tap your answer.";
+    }
+  }
+
+  function renderReveal() {
+    var s = clearStage();
+    var last = state.you && state.you.last;
+    var got = !!state.correct;
+    var wrap = node("div", "verdict");
+    var mark = node("div", "mark " + (got ? "yes" : "no"), got ? "✓" : "✕");
+    wrap.appendChild(mark);
+    wrap.appendChild(node("p", "headline", got ? "Correct" : (last && last.missed ? "Too slow" : "Not that one")));
+    if (got && last) {
+      wrap.appendChild(node("p", "gained", "+" + last.points));
+      if (last.streak >= 2) wrap.appendChild(node("p", "streak", last.streak + " in a row"));
+    } else {
+      wrap.appendChild(node("p", "sub", "The answer was " + LETTERS[state.answer] + "."));
+    }
+    s.appendChild(wrap);
+    if (state.you && state.you.rank) {
+      s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
+    }
+    el("foot").textContent = "Waiting for the host";
+  }
+
+  function renderBreak() {
+    var s = clearStage();
+    var final = state.stage === "final";
+    s.appendChild(node("p", "headline", final ? "That’s the lot" : "End of the round"));
+    if (state.you) {
+      s.appendChild(node("p", "sub", "You finished " + ordinal(state.you.rank) + " with " + state.you.score + " points."));
+    }
+    var top = node("div", "top");
+    (state.top || []).forEach(function (p) {
+      var row = node("div", "toprow" + (state.you && p.name === state.you.name ? " you" : ""));
+      row.appendChild(node("span", "p", String(p.rank)));
+      row.appendChild(node("span", "n", p.name));
+      row.appendChild(node("span", "s", String(p.score)));
+      top.appendChild(row);
+    });
+    s.appendChild(top);
+    el("foot").textContent = final ? "Game " + state.pin : "Waiting for the next round";
+  }
+
+  function ordinal(n) {
+    if (!n) return "";
+    var s = ["th", "st", "nd", "rd"], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  }
+
+  /* ---------- clock ---------- */
+  function startClock() {
+    stopClock();
+    var step = function () {
+      if (!state || state.stage !== "question") return;
+      var left = Math.max(0, state.deadline - Date.now());
+      var pct = Math.max(0, (left / state.limitMs) * 100);
+      el("timer-fill").style.width = pct + "%";
+      el("timer").classList.toggle("low", pct < 30);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function stopClock() { if (raf) { cancelAnimationFrame(raf); raf = null; } }
+}());
+</script>
+</body>
+</html>
