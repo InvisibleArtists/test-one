@@ -21,9 +21,42 @@ const QUIZ = require('./data/questions.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// The host's own questions live in a file next to the built-in ones, so they
+// survive a restart. Not in git: they are the host's secret.
+const BANK_FILE = process.env.QUIZMASS_BANK || path.join(__dirname, 'data', 'my-questions.json');
+// Only the machine running Quizmass may read or change the host's questions,
+// so a guest cannot open the editor on their phone and read the answers.
+const EDIT_ANYWHERE = process.env.QUIZMASS_EDIT_ANYWHERE === '1';
 
-const QUESTION_SECONDS = 25;
-const TUNE_SECONDS = 40;          // the tune round needs time to listen
+// How long each question stays open. The tune round needs time to listen.
+const PACES = {
+  relaxed: { name: 'Relaxed', question: 35, tune: 50 },
+  normal:  { name: 'Normal',  question: 25, tune: 40 },
+  quick:   { name: 'Quick fire', question: 15, tune: 30 }
+};
+const TITLES = ['Quizmasster', 'Quizmasstress'];
+const MAX_HOST_NAME = 20;
+
+// The kinds of game a host can choose. Each one is a filter over the built-in
+// rounds and the host's own rounds.
+const GAME_TYPES = [
+  { id: 'christmas', name: 'The Full Christmas Special', blurb: 'Every round: music, film, the tunes, plus your own.' },
+  { id: 'music', name: 'Music Night', blurb: 'Lyrics, singers, theme tunes and soundtracks.' },
+  { id: 'film', name: 'Film Night', blurb: 'Quotes, casts, theme tunes and soundtracks.' },
+  { id: 'own', name: 'Your Own Quiz', blurb: 'Only the questions you have written.' }
+];
+const LYRIC_ROUNDS = ['first-lines', 'famous-lines'];
+
+function builtInSuits(type, round) {
+  if (type === 'christmas') return true;
+  if (type === 'own') return false;
+  if (round.kind === 'tune' || round.id === 'music-at-the-movies') return true;
+  return round.kind === type;
+}
+function ownSuits(type, round) {
+  if (type === 'christmas' || type === 'own') return true;
+  return round.kind === type;
+}
 const BASE_POINTS = 500;
 const SPEED_POINTS = 500;
 const MAX_PLAYERS = 40;
@@ -57,11 +90,128 @@ function newPin() {
   throw new Error('no free PIN');
 }
 
-function createGame() {
+/* ------------------------------------------------------------------ *
+ *  The host's own questions
+ * ------------------------------------------------------------------ */
+
+const BANK_LIMITS = { rounds: 20, questions: 60, q: 240, answer: 90, note: 200, name: 40 };
+const OWN_KINDS = ['music', 'film', 'mixed'];
+
+let bankCache = null;
+function loadBank() {
+  if (bankCache) return bankCache;
+  try {
+    bankCache = tidyBank(JSON.parse(fs.readFileSync(BANK_FILE, 'utf8'))).bank;
+  } catch (e) {
+    bankCache = { rounds: [] };
+  }
+  return bankCache;
+}
+
+function saveBank(bank) {
+  const text = JSON.stringify(bank, null, 2) + '\n';
+  const temp = BANK_FILE + '.tmp';
+  fs.mkdirSync(path.dirname(BANK_FILE), { recursive: true });
+  fs.writeFileSync(temp, text);
+  fs.renameSync(temp, BANK_FILE);
+  bankCache = bank;
+}
+
+// Checks and trims a bank sent by the editor. Returns {bank} or {error}.
+function tidyBank(input) {
+  if (!input || !Array.isArray(input.rounds)) return { error: 'Expected a list of rounds.' };
+  if (input.rounds.length > BANK_LIMITS.rounds) return { error: 'That is more than ' + BANK_LIMITS.rounds + ' rounds.' };
+  const seen = new Set();
+  const rounds = [];
+  for (const raw of input.rounds) {
+    if (!raw || typeof raw !== 'object') return { error: 'A round is not readable.' };
+    let id = typeof raw.id === 'string' && /^my-[a-z0-9]{1,16}$/.test(raw.id) ? raw.id : '';
+    if (!id || seen.has(id)) id = 'my-' + crypto.randomBytes(4).toString('hex');
+    seen.add(id);
+    const name = clean(raw.name, BANK_LIMITS.name) || 'My round';
+    const kind = OWN_KINDS.includes(raw.kind) ? raw.kind : 'mixed';
+    const list = Array.isArray(raw.questions) ? raw.questions : [];
+    if (list.length > BANK_LIMITS.questions) return { error: '“' + name + '” has more than ' + BANK_LIMITS.questions + ' questions.' };
+    const questions = [];
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i] || {};
+      const where = '“' + name + '” question ' + (i + 1);
+      const q = clean(item.q, BANK_LIMITS.q);
+      if (!q) return { error: where + ' has no question.' };
+      const a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
+      if (a.length < 2 || a.length > 4 || a.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
+      const c = Number(item.c);
+      if (!Number.isInteger(c) || c < 0 || c >= a.length) return { error: where + ' has no right answer marked.' };
+      const note = clean(item.note, BANK_LIMITS.note);
+      questions.push(note ? { q, a, c, note } : { q, a, c });
+    }
+    rounds.push({ id, name, kind, questions });
+  }
+  return { bank: { rounds } };
+}
+
+function isLocal(req) {
+  if (EDIT_ANYWHERE) return true;
+  const address = (req.socket && req.socket.remoteAddress) || '';
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+// The rounds a game of this type plays, copied so that editing the bank
+// mid-game cannot pull a question out from under the players.
+function roundsFor(type) {
+  const own = loadBank().rounds
+    .filter((r) => r.questions.length && ownSuits(type, r))
+    .map((r) => ({ id: r.id, name: r.name, kind: r.kind, own: true,
+      blurb: r.questions.length === 1 ? 'One question of your own.' : r.questions.length + ' questions of your own.',
+      questions: r.questions.map((q) => Object.assign({}, q, { a: q.a.slice() })) }));
+  const builtIn = QUIZ.rounds.filter((r) => builtInSuits(type, r))
+    .map((r) => Object.assign({}, r, { lyric: LYRIC_ROUNDS.includes(r.id) }));
+  return builtIn.concat(own);
+}
+
+function setupInfo(req) {
+  const bank = loadBank();
+  return {
+    titles: TITLES,
+    paces: Object.keys(PACES).map((id) => ({ id, name: PACES[id].name, seconds: PACES[id].question })),
+    types: GAME_TYPES.map((t) => {
+      const rounds = roundsFor(t.id);
+      return { id: t.id, name: t.name, blurb: t.blurb, rounds: rounds.length,
+        questions: rounds.reduce((n, r) => n + r.questions.length, 0) };
+    }),
+    own: { rounds: bank.rounds.length, questions: bank.rounds.reduce((n, r) => n + r.questions.length, 0) },
+    canEdit: isLocal(req)
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ *  Games
+ * ------------------------------------------------------------------ */
+
+// Checks what the host chose on the setup screen. Returns {config} or {error}.
+function hostConfig(body) {
+  const name = clean(body.name, MAX_HOST_NAME);
+  if (!name) return { error: 'Tell everyone who is hosting: put your name in.' };
+  const title = TITLES.includes(body.title) ? body.title : TITLES[0];
+  const type = GAME_TYPES.some((t) => t.id === body.type) ? body.type : 'christmas';
+  const pace = PACES[body.pace] ? body.pace : 'normal';
+  const rounds = roundsFor(type);
+  if (!rounds.length) {
+    return { error: type === 'own' ? 'Write some questions first, then host your own quiz.' : 'That kind of game has no rounds.' };
+  }
+  return { config: { host: { name, title }, type, pace, rounds } };
+}
+
+function createGame(config) {
+  if (!config) config = hostConfig({ name: 'Quizmass' }).config;
   const pin = newPin();
   const game = {
     pin,
     hostToken: token(),
+    host: config.host,
+    type: config.type,
+    pace: config.pace,
+    rounds: config.rounds,
     createdAt: Date.now(),
     touchedAt: Date.now(),
     players: new Map(),        // token -> {id, name, score, streak, last}
@@ -87,14 +237,19 @@ function clean(str, max) {
 }
 
 function currentRound(game) {
-  return game.roundIndex == null ? null : QUIZ.rounds[game.roundIndex] || null;
+  return game.roundIndex == null ? null : game.rounds[game.roundIndex] || null;
 }
 function currentQuestion(game) {
   const round = currentRound(game);
   return round ? round.questions[game.questionIndex] || null : null;
 }
-function limitFor(round) {
-  return (round && round.kind === 'tune' ? TUNE_SECONDS : QUESTION_SECONDS) * 1000;
+function limitFor(game, round) {
+  const pace = PACES[game.pace] || PACES.normal;
+  return (round && round.kind === 'tune' ? pace.tune : pace.question) * 1000;
+}
+function typeName(game) {
+  const type = GAME_TYPES.find((t) => t.id === game.type);
+  return type ? type.name : '';
 }
 
 function leaderboard(game) {
@@ -113,12 +268,15 @@ function hostView(game) {
   const view = {
     role: 'host',
     pin: game.pin,
+    host: game.host,
+    gameType: typeName(game),
+    pace: (PACES[game.pace] || PACES.normal).name,
     joinHost: joinAddress(),
     stage: game.stage,
     playerCount: game.players.size,
     players: leaderboard(game),
-    rounds: QUIZ.rounds.map((r, i) => ({
-      index: i, id: r.id, name: r.name, kind: r.kind, blurb: r.blurb,
+    rounds: game.rounds.map((r, i) => ({
+      index: i, id: r.id, name: r.name, kind: r.kind, blurb: r.blurb, own: !!r.own,
       questions: r.questions.length, played: game.playedRounds.includes(r.id)
     })),
     answered: game.answers.size
@@ -132,7 +290,7 @@ function hostView(game) {
       text: question.q,
       options: question.a,
       tune: question.tune || null,
-      lyric: round.id === 'first-lines' || round.id === 'famous-lines'
+      lyric: !!round.lyric
     };
     view.deadline = game.askedAt + game.limitMs;
     view.limitMs = game.limitMs;
@@ -162,6 +320,7 @@ function playerView(game, playerToken) {
   const view = {
     role: 'player',
     pin: game.pin,
+    host: game.host,
     stage: game.stage,
     playerCount: game.players.size,
     you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last } : null,
@@ -219,7 +378,7 @@ function askQuestion(game) {
   if (!round) return;
   game.stage = 'question';
   game.answers = new Map();
-  game.limitMs = limitFor(round);
+  game.limitMs = limitFor(game, round);
   game.askedAt = Date.now();
   for (const p of game.players.values()) p.last = null;
   game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
@@ -262,7 +421,7 @@ function nextQuestion(game) {
   if (game.questionIndex + 1 >= round.questions.length) {
     clearTimer(game);
     if (!game.playedRounds.includes(round.id)) game.playedRounds.push(round.id);
-    game.stage = game.playedRounds.length >= QUIZ.rounds.length ? 'final' : 'roundend';
+    game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'roundend';
     broadcast(game);
     return;
   }
@@ -278,7 +437,7 @@ function hostAction(game, body) {
   switch (body.action) {
     case 'startRound': {
       const index = Number(body.round);
-      if (!Number.isInteger(index) || index < 0 || index >= QUIZ.rounds.length) {
+      if (!Number.isInteger(index) || index < 0 || index >= game.rounds.length) {
         return { error: 'No such round.' };
       }
       game.roundIndex = index;
@@ -295,7 +454,7 @@ function hostAction(game, body) {
       return { ok: true };
     case 'menu':
       clearTimer(game);
-      game.stage = game.playedRounds.length >= QUIZ.rounds.length ? 'final' : 'lobby';
+      game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
       broadcast(game);
       return { ok: true };
@@ -364,13 +523,15 @@ function sendJson(res, status, payload) {
   res.end(text);
 }
 
-function readBody(req) {
+function readBody(req, limit) {
+  const max = limit || 8192;
   return new Promise((resolve, reject) => {
     let raw = '';
     let tooBig = false;
     req.on('data', (chunk) => {
+      if (tooBig) return;
       raw += chunk;
-      if (raw.length > 8192) { tooBig = true; req.destroy(); }
+      if (raw.length > max) { tooBig = true; }
     });
     req.on('end', () => {
       if (tooBig) return reject(new Error('body too large'));
@@ -418,13 +579,39 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, QUIZ.tunes);
   }
 
+  // What the setup screen offers. Counts only: no questions, no answers.
+  if (req.method === 'GET' && pathname === '/api/setup') {
+    return sendJson(res, 200, setupInfo(req));
+  }
+
+  // The host's own questions, answers and all: the host's machine only.
+  if (pathname === '/api/bank') {
+    if (!isLocal(req)) {
+      return sendJson(res, 403, { error: 'Write questions on the computer running Quizmass, so nobody can peek at the answers.' });
+    }
+    if (req.method === 'GET') return sendJson(res, 200, loadBank());
+    if (req.method === 'POST') {
+      let input;
+      try { input = await readBody(req, 512 * 1024); }
+      catch (e) { return sendJson(res, 400, { error: 'Could not read those questions.' }); }
+      const checked = tidyBank(input);
+      if (checked.error) return sendJson(res, 400, { error: checked.error });
+      try { saveBank(checked.bank); }
+      catch (e) { return sendJson(res, 500, { error: 'Could not save the questions to disk.' }); }
+      return sendJson(res, 200, checked.bank);
+    }
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
   if (req.method === 'POST' && pathname.startsWith('/api/')) {
     let body;
     try { body = await readBody(req); }
     catch (e) { return sendJson(res, 400, { error: 'Could not read that request.' }); }
 
     if (pathname === '/api/host') {
-      const game = createGame();
+      const chosen = hostConfig(body);
+      if (chosen.error) return sendJson(res, 400, { error: chosen.error });
+      const game = createGame(chosen.config);
       return sendJson(res, 200, { pin: game.pin, token: game.hostToken });
     }
 
@@ -446,7 +633,7 @@ const server = http.createServer(async (req, res) => {
         name, score: 0, streak: 0, last: null
       });
       broadcast(game);
-      return sendJson(res, 200, { token: playerToken, name, pin: game.pin });
+      return sendJson(res, 200, { token: playerToken, name, pin: game.pin, host: game.host });
     }
 
     if (pathname === '/api/action') {
@@ -562,4 +749,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, games, createGame, QUIZ };
+module.exports = { server, games, createGame, QUIZ, tidyBank, roundsFor };

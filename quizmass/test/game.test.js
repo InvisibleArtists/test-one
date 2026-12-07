@@ -3,6 +3,12 @@
 // answer, and check the scoring, the ordering and what each role is told.
 const assert = require('assert');
 const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+// Keep the host's real questions out of it: use a throwaway bank file.
+const BANK = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'quizmass-')), 'bank.json');
+process.env.QUIZMASS_BANK = BANK;
 const { server } = require('../server.js');
 const QUIZ = require('../data/questions.js');
 
@@ -13,11 +19,11 @@ function check(name, fn) {
   catch (e) { results.push(['FAIL', name + ' -> ' + e.message]); }
 }
 
-function post(path, body) {
+function post(path, body, method) {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify(body || {});
     const req = http.request(base + path, {
-      method: 'POST',
+      method: method || 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
     }, (res) => {
       let raw = '';
@@ -49,6 +55,16 @@ function stream(pin, token) {
   return { frames, close: () => req.destroy(), latest: () => frames[frames.length - 1] };
 }
 
+function get(path) {
+  return new Promise((resolve, reject) => {
+    http.get(base + path, (res) => {
+      let raw = '';
+      res.on('data', (c) => raw += c);
+      res.on('end', () => resolve({ status: res.statusCode, body: raw ? JSON.parse(raw) : {} }));
+    }).on('error', reject);
+  });
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -56,7 +72,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   base = 'http://127.0.0.1:' + server.address().port;
 
   // --- host a game ---
-  const hosted = await post('/api/host');
+  const nameless = await post('/api/host', { name: '  ' });
+  check('hosting needs a name', () => assert.strictEqual(nameless.status, 400));
+  const hosted = await post('/api/host', { name: 'Dan', title: 'Quizmasster', type: 'christmas', pace: 'normal' });
   const pin = hosted.body.pin, hostToken = hosted.body.token;
   check('host gets a four-digit PIN', () => assert.match(pin, /^\d{4}$/));
 
@@ -87,6 +105,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(bobStream.latest(), 'bob');
     assert.strictEqual(hostStream.latest().playerCount, 2);
   });
+  check('phones are told who is hosting', () =>
+    assert.deepStrictEqual(aliceStream.latest().host, { name: 'Dan', title: 'Quizmasster' }));
+  check('the full special plays every built-in round', () =>
+    assert.strictEqual(hostStream.latest().rounds.length, QUIZ.rounds.length));
 
   // --- start round 0 ---
   await post('/api/action', { pin, token: hostToken, action: 'startRound', round: 0 });
@@ -195,6 +217,83 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(QUIZ.tunes[hostStream.latest().question.tune]));
 
   hostStream.close(); aliceStream.close(); bobStream.close();
+
+  // --- game types and pace ---
+  const setup = (await get('/api/setup')).body;
+  const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
+  check('music night leaves out the film-only rounds', () => assert.strictEqual(typeRounds('music'), 4));
+  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 4));
+  const ownEmpty = await post('/api/host', { name: 'Dan', type: 'own' });
+  check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
+
+  const quick = await post('/api/host', { name: 'Nan', title: 'Quizmasstress', type: 'music', pace: 'quick' });
+  const quickStream = stream(quick.body.pin, quick.body.token);
+  await wait(120);
+  await post('/api/action', { pin: quick.body.pin, token: quick.body.token, action: 'startRound', round: 0 });
+  await wait(120);
+  check('quick fire shortens the clock', () => assert.strictEqual(quickStream.latest().limitMs, 15000));
+  check('the host’s title is kept', () => assert.strictEqual(quickStream.latest().host.title, 'Quizmasstress'));
+  quickStream.close();
+
+  // --- the host's own questions ---
+  check('the editor is open on the host machine', () => assert.strictEqual(setup.canEdit, true));
+  const badBank = await post('/api/bank', { rounds: [{ name: 'Oops', kind: 'film', questions: [{ q: 'No answers?', a: ['Only one'], c: 0 }] }] });
+  check('a question with one answer is refused', () => assert.strictEqual(badBank.status, 400));
+  const noRight = await post('/api/bank', { rounds: [{ name: 'Oops', questions: [{ q: 'Which?', a: ['A', 'B'], c: 5 }] }] });
+  check('a question with no right answer is refused', () => assert.strictEqual(noRight.status, 400));
+  const saved = await post('/api/bank', { rounds: [{
+    name: 'Family Favourites', kind: 'film',
+    questions: [
+      { q: 'Which film do we watch every Christmas Eve?', a: ['Elf', 'Home Alone', 'The Holiday', 'Die Hard'], c: 3, note: 'Yes, it is a Christmas film.' },
+      { q: 'True or false: Grandad cried at Up.', a: ['True', 'False'], c: 0 }
+    ]
+  }] });
+  check('a good round saves', () => {
+    assert.strictEqual(saved.status, 200);
+    assert.match(saved.body.rounds[0].id, /^my-/);
+  });
+  check('it is saved to disk', () =>
+    assert.strictEqual(JSON.parse(fs.readFileSync(BANK, 'utf8')).rounds[0].questions.length, 2));
+  const reread = await get('/api/bank');
+  check('the editor reads it back', () => assert.strictEqual(reread.body.rounds[0].name, 'Family Favourites'));
+  const setup2 = (await get('/api/setup')).body;
+  check('a film round joins film night but not music night', () => {
+    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 5);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 4);
+  });
+  check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
+
+  const own = await post('/api/host', { name: 'Dan', type: 'own' });
+  check('your own quiz can now be hosted', () => assert.strictEqual(own.status, 200));
+  const ownPlayer = await post('/api/join', { pin: own.body.pin, name: 'Ellie' });
+  const ownHost = stream(own.body.pin, own.body.token);
+  const ownPhone = stream(own.body.pin, ownPlayer.body.token);
+  await wait(120);
+  check('your own quiz plays only your rounds', () => {
+    const v = ownHost.latest();
+    assert.strictEqual(v.rounds.length, 1);
+    assert.strictEqual(v.rounds[0].name, 'Family Favourites');
+    assert.strictEqual(v.rounds[0].own, true);
+  });
+  await post('/api/action', { pin: own.body.pin, token: own.body.token, action: 'startRound', round: 0 });
+  await wait(120);
+  check('your question goes on the big screen', () =>
+    assert.strictEqual(ownHost.latest().question.text, 'Which film do we watch every Christmas Eve?'));
+  check('the phone still gets no question and no answer', () => {
+    const v = ownPhone.latest();
+    assert.strictEqual(v.question, undefined);
+    assert.strictEqual(v.answer, undefined);
+    assert.ok(!JSON.stringify(v).includes('Die Hard'));
+  });
+  await post('/api/action', { pin: own.body.pin, token: ownPlayer.body.token, action: 'answer', choice: 3 });
+  await wait(600);
+  check('your question is scored', () => assert.strictEqual(ownPhone.latest().correct, true));
+  await post('/api/action', { pin: own.body.pin, token: own.body.token, action: 'next' });
+  await wait(120);
+  check('a two-answer question gives the phone two buttons', () =>
+    assert.strictEqual(ownPhone.latest().optionCount, 2));
+  ownHost.close(); ownPhone.close();
+
   await wait(100);
   server.close();
 

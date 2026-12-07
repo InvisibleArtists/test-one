@@ -58,6 +58,8 @@
   .toprow .p { font-family: var(--font-display); color: var(--muted); text-align: center; }
   .toprow .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toprow .s { font-family: var(--font-display); font-variant-numeric: tabular-nums; color: var(--bulb); }
+  .hostcard { text-align: center; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--mustard); box-shadow: 0 0 0 5px rgba(232, 116, 42, .28); }
+  .hostname { font-family: var(--font-display); font-size: clamp(1.5rem, 7vw, 2rem); line-height: 1.15; margin-top: 4px; color: var(--bulb); overflow-wrap: anywhere; }
   .foot { text-align: center; }
   .foot .lozenge:empty { display: none; }
   .timer .bulbs i { width: 11px; height: 11px; }
@@ -164,6 +166,12 @@
   function renderWaiting() {
     var s = clearStage();
     s.appendChild(node("p", "headline", "You’re in"));
+    if (state.host) {
+      var host = node("div", "hostcard");
+      host.appendChild(node("p", "eyebrow", "Your host tonight"));
+      host.appendChild(node("p", "hostname", state.host.title + " " + state.host.name));
+      s.appendChild(host);
+    }
     s.appendChild(node("p", "sub", state.playerCount === 1
       ? "Waiting for everyone else. Keep an eye on the big screen."
       : state.playerCount + " players so far. Waiting for the host to start a round."));

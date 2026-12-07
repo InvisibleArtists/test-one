@@ -22,18 +22,51 @@ That is the whole setup. It prints two addresses:
 ```
 
 1. Open the **host screen** on the laptop and put it on the TV.
-2. Read out the **players** address and the four-digit PIN on screen.
-3. Everyone types the address into their phone's browser, enters the PIN and a
+2. Set up the game (below) and press **Open the doors**.
+3. Read out the **players** address and the four-digit PIN on screen.
+4. Everyone types the address into their phone's browser, enters the PIN and a
    name, and they are in.
 
 Use `PORT=8080 node server.js` if 3000 is taken.
+
+## The Quizmasster (or Quizmasstress)
+
+One person hosts. Before the doors open, the host screen asks:
+
+- **Who's hosting?** Your name, and whether you are tonight's *Quizmasster* or
+  *Quizmasstress*. It goes on the big screen and on every phone.
+- **What are we playing?**
+  - *The Full Christmas Special*: every round, plus any you have written
+  - *Music Night*: lyrics, singers, theme tunes and soundtracks
+  - *Film Night*: quotes, casts, theme tunes and soundtracks
+  - *Your Own Quiz*: only your own questions
+- **Pace:** Relaxed (35 seconds a question), Normal (25) or Quick fire (15).
+  The tune round always gets longer to listen.
+
+The host screen remembers these, so next time it is one press of the button.
+**Start a new game** in the lobby goes back to these choices.
+
+### Writing your own questions
+
+**Write your own questions** on the setup screen opens an editor. Make as many
+rounds as you like, name each one and mark it Music, Film or Mixed (that decides
+which kind of game it turns up in). Each question has two to four answers, one
+ticked as right, and an optional line shown with the answer. Everything saves as
+you go, into `data/my-questions.json`, which is not in git.
+
+The editor only works **on the computer running Quizmass**. Someone opening the
+host page on their phone can still host, but cannot read or change your
+questions, so nobody can look up the answers before the quiz. To write questions
+from another device on purpose, start the server with
+`QUIZMASS_EDIT_ANYWHERE=1 node server.js`, and leave it off on the night.
 
 ## How a round goes
 
 The host picks a round. Each question appears on the big screen with the four
 options; phones show four coloured buttons marked A to D and nothing else.
-Players tap one. The clock runs for 25 seconds (40 on the tune round), or until
-everybody has answered, then the host reveals.
+Players tap one. The clock runs for the time the pace allows (25 seconds at
+Normal, longer on the tune round), or until everybody has answered, then the
+host reveals.
 
 **Scoring** is 500 points for a correct answer plus up to 500 more for speed, so
 answering in the first second is worth roughly twice a last-gasp guess. The
@@ -61,9 +94,10 @@ playing recordings, so there is nothing to download and nothing to licence. It
 sounds like a posh music box, which is half the fun. Only the host screen makes
 any noise; phones stay silent.
 
-## Changing the questions
+## Changing the built-in questions
 
-Everything lives in [`data/questions.js`](data/questions.js). A question is:
+The easiest way to add questions is the editor above. The built-in ones live in
+[`data/questions.js`](data/questions.js). A question is:
 
 ```js
 {
@@ -92,11 +126,14 @@ it) rather than opening this port.
 
 ```
 server.js              Game state, scoring, SSE broadcasting, static files
-data/questions.js      Every question and melody
+data/questions.js      The built-in questions and melodies
+data/my-questions.json The host's own questions (made by the editor, not in git)
 public/index.html      Join page: PIN and name
-public/host.html       Host screen: lobby, questions, reveal, leaderboard
+public/host.html       Host screen: setup, question editor, lobby, questions,
+                       reveal, leaderboard
 public/play.html       Phone buzzer
 public/tunes.js        Web Audio melody player (host only)
+public/bulbs.js        The light-bulb clock (host and phones)
 public/app.css         Shared styling
 test/game.test.js      End-to-end run over real HTTP
 ```
