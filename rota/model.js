@@ -64,6 +64,11 @@
     leave: {},                // staffId -> { weeks: {weekIndex: 'booked'|'pending'}, days: {dateKey: true} }
     sick: {},                 // staffId -> { dateKey: true }
     slotsOverride: {},        // weekIndex -> leave slot count
+    interest: {},             // slotKey -> [staffId]  (names down, manager still confirms)
+    avail: {},                // staffId -> { weekIndex: [days up for extra] }
+    prefs: {},                // staffId -> { channel: 'whatsapp' | 'sms' | 'portal' }
+    inbox: {},                // staffId -> [{ at, dir, channel, text, slotKey, actions }]
+    clock: 9 * 60 + 30,       // simulated time of day, shared by offers and messages
     toast: null
   };
 
@@ -274,9 +279,14 @@
     if (slot.driver && !s.driver) return { staffId: s.id, excluded: "Not a driver" };
 
     const knows = s.knows.indexOf(slot.duty) >= 0 ||
-                  slot.duty.split("/").some(function (d) { return s.knows.indexOf(d) >= 0; });
-    const score = (5 - tier) * 100 + (knows ? 120 : 0) - extra * 4 - overtimeThisWeek(s, wi) * 2;
-    return { staffId: s.id, tier: tier, extra: extra, knows: knows, reason: reason, note: note, score: score };
+                  slot.duty.split(/[\/+ ]+/).some(function (d) { return d && s.knows.indexOf(d) >= 0; });
+    const keen = namesDown(slot.key).indexOf(s.id) >= 0;
+    const up = upForExtra(s.id, wi, day);      // true, false, or null when they have not said
+    let score = (knows ? 120 : 0) - extra * 4 - overtimeThisWeek(s, wi) * 2;
+    if (keen) score += 150;
+    if (extra > 0.05 && up === true) score += 40;
+    if (extra > 0.05 && up === false) { score -= 300; note += " Said they are not up for extra that day."; }
+    return { staffId: s.id, tier: tier, extra: extra, knows: knows, reason: reason, note: note, score: score, keen: keen, up: up };
   }
 
   function overtimeThisWeek(s, weekIndex) {
@@ -288,7 +298,9 @@
     const all = D.STAFF.map(function (s) { return assess(s, slot); }).filter(Boolean);
     return {
       list: all.filter(function (c) { return !c.excluded; })
-               .sort(function (a, b) { return b.score - a.score; }),
+               // The agreed order is strict: a tier is never jumped. Inside a tier,
+               // names down, knowing the duty and least overtime decide.
+               .sort(function (a, b) { return a.tier - b.tier || b.score - a.score; }),
       excluded: all.filter(function (c) { return c.excluded; })
     };
   }
@@ -298,6 +310,8 @@
 
   function book(key, staffId, reason, extra) {
     state.cover[key] = { staffId: staffId, reason: reason || "Cover", extra: extra || 0 };
+    const slot = slotByKey(key);
+    if (slot) afterBooking(slot, staffId);
     delete state.offers[key];
     emit();
   }
@@ -308,8 +322,9 @@
       .filter(function (c) { return c.tier < 4; })
       .map(function (c) { return { staffId: c.staffId, extra: c.extra, reason: c.reason }; });
     if (!ranked.length) return false;
-    state.offers[slot.key] = { queue: ranked, ix: 0, status: "waiting", log: [], clock: 9 * 60 + 30 };
-    state.offers[slot.key].askedAt = state.offers[slot.key].clock;
+    state.offers[slot.key] = { queue: ranked, ix: 0, status: "waiting", log: [] };
+    state.offers[slot.key].askedAt = tick();
+    sendOffer(slot);
     emit();
     return true;
   }
@@ -326,17 +341,19 @@
     if (!o || o.status !== "waiting") return;
     const cur = o.queue[o.ix];
     o.log.push({ staffId: cur.staffId, answer: answer, at: o.askedAt });
-    o.clock += 15;
+    if (answer === "noreply") state.clock = Math.max(state.clock, o.askedAt + 15);
     if (answer === "yes") {
       o.status = "accepted";
       state.cover[slot.key] = { staffId: cur.staffId, reason: cur.reason, extra: cur.extra || 0 };
+      afterBooking(slot, cur.staffId);
       emit();
       return;
     }
-    o.askedAt = o.clock;
+    o.askedAt = state.clock + 3;
     o.status = "advancing";   // so this slot's own offer does not count the next person as busy
     do { o.ix++; } while (o.ix < o.queue.length && !assess(D.BY_ID[o.queue[o.ix].staffId], slot));
     o.status = o.ix < o.queue.length ? "waiting" : "exhausted";
+    if (o.status === "waiting") sendOffer(slot);
     emit();
   }
 
@@ -424,6 +441,10 @@
   }
 
   function approveLeave(staffId, weekIndex, yes) {
+    const wk = weekInfo(weekIndex);
+    send(staffId, yes
+      ? "Your annual leave for week " + wk.label + " (w/c " + fmt(wk.monday) + ") is approved."
+      : "Sorry, your leave request for week " + wk.label + " (w/c " + fmt(wk.monday) + ") was declined. Have a word with your manager.");
     if (yes) {
       leaveOf(staffId).weeks[weekIndex] = "booked";
       releaseBookings(staffId, weekIndex, null);
@@ -454,6 +475,114 @@
     }).length;
     const needed = Math.ceil(covered / 6);
     return { pool: pool, needed: needed, ok: pool >= needed };
+  }
+
+  /* --- staff side: names down, availability, channels, messages ----------- */
+  function slotByKey(key) {
+    const wi = +key.split("|")[1];
+    return slotsFor(wi).filter(function (s) { return s.key === key; })[0];
+  }
+  function namesDown(key) { return state.interest[key] || []; }
+  function putNameDown(staffId, key) {
+    const list = state.interest[key] || (state.interest[key] = []);
+    if (list.indexOf(staffId) < 0) list.push(staffId);
+    emit();
+  }
+  function takeNameOff(staffId, key) {
+    state.interest[key] = namesDown(key).filter(function (id) { return id !== staffId; });
+    emit();
+  }
+
+  function upForExtra(staffId, weekIndex, day) {
+    const a = state.avail[staffId];
+    if (!a || !a[weekIndex]) return null;
+    return a[weekIndex].indexOf(day) >= 0;
+  }
+  function setAvail(staffId, weekIndex, days) {
+    if (!state.avail[staffId]) state.avail[staffId] = {};
+    state.avail[staffId][weekIndex] = days.slice().sort();
+    emit();
+  }
+  function availDays(staffId, weekIndex) {
+    const a = state.avail[staffId];
+    return a && a[weekIndex] ? a[weekIndex] : null;
+  }
+
+  const CHANNEL = { whatsapp: "WhatsApp", sms: "SMS", portal: "Portal only" };
+  function channelOf(staffId) {
+    const p = state.prefs[staffId];
+    if (p && p.channel) return p.channel;
+    const n = +staffId.slice(1);
+    return n % 5 === 0 ? "sms" : n % 7 === 0 ? "portal" : "whatsapp";
+  }
+  function setChannel(staffId, channel) {
+    state.prefs[staffId] = { channel: channel };
+    emit();
+  }
+
+  function tick() { state.clock += 3; return state.clock; }
+  function send(staffId, text, extra) {
+    if (!state.inbox[staffId]) state.inbox[staffId] = [];
+    const at = extra && extra.at != null ? extra.at : tick();
+    state.inbox[staffId].push(Object.assign({ dir: "out", channel: channelOf(staffId), text: text }, extra || {}, { at: at }));
+  }
+  function inboxOf(staffId) { return state.inbox[staffId] || []; }
+
+  function slotWords(slot) {
+    return slot.duty + " on " + DAYS_SHORT[slot.day] + " " + fmt(dateOf(slot.weekIndex, slot.day));
+  }
+  const DAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  function sendOffer(slot) {
+    const o = state.offers[slot.key];
+    const cur = o.queue[o.ix];
+    const first = D.BY_ID[cur.staffId].name.split(" ")[0];
+    const basis = cur.extra > 0.05 ? "It would be overtime, " + round(cur.extra) + " hours." : "It is within your contracted hours.";
+    send(cur.staffId, "Hi " + first + ", can you cover duty " + slotWords(slot) + "? " + basis +
+      " Reply YES or NO by " + clockText(o.askedAt + 15) + ".", { slotKey: slot.key, actions: ["YES", "NO"], at: o.askedAt });
+  }
+
+  function afterBooking(slot, staffId) {
+    send(staffId, "You're booked on " + slotWords(slot) + ". Thanks.", { slotKey: slot.key });
+    namesDown(slot.key).forEach(function (id) {
+      if (id !== staffId) send(id, slotWords(slot) + " has gone to someone else this time. Thanks for putting your name down.", { slotKey: slot.key });
+    });
+    delete state.interest[slot.key];
+  }
+
+  // A reply typed into WhatsApp or SMS. YES and NO answer an offer waiting on them.
+  function staffReply(staffId, text) {
+    const word = String(text).trim().toUpperCase();
+    if (!state.inbox[staffId]) state.inbox[staffId] = [];
+    state.inbox[staffId].push({ at: tick(), dir: "in", channel: channelOf(staffId), text: text });
+    const waiting = Object.keys(state.offers).filter(function (k) {
+      const o = state.offers[k];
+      return o.status === "waiting" && o.queue[o.ix].staffId === staffId;
+    })[0];
+    if (!waiting) { send(staffId, "Thanks. There's nothing waiting on a reply from you just now."); emit(); return null; }
+    const slot = slotByKey(waiting);
+    if (word === "YES" || word === "Y") { answerOffer(slot, "yes"); return "yes"; }
+    if (word === "NO" || word === "N") { send(staffId, "No problem, thanks for letting us know."); answerOffer(slot, "no"); return "no"; }
+    send(staffId, "Sorry, reply YES or NO.");
+    emit();
+    return null;
+  }
+
+  // Open slots this person could take, this week and the next few.
+  function openFor(staffId, fromWeek, weeks) {
+    const s = D.BY_ID[staffId], out = [];
+    for (let w = fromWeek; w < Math.min(LEAVE_YEAR_WEEKS, fromWeek + weeks); w++) {
+      slotsFor(w).forEach(function (slot) {
+        const st = slotState(slot);
+        const askedMe = st.type === "offered" && st.asked === staffId;
+        if (st.type !== "open" && st.type !== "offered") return;
+        const a = assess(s, slot);
+        if (!a && !askedMe) return;
+        if (a && a.excluded) return;
+        out.push({ slot: slot, fit: a, askedMe: askedMe, down: namesDown(slot.key).indexOf(staffId) >= 0 });
+      });
+    }
+    return out;
   }
 
   function weekStats(weekIndex) {
@@ -514,6 +643,17 @@
     state.cover[slotKey(duty, 31, hisDays[0])] = { staffId: byName("Jamal"), reason: "Agency", extra: 0 };
     state.cover[slotKey(duty, 31, hisDays[1])] = { staffId: byName("Clara"), reason: "Reserve", extra: 0 };
 
+    // Names already down for some of the gaps, and some availability given.
+    state.interest = {}; state.avail = {}; state.prefs = {}; state.inbox = {}; state.clock = 9 * 60 + 30;
+    const thu = slotsFor(31).filter(function (sl) { return sl.duty === duty && sl.day === hisDays[2]; })[0];
+    if (thu) { state.interest[thu.key] = [byName("Gus"), byName("Milo")]; }
+    [["Gus", [2, 3, 4]], ["Milo", [3, 4, 5]], ["Soraya", [0, 1]], ["Beatrix", []]].forEach(function (p) {
+      const id = byName(p[0]);
+      delete leaveOf(id).weeks[31]; delete leaveOf(id).weeks[32];   // in work for the demo weeks
+      if (!state.avail[id]) state.avail[id] = {};
+      state.avail[id][31] = p[1]; state.avail[id][32] = p[1];
+    });
+
     // A couple of requests waiting on the manager.
     leaveOf(byName("Niamh")).weeks[38] = "pending";
     leaveOf(byName("Kofi")).weeks[44] = "pending";
@@ -538,6 +678,10 @@
     pendingRequests: pendingRequests, reserveCheck: reserveCheck,
     weekStats: weekStats, seed: seed, reset: reset, clockText: clockText,
     cancelOffer: cancelOffer, markBackWeek: markBackWeek,
+    namesDown: namesDown, putNameDown: putNameDown, takeNameOff: takeNameOff,
+    upForExtra: upForExtra, setAvail: setAvail, availDays: availDays,
+    CHANNEL: CHANNEL, channelOf: channelOf, setChannel: setChannel,
+    inboxOf: inboxOf, staffReply: staffReply, openFor: openFor, slotByKey: slotByKey,
     committedHours: committedHours, overtimeThisWeek: overtimeThisWeek
   };
 })(window);

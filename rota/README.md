@@ -55,10 +55,30 @@ shows who was asked and in what order.
 - Booking leave releases anything that person was covering that week, which puts the slot
   back on the to-cover list where it belongs.
 
+## The staff portal
+
+Flip the top-right toggle to **Staff** and you are looking at one person's side, on a phone:
+
+- **Extra shifts**: open slots this person could actually do in the next three weeks, with
+  whether it is inside their hours or overtime. "Put my name down" tells the manager they
+  want it. It does not book it: names down go first *within their step* of the agreed
+  order, never past it. Offers waiting on them sit at the top with Yes and No.
+- **My availability**: tick the days they would do extra, six weeks ahead. On days they
+  have not ticked they are asked last.
+- **Leave**: hours left, weeks booked or waiting, and a week to ask for.
+- **My week**.
+- **Send my messages by** WhatsApp, SMS or portal only. Offers, bookings, "gone to someone
+  else" and leave decisions all land on that channel, and a YES or NO reply in WhatsApp or
+  SMS answers the offer. The phone beside the portal shows the thread.
+
+Messages are simulated: the model writes them to an inbox per person (`MODEL.inboxOf`).
+Going live means sending that inbox through a WhatsApp Business and SMS provider, and
+pointing their reply webhook at `MODEL.staffReply`.
+
 ## What is not in here yet
 
-- Messaging out (WhatsApp or SMS). The offer panel models the conversation but does not
-  send it.
+- Real WhatsApp and SMS sending (see above), and sign-in so each person only sees their own
+  portal.
 - PHG, COLOD and TTC are carried through from the sheets but not understood.
 - The ODM pattern, where three people cover four duties, breaks one-person-one-duty and
   is not modelled.
