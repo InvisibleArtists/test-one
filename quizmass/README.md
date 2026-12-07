@@ -51,17 +51,36 @@ own phone and unwraps their match. Nobody sees anyone else's, Dan included; he
 only sees who has opened theirs. Nobody gets themselves, and nobody simply
 swaps with the person buying for them.
 
+## On the night: one telly, one laptop
+
+Everyone writes their quiz and does Secret Santa from wherever they are, on
+any laptop or phone. To play, you are all in one room:
+
+- **Plug one laptop into the telly** (HDMI), so the sound comes out of the
+  telly too. A smart telly's own browser usually cannot play Spotify, so use
+  the laptop.
+- **Connect Spotify once** on that laptop, on the host setup page, with the
+  Premium account you want the clips to play from. It stays connected
+  whoever is hosting, so only that one account needs Premium.
+- **Changing hosts:** on the host setup page, tap *Not you? Switch host*. The
+  telly shows its sign-in code; the next host scans it with their phone and
+  says yes. Their own questions are then ready to play.
+- **Everyone else** just opens Quizmass on their phone, on wifi or mobile
+  data, and taps the game.
+
 ## What's That Song? (Spotify)
 
 Song-clip rounds play a second or two of the real song from Spotify, on the
 host screen. The host taps *1 second*, *2 seconds* or *5 seconds*, as often as
 they like, and *More* after the answer is shown.
 
-- Only the **host screen** plays music, through the host's own **Spotify
-  Premium** account. Phones stay silent.
+- Only the **host screen** plays music, through whichever **Spotify
+  Premium** account is connected on that laptop. Phones stay silent.
 - In the editor, choose *Song clips*, then type the song's title and artist,
   and where to start (seconds, or `1:05`). *Hear 2 seconds* checks it finds
-  the right version. *Use it as an answer* fills in and ticks the right
+  the right version; it only works where Spotify is connected, so if you
+  write your quiz on your own laptop without Premium, just save it, and it is
+  found on the night. Adding the artist helps it pick the right version. *Use it as an answer* fills in and ticks the right
   answer; add the wrong ones yourself.
 - It needs a desktop browser (Chrome, Edge, Firefox or Safari) on the host
   screen.
@@ -84,9 +103,10 @@ There is a built-in **What's That Song?** round of eight songs too.
      `http://127.0.0.1:3000/spotify/callback` for running it on a laptop).
    - Copy the app's **Client ID** into the Render service's environment as
      `SPOTIFY_CLIENT_ID`. It is not a secret; there is no client secret.
-   - Under **User Management**, add the Spotify email of anyone who will host
-     song clips (up to five people). Each needs Premium.
-   - On the host screen's setup page, tap **Connect Spotify**.
+   - Under **User Management**, add the Spotify email of the Premium account
+     that will play on the night (and anyone else who wants to preview clips
+     while writing, up to five).
+   - On the telly laptop's host setup page, tap **Connect Spotify**.
 
 **Things to know about the free tier**
 

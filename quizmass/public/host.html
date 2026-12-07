@@ -218,7 +218,8 @@
       <div class="card stack">
         <div>
           <p class="eyebrow">Who’s hosting tonight?</p>
-          <p class="signedas">You are: <b id="host-name">&hellip;</b>. <a href="/">Not you?</a></p>
+          <p class="signedas">Hosting: <b id="host-name">&hellip;</b>
+            <button class="btn-ghost small" id="btn-switch" type="button" style="min-height:36px;color:var(--mustard)">Not you? Switch host</button></p>
         </div>
         <div>
           <p class="eyebrow" style="margin-bottom:10px">Your title</p>
@@ -806,6 +807,16 @@
     el("setup-error").textContent = message;
     el("setup-error").classList.toggle("hidden", !message);
   }
+
+  // One laptop on the telly, a different host each turn: sign this screen
+  // out, and the home page shows the code for the next host to scan.
+  // Spotify stays connected, so one Premium account plays for everyone.
+  el("btn-switch").addEventListener("click", function () {
+    fetch("/api/signout", { method: "POST" }).then(function () {
+      try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
+      location.replace("/");
+    });
+  });
 
   el("btn-open").addEventListener("click", function () {
     fail("");
