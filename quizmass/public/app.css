@@ -1,37 +1,65 @@
-/* Quizmass. A midnight plum room, candle gold, cranberry and sage.
-   Three surfaces share these tokens: the join page, the host screen
-   (built to be read across a room) and the phone buzzer. */
+/* Quizmass: the Christmas Telly Special look. A chocolate sunburst,
+   retro display type, mustard lozenges, rounded old-telly tiles and a
+   row of marquee bulbs for the clock. Three surfaces share these
+   tokens: the join page, the host screen (read across a room) and the
+   phone buzzer. */
 :root {
   color-scheme: dark;
-  --night: #190f24;
-  --panel: #241831;
-  --panel-hi: #2f2040;
-  --line: #3e2d50;
-  --cream: #f7f0e7;
-  --muted: #a995ba;
-  --gold: #e9bc5d;
-  --cranberry: #e35a6c;
-  --sage: #74c79b;
-  --peri: #7f95ea;
-  --font-display: "Playfair Display", "Iowan Old Style", Georgia, serif;
-  --font-body: "Figtree", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --r: 14px;
+  --night: #2a1610;
+  --ray: #3b2016;
+  --panel: #1a0d08;
+  --panel-hi: #3b2016;
+  --line: #5c3524;
+  --cream: #fbe9c8;
+  --muted: #d9bf94;
+  --ink: #2a1610;
+
+  --orange: #e8742a;
+  --mustard: #e2b13c;
+  --teal: #23807a;
+  --teal-hi: #5fd0c4;
+  --rasp: #b8344f;
+  --rasp-hi: #f28aa1;
+  --bulb: #ffd77a;
+
+  /* older names, kept so page styles read the same */
+  --gold: var(--mustard);
+  --cranberry: var(--rasp);
+  --sage: var(--teal-hi);
+  --peri: var(--orange);
+
+  --font-display: "Shrikhand", "Cooper Black", Georgia, serif;
+  --font-body: "Work Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --r: 22px / 18px;       /* rounded like an old telly screen */
+  --r-big: 30px / 24px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
   margin: 0;
-  background: radial-gradient(1400px 800px at 50% -15%, #2b1a3c 0%, transparent 62%), var(--night);
+  background:
+    radial-gradient(120vmax 90vmax at 50% 55%, transparent 38%, rgba(15, 7, 4, .78) 100%),
+    repeating-conic-gradient(from 0deg at 50% 115%, var(--ray) 0deg 5deg, var(--night) 5deg 10deg);
+  background-attachment: fixed;
+  background-color: var(--night);
   color: var(--cream);
   font-family: var(--font-body);
   font-size: 16px; line-height: 1.45;
+  /* Shrikhand has one weight: never let the browser fake a bold or italic */
+  font-synthesis: none;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
-h1, h2, h3 { font-family: var(--font-display); font-weight: 800; margin: 0; text-wrap: balance; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; margin: 0; text-wrap: balance; }
 p { margin: 0; }
-a { color: var(--gold); }
-.eyebrow { font-size: .72rem; text-transform: uppercase; letter-spacing: .16em; color: var(--gold); font-weight: 700; }
+a { color: var(--mustard); }
+a:hover { color: #f3cd6a; }
+.eyebrow { font-size: .72rem; text-transform: uppercase; letter-spacing: .18em; color: var(--mustard); font-weight: 800; }
+.lozenge {
+  display: inline-block; padding: 6px 18px; border-radius: 999px;
+  background: var(--mustard); color: var(--ink);
+  font-weight: 800; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase;
+}
 .muted { color: var(--muted); }
 .small { font-size: .88rem; }
 .tnum { font-variant-numeric: tabular-nums; }
@@ -40,56 +68,79 @@ a { color: var(--gold); }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 
 button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--bulb); outline-offset: 3px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   min-height: 52px; padding: 0 22px; border-radius: var(--r);
-  background: var(--panel-hi); border: 1px solid var(--line); font-weight: 600;
+  background: var(--panel); border: 2px solid var(--line); font-weight: 700;
   transition: background .15s ease, border-color .15s ease, transform .1s ease;
 }
-.btn:hover { background: #3a2a4c; border-color: #543f6a; }
+.btn:hover { background: var(--panel-hi); border-color: var(--mustard); }
 .btn:active { transform: translateY(1px); }
 .btn[disabled] { opacity: .4; cursor: default; transform: none; }
-.btn-primary { background: var(--gold); border-color: var(--gold); color: #2a1c0a; }
-.btn-primary:hover { background: #f0c974; border-color: #f0c974; }
+.btn-primary { background: var(--mustard); border-color: var(--mustard); color: var(--ink); font-weight: 800; box-shadow: 0 5px 0 #8f6a17; }
+.btn-primary:hover { background: #f0c45a; border-color: #f0c45a; }
+.btn-primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #8f6a17; }
 .btn-ghost { background: transparent; border-color: transparent; min-height: 42px; padding: 0 12px; color: var(--muted); }
-.btn-ghost:hover { background: var(--panel); color: var(--cream); }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: clamp(16px, 2.6vw, 24px); }
+.btn-ghost:hover { background: var(--panel); color: var(--cream); border-color: transparent; }
+.card {
+  background: rgba(26, 13, 8, .86); border: 2px solid var(--mustard); border-radius: var(--r-big);
+  padding: clamp(16px, 2.6vw, 26px);
+  box-shadow: 0 0 0 5px rgba(232, 116, 42, .28);
+}
 
 input[type="text"], input[type="tel"] {
-  font: inherit; font-weight: 600; color: var(--cream);
-  background: var(--night); border: 1px solid var(--line); border-radius: var(--r);
-  min-height: 54px; padding: 0 14px; width: 100%;
+  font: inherit; font-weight: 700; color: var(--cream);
+  background: var(--night); border: 2px solid var(--line); border-radius: var(--r);
+  min-height: 54px; padding: 0 16px; width: 100%;
 }
+input[type="text"]:focus, input[type="tel"]:focus { border-color: var(--mustard); }
 input.pin {
-  font-family: var(--font-display); font-size: 2.2rem; font-weight: 800;
-  letter-spacing: .34em; text-indent: .34em; text-align: center; min-height: 76px;
+  font-family: var(--font-display); font-size: 2.3rem; font-weight: 400;
+  letter-spacing: .3em; text-indent: .3em; text-align: center; min-height: 78px;
 }
-::placeholder { color: #7b6690; font-weight: 400; letter-spacing: normal; text-indent: 0; }
-label { font-size: .76rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+::placeholder { color: #8a6650; font-weight: 400; letter-spacing: normal; text-indent: 0; }
+label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; color: var(--mustard); font-weight: 800; }
 
-.wordmark { display: flex; align-items: baseline; gap: 10px; }
-.wordmark h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1; letter-spacing: -.015em; }
-.wordmark .star { color: var(--gold); font-size: 1.3rem; line-height: 1; }
+.wordmark { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.wordmark h1 {
+  font-size: clamp(2rem, 5vw, 3.2rem); line-height: .95;
+  text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp);
+}
+.wordmark .tag { padding-bottom: 6px; font-weight: 800; font-size: .78rem; letter-spacing: .3em; text-transform: uppercase; color: var(--mustard); }
 
 .notice {
-  border-left: 3px solid var(--cranberry); padding: 8px 0 8px 12px;
-  color: #f2b8c0; font-size: .9rem; line-height: 1.4;
+  border-left: 4px solid var(--rasp-hi); padding: 8px 0 8px 12px;
+  color: #f7c3cf; font-size: .9rem; line-height: 1.4;
 }
 .conn {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px;
-  background: var(--cranberry); color: #fff; font-size: .82rem; font-weight: 700;
+  background: var(--rasp); color: var(--cream); font-size: .82rem; font-weight: 800;
   padding: 8px 16px; border-radius: 999px; z-index: 50;
   box-shadow: 0 10px 24px -10px rgba(0,0,0,.8);
 }
 
 /* ---- option colours, shared by host screen and phone ---- */
-.c0 { background: var(--cranberry); }
-.c1 { background: var(--gold); }
-.c2 { background: var(--sage); }
-.c3 { background: var(--peri); }
+.c0 { background: var(--orange);  color: var(--ink);   --dot: var(--orange); }
+.c1 { background: var(--mustard); color: var(--ink);   --dot: var(--mustard); }
+.c2 { background: var(--teal);    color: var(--cream); --dot: var(--teal-hi); }
+.c3 { background: var(--rasp);    color: var(--cream); --dot: var(--rasp-hi); }
+/* the dark round badge that carries a letter */
+.dot {
+  flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: var(--ink); color: var(--dot, var(--mustard));
+  font-family: var(--font-display); line-height: 1;
+}
 
-/* ---- timer ---- */
-.timer { height: 10px; background: var(--panel); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
-.timer i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--sage), var(--gold)); border-radius: 999px; }
-.timer.low i { background: linear-gradient(90deg, var(--gold), var(--cranberry)); }
+/* ---- timer: a row of marquee bulbs that go out one by one ---- */
+.timer { display: flex; align-items: center; gap: 14px; }
+.bulbs { flex: 1; display: flex; align-items: center; justify-content: space-between; min-width: 0; }
+.bulbs i {
+  width: 14px; height: 14px; border-radius: 50%; flex: none;
+  background: #4a2a1c; box-shadow: inset 0 0 0 2px #5c3524;
+  transition: background .25s ease, box-shadow .25s ease;
+}
+.bulbs i.on { background: var(--bulb); box-shadow: 0 0 10px 2px rgba(255, 196, 80, .75); }
+.timer.low .bulbs i.on { background: #ff9d7a; box-shadow: 0 0 10px 2px rgba(255, 120, 80, .8); }
+.timer .secs { font-family: var(--font-display); font-size: 1.6rem; line-height: 1; color: var(--bulb); min-width: 1.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.timer.low .secs { color: #ff9d7a; }

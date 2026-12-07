@@ -6,67 +6,83 @@
 <title>Quizmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
   body { overscroll-behavior: none; }
   .app {
     min-height: 100%; display: flex; flex-direction: column;
-    padding: max(12px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
-    gap: 12px; max-width: 620px; margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    gap: 14px; max-width: 620px; margin: 0 auto;
   }
-  .me { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .me .nm { font-weight: 800; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .me .sc { text-align: right; line-height: 1.1; }
-  .me .sc b { font-family: var(--font-display); font-size: 1.5rem; color: var(--gold); font-variant-numeric: tabular-nums; display: block; }
-  .me .sc span { font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar .wordmark h1 { font-size: 1.85rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
+  .pinchip { padding: 5px 12px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--mustard); font-weight: 800; font-size: .82rem; letter-spacing: .06em; }
+
+  .me {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    border-radius: var(--r-big); background: rgba(26, 13, 8, .88); border: 2px solid var(--mustard);
+  }
+  .me .av { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--rasp); display: grid; place-items: center; font-family: var(--font-display); font-size: 1.35rem; color: var(--cream); }
+  .me .who { flex: 1; min-width: 0; line-height: 1.2; }
+  .me .nm { display: block; font-weight: 800; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me .rk { display: block; font-weight: 600; font-size: .82rem; color: var(--muted); }
+  .me .sc { font-family: var(--font-display); font-size: 1.6rem; color: var(--bulb); font-variant-numeric: tabular-nums; }
 
   .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; min-height: 0; }
-  .buzzers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .buzzers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .buzz {
-    border-radius: 18px; min-height: clamp(104px, 21vh, 160px);
-    display: grid; place-items: center; color: #190f24;
-    font-family: var(--font-display); font-weight: 800; font-size: clamp(2.2rem, 10vw, 3.4rem);
-    border: 3px solid transparent;
-    transition: transform .1s ease, opacity .2s ease, border-color .2s ease;
+    border-radius: 40px / 32px; min-height: clamp(130px, 27vh, 260px);
+    display: grid; place-items: center;
+    box-shadow: inset 0 0 0 4px rgba(42, 22, 16, .18), 0 6px 0 rgba(15, 7, 4, .6);
+    transition: transform .1s ease, opacity .2s ease, box-shadow .2s ease;
   }
-  .buzz:active { transform: scale(.96); }
+  .buzz .dot { width: clamp(76px, 24vw, 104px); height: clamp(76px, 24vw, 104px); font-size: clamp(2.6rem, 13vw, 3.6rem); }
+  .buzz:active { transform: translateY(4px); box-shadow: inset 0 0 0 4px rgba(42, 22, 16, .18), 0 2px 0 rgba(15, 7, 4, .6); }
   .buzz.dim { opacity: .22; }
-  .buzz.chosen { border-color: var(--cream); opacity: 1; }
+  .buzz.chosen { opacity: 1; box-shadow: 0 0 0 4px var(--cream), 0 0 26px 6px rgba(255, 215, 122, .55); }
   .buzz[disabled] { cursor: default; }
 
-  .headline { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.7rem, 7vw, 2.4rem); text-align: center; line-height: 1.12; text-wrap: balance; }
-  .sub { text-align: center; color: var(--muted); line-height: 1.45; }
-  .verdict { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
-  .verdict .mark { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem; font-weight: 800; }
-  .verdict .mark.yes { background: #1f3a2c; color: var(--sage); border: 3px solid var(--sage); }
-  .verdict .mark.no { background: #3a1f26; color: var(--cranberry); border: 3px solid var(--cranberry); }
-  .gained { font-family: var(--font-display); font-size: 2rem; font-weight: 800; color: var(--gold); }
-  .streak { font-size: .86rem; color: var(--gold); font-weight: 700; }
+  .headline { font-family: var(--font-display); font-size: clamp(1.9rem, 8vw, 2.6rem); text-align: center; line-height: 1.12; text-wrap: balance; text-shadow: 3px 3px 0 var(--rasp); }
+  .sub { text-align: center; color: var(--muted); font-weight: 600; line-height: 1.45; }
+  .verdict { text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .verdict .mark { width: 100px; height: 100px; border-radius: 50%; display: grid; place-items: center; font-size: 3.2rem; font-weight: 800; }
+  .verdict .mark.yes { background: var(--teal); color: var(--cream); box-shadow: 0 0 0 5px var(--teal-hi), 0 0 30px 8px rgba(95, 208, 196, .45); }
+  .verdict .mark.no { background: var(--rasp); color: var(--cream); box-shadow: 0 0 0 5px var(--rasp-hi); }
+  .gained { font-family: var(--font-display); font-size: 2.4rem; color: var(--bulb); }
+  .streak { font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: var(--mustard); padding: 4px 14px; border-radius: 999px; }
 
-  .top { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-  .toprow { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: 10px; align-items: center; padding: 9px 13px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: .92rem; }
-  .toprow.you { border-color: var(--gold); background: #2e2214; }
-  .toprow .p { color: var(--muted); font-weight: 700; text-align: center; }
-  .toprow .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .toprow .s { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--gold); }
-  .foot { text-align: center; font-size: .76rem; color: var(--muted); }
+  .top { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
+  .toprow { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 9px 14px; border-radius: var(--r); background: rgba(26, 13, 8, .86); border: 2px solid var(--line); font-size: .95rem; }
+  .toprow.you { border-color: var(--mustard); }
+  .toprow .p { font-family: var(--font-display); color: var(--muted); text-align: center; }
+  .toprow .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toprow .s { font-family: var(--font-display); font-variant-numeric: tabular-nums; color: var(--bulb); }
+  .foot { text-align: center; }
+  .foot .lozenge:empty { display: none; }
+  .timer .bulbs i { width: 11px; height: 11px; }
+  .timer .secs { font-size: 1.35rem; }
 </style>
 </head>
 <body>
 <div class="app">
+  <div class="bar">
+    <div class="wordmark"><h1>Quizmass</h1></div>
+    <span class="pinchip tnum" id="my-pin">&nbsp;</span>
+  </div>
   <header class="me">
-    <span class="nm" id="my-name">&nbsp;</span>
-    <span class="sc"><b class="tnum" id="my-score">0</b><span id="my-rank">&nbsp;</span></span>
+    <span class="av" id="my-initial" aria-hidden="true">&nbsp;</span>
+    <span class="who"><span class="nm" id="my-name">&nbsp;</span><span class="rk" id="my-rank">&nbsp;</span></span>
+    <b class="sc tnum" id="my-score">0</b>
   </header>
-  <div class="timer hidden" id="timer"><i id="timer-fill"></i></div>
+  <p class="foot"><span class="lozenge" id="foot"></span></p>
+  <div class="timer hidden" id="timer"></div>
 
   <main class="stage" id="stage"></main>
-
-  <p class="foot" id="foot">&nbsp;</p>
 </div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
+<script src="/bulbs.js"></script>
 <script>
 (function () {
   "use strict";
@@ -76,7 +92,13 @@
 
   try { session = JSON.parse(sessionStorage.getItem("quizmass-session") || "null"); } catch (e) {}
   if (!session || !session.pin || !session.token) { location.href = "/"; return; }
-  el("my-name").textContent = session.name || "You";
+  function setName(n) {
+    el("my-name").textContent = n;
+    el("my-initial").textContent = (n.trim().charAt(0) || "?").toUpperCase();
+  }
+  setName(session.name || "You");
+  el("my-pin").textContent = "PIN " + session.pin;
+  Bulbs.mount(el("timer"), 20);
 
   /* ---------- live state ---------- */
   var source = new EventSource("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token));
@@ -116,7 +138,7 @@
     state = next;
 
     if (state.you) {
-      el("my-name").textContent = state.you.name;
+      setName(state.you.name);
       el("my-score").textContent = state.you.score;
       el("my-rank").textContent = state.you.rank
         ? (ordinal(state.you.rank) + " of " + state.playerCount)
@@ -156,7 +178,8 @@
       var grid = node("div", "buzzers");
       for (var i = 0; i < (state.optionCount || 4); i++) {
         (function (index) {
-          var b = node("button", "buzz c" + index, LETTERS[index]);
+          var b = node("button", "buzz c" + index);
+          b.appendChild(node("span", "dot", LETTERS[index]));
           b.type = "button";
           b.setAttribute("aria-label", "Answer " + LETTERS[index]);
           b.addEventListener("click", function () { answer(index); });
@@ -168,7 +191,7 @@
     if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
     paintBuzzers();
     el("foot").textContent = state.round
-      ? state.round.name + " · question " + state.progress.n + " of " + state.progress.total
+      ? state.round.name + " · " + state.progress.n + " of " + state.progress.total
       : "";
   }
 
@@ -241,10 +264,7 @@
     stopClock();
     var step = function () {
       if (!state || state.stage !== "question") return;
-      var left = Math.max(0, state.deadline - Date.now());
-      var pct = Math.max(0, (left / state.limitMs) * 100);
-      el("timer-fill").style.width = pct + "%";
-      el("timer").classList.toggle("low", pct < 30);
+      Bulbs.paint(el("timer"), Math.max(0, state.deadline - Date.now()), state.limitMs);
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
