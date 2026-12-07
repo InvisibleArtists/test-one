@@ -45,7 +45,7 @@
   function restDay(slotIx, cycle) { return (slotIx + cycle) % 5; }
   function worksSaturday(slotIx, cycle) { return ((slotIx + 2 * cycle) % 5) < 3; }
   function saturdayPairs(duties) {
-    return [duties[0] + "/" + duties[1], duties[2] + "/" + duties[3]];
+    return [duties[0] + " + " + duties[1], duties[2] + " + " + duties[3]];
   }
 
   function slotKey(duty, weekIndex, day) { return duty + "|" + weekIndex + "|" + day; }
@@ -296,8 +296,8 @@
   /* --- actions ------------------------------------------------------------ */
   function round(n) { return Math.round(n * 10) / 10; }
 
-  function book(key, staffId, reason) {
-    state.cover[key] = { staffId: staffId, reason: reason || "Cover" };
+  function book(key, staffId, reason, extra) {
+    state.cover[key] = { staffId: staffId, reason: reason || "Cover", extra: extra || 0 };
     delete state.offers[key];
     emit();
   }
@@ -308,22 +308,32 @@
       .filter(function (c) { return c.tier < 4; })
       .map(function (c) { return { staffId: c.staffId, extra: c.extra, reason: c.reason }; });
     if (!ranked.length) return false;
-    state.offers[slot.key] = { queue: ranked, ix: 0, status: "waiting", log: [] };
+    state.offers[slot.key] = { queue: ranked, ix: 0, status: "waiting", log: [], clock: 9 * 60 + 30 };
+    state.offers[slot.key].askedAt = state.offers[slot.key].clock;
     emit();
     return true;
   }
+
+  // Simulated clock for the offer trail: first ask at 09:30, fifteen minutes a reply.
+  function clockText(mins) {
+    return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+  }
+
+  function cancelOffer(slot) { delete state.offers[slot.key]; emit(); }
 
   function answerOffer(slot, answer) {
     const o = state.offers[slot.key];
     if (!o || o.status !== "waiting") return;
     const cur = o.queue[o.ix];
-    o.log.push({ staffId: cur.staffId, answer: answer });
+    o.log.push({ staffId: cur.staffId, answer: answer, at: o.askedAt });
+    o.clock += 15;
     if (answer === "yes") {
       o.status = "accepted";
-      state.cover[slot.key] = { staffId: cur.staffId, reason: cur.reason };
+      state.cover[slot.key] = { staffId: cur.staffId, reason: cur.reason, extra: cur.extra || 0 };
       emit();
       return;
     }
+    o.askedAt = o.clock;
     o.status = "advancing";   // so this slot's own offer does not count the next person as busy
     do { o.ix++; } while (o.ix < o.queue.length && !assess(D.BY_ID[o.queue[o.ix].staffId], slot));
     o.status = o.ix < o.queue.length ? "waiting" : "exhausted";
@@ -338,6 +348,16 @@
       leaveOf(staffId).days[dateKey(dateOf(weekIndex, day))] = true;
     }
     releaseBookings(staffId, weekIndex, day);
+    emit();
+  }
+
+  function markBackWeek(staffId, weekIndex) {
+    for (let d = 0; d < 6; d++) {
+      const dk = dateKey(dateOf(weekIndex, d));
+      if (state.sick[staffId]) delete state.sick[staffId][dk];
+      delete leaveOf(staffId).days[dk];
+    }
+    if (leaveOf(staffId).weeks[weekIndex] === "booked") delete leaveOf(staffId).weeks[weekIndex];
     emit();
   }
 
@@ -436,6 +456,72 @@
     return { pool: pool, needed: needed, ok: pool >= needed };
   }
 
+  function weekStats(weekIndex) {
+    const st = { open: 0, offered: 0, covered: 0, overtime: 0, agency: 0, gaps: [] };
+    slotsFor(weekIndex).forEach(function (s) {
+      const x = slotState(s);
+      if (x.type === "open") { st.open++; st.gaps.push({ slot: s, offered: false }); }
+      if (x.type === "offered") { st.offered++; st.gaps.push({ slot: s, offered: true }); }
+      if (x.type === "covered") {
+        st.covered++;
+        const who = D.BY_ID[x.staffId];
+        if (who.type === "agency" || who.type === "casual") st.agency++;
+        st.overtime += state.cover[s.key].extra || 0;
+      }
+    });
+    st.overtime = round(st.overtime);
+    return st;
+  }
+
+  /* --- demo state ----------------------------------------------------------
+     A believable week to open on, and a year of leave already in the book.
+     Deterministic, so the reset button always lands in the same place. ----- */
+  function rng(seed) { let x = seed; return function () { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; }
+
+  function seed() {
+    state.cover = {}; state.offers = {}; state.leave = {}; state.sick = {}; state.slotsOverride = {};
+    state.selected = null; state.weekIndex = 31; state.view = "week";
+    state.monthAnchor = mondayOf(31);
+    const r = rng(7);
+    const byName = function (first) { return D.STAFF.filter(function (s) { return s.name.indexOf(first + " ") === 0; })[0].id; };
+    const quiet = D.STAFF.filter(function (s) { return s.type === "sa" || s.type === "reserve" || s.type === "parttime"; });
+    const all = D.STAFF.filter(function (s) { return s.type !== "casual" && s.type !== "agency" && s.flag !== "LTS"; });
+
+    // Leave already booked across the year, kept off the demo weeks' duty holders.
+    for (let w = 0; w < LEAVE_YEAR_WEEKS; w++) {
+      const pool = (w >= 31 && w <= 34) ? quiet : all;
+      const want = Math.min(slotsOn(w), 6 + Math.floor(r() * (slotsOn(w) - 3)));
+      let tries = 0;
+      while (leaveUsed(w) < want && tries++ < 200) {
+        const s = pool[Math.floor(r() * pool.length)];
+        if (leaveOf(s.id).weeks[w]) continue;
+        if (hoursLeft(s.id) < s.hours * 2) continue;
+        leaveOf(s.id).weeks[w] = "booked";
+      }
+    }
+
+    // The demo week: one holder on leave all week, one off sick two days.
+    const marcus = byName("Marcus"), fergus = byName("Fergus");
+    leaveOf(marcus).weeks[31] = "booked";
+    if (!state.sick[fergus]) state.sick[fergus] = {};
+    state.sick[fergus][dateKey(dateOf(31, 1))] = true;
+    state.sick[fergus][dateKey(dateOf(31, 2))] = true;
+
+    // Two of Marcus's days already sorted, one by agency, one by a reserve.
+    const duty = D.BY_ID[marcus].duty;
+    const hisDays = slotsFor(31).filter(function (sl) { return sl.duty === duty && sl.scheduled === marcus; })
+      .map(function (sl) { return sl.day; });
+    state.cover[slotKey(duty, 31, hisDays[0])] = { staffId: byName("Jamal"), reason: "Agency", extra: 0 };
+    state.cover[slotKey(duty, 31, hisDays[1])] = { staffId: byName("Clara"), reason: "Reserve", extra: 0 };
+
+    // A couple of requests waiting on the manager.
+    leaveOf(byName("Niamh")).weeks[38] = "pending";
+    leaveOf(byName("Kofi")).weeks[44] = "pending";
+    leaveOf(byName("Ingrid")).weeks[36] = "pending";
+  }
+
+  function reset() { seed(); emit(); }
+
   G.MODEL = {
     MONTHS: MONTHS, TIERS: TIERS, LEAVE_YEAR_WEEKS: LEAVE_YEAR_WEEKS,
     state: state, subscribe: subscribe, emit: emit,
@@ -450,6 +536,8 @@
     hoursUsed: hoursUsed, hoursLeft: hoursLeft, leaveOf: leaveOf,
     requestLeave: requestLeave, approveLeave: approveLeave, cancelLeave: cancelLeave,
     pendingRequests: pendingRequests, reserveCheck: reserveCheck,
+    weekStats: weekStats, seed: seed, reset: reset, clockText: clockText,
+    cancelOffer: cancelOffer, markBackWeek: markBackWeek,
     committedHours: committedHours, overtimeThisWeek: overtimeThisWeek
   };
 })(window);
