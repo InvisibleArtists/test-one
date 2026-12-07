@@ -3,64 +3,70 @@
 
 // Quizmass server.
 //
-// A host opens /host on a laptop or TV, everyone else opens the address it
-// prints and types the PIN. One small Node process, no dependencies, no
-// internet: it is meant to run on the host's own machine on the house wifi.
+// Five people (set in QUIZMASS_PEOPLE) each sign in by scanning their own QR
+// code, write their own quiz rounds, host a game on the telly and play on
+// their phones. It also runs the family Secret Santa draw, once.
 //
-// Live updates go out over Server-Sent Events; clients send actions with
+// Live game updates go out over Server-Sent Events; clients send actions with
 // ordinary POSTs. The server is authoritative about the clock and the
-// scoring, so a phone never learns the right answer before the reveal.
+// scoring, so a phone never learns the right answer before the reveal, and
+// nobody is ever sent anyone else's questions or Secret Santa match.
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+const QRCode = require('qrcode');
 
 const QUIZ = require('./data/questions.js');
+const { makeStore } = require('./store.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-// The host's own questions live in a file next to the built-in ones, so they
-// survive a restart. Not in git: they are the host's secret.
-const BANK_FILE = process.env.QUIZMASS_BANK || path.join(__dirname, 'data', 'my-questions.json');
-// Only the machine running Quizmass may read or change the host's questions,
-// so a guest cannot open the editor on their phone and read the answers.
-const EDIT_ANYWHERE = process.env.QUIZMASS_EDIT_ANYWHERE === '1';
+const SPOTIFY_CLIENT_ID = (process.env.SPOTIFY_CLIENT_ID || '').trim();
+const COOKIE = 'qm';
+const COOKIE_DAYS = 150;
 
-// How long each question stays open. The tune round needs time to listen.
+// The five of you. The first name is the organiser, who can see everyone's
+// sign-in QR codes and runs the Secret Santa draw.
+const PEOPLE_NAMES = (process.env.QUIZMASS_PEOPLE || 'Dan,Sonia,Autumn,Isla,Rachel')
+  .split(',').map((s) => s.trim().slice(0, 20)).filter(Boolean).slice(0, 12);
+
+// How long each question stays open. Listening rounds need longer.
 const PACES = {
   relaxed: { name: 'Relaxed', question: 35, tune: 50 },
   normal:  { name: 'Normal',  question: 25, tune: 40 },
   quick:   { name: 'Quick fire', question: 15, tune: 30 }
 };
 const TITLES = ['Quizmasster', 'Quizmasstress'];
-const MAX_HOST_NAME = 20;
 
 // The kinds of game a host can choose. Each one is a filter over the built-in
 // rounds and the host's own rounds.
 const GAME_TYPES = [
   { id: 'christmas', name: 'The Full Christmas Special', blurb: 'Every round: music, film, the tunes, plus your own.' },
-  { id: 'music', name: 'Music Night', blurb: 'Lyrics, singers, theme tunes and soundtracks.' },
+  { id: 'music', name: 'Music Night', blurb: 'Song clips, lyrics, singers, theme tunes and soundtracks.' },
   { id: 'film', name: 'Film Night', blurb: 'Quotes, casts, theme tunes and soundtracks.' },
   { id: 'own', name: 'Your Own Quiz', blurb: 'Only the questions you have written.' }
 ];
 const LYRIC_ROUNDS = ['first-lines', 'famous-lines'];
+const LISTENING = ['tune', 'song'];
 
 function builtInSuits(type, round) {
   if (type === 'christmas') return true;
   if (type === 'own') return false;
   if (round.kind === 'tune' || round.id === 'music-at-the-movies') return true;
+  if (round.kind === 'song') return type === 'music';
   return round.kind === type;
 }
 function ownSuits(type, round) {
   if (type === 'christmas' || type === 'own') return true;
+  if (round.kind === 'song') return type === 'music';
   return round.kind === type;
 }
 const BASE_POINTS = 500;
 const SPEED_POINTS = 500;
 const MAX_PLAYERS = 40;
-const MAX_NAME = 16;
 const GAME_IDLE_MS = 6 * 60 * 60 * 1000;
 
 const MIME = {
@@ -73,14 +79,13 @@ const MIME = {
   '.json': 'application/json; charset=utf-8'
 };
 
-/* ------------------------------------------------------------------ *
- *  Game state
- * ------------------------------------------------------------------ */
+const store = makeStore();
 
 /** @type {Map<string, Game>} */
 const games = new Map();
 
 function token() { return crypto.randomBytes(18).toString('base64url'); }
+function longToken() { return crypto.randomBytes(24).toString('base64url'); }
 
 function newPin() {
   for (let attempt = 0; attempt < 500; attempt++) {
@@ -90,32 +95,101 @@ function newPin() {
   throw new Error('no free PIN');
 }
 
+function clean(str, max) {
+  return String(str == null ? '' : str)
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim()
+    .slice(0, max);
+}
+
 /* ------------------------------------------------------------------ *
- *  The host's own questions
+ *  The five people and signing in
+ * ------------------------------------------------------------------ */
+
+function slug(name) {
+  return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'person';
+}
+
+function people() { return store.get('people') || []; }
+function personById(id) { return people().find((p) => p.id === id) || null; }
+function personByToken(value) {
+  if (!value) return null;
+  return people().find((p) => p.token && safeEqual(p.token, value)) || null;
+}
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// Make sure everyone named in QUIZMASS_PEOPLE has a record and a sign-in link,
+// keeping the links of people who already have one.
+async function ensurePeople() {
+  const before = people();
+  const list = PEOPLE_NAMES.map((name, i) => {
+    const id = slug(name);
+    const had = before.find((p) => p.id === id);
+    return {
+      id, name,
+      token: had ? had.token : longToken(),
+      title: had && TITLES.includes(had.title) ? had.title : TITLES[0],
+      organiser: i === 0
+    };
+  });
+  if (JSON.stringify(list) !== JSON.stringify(before)) await store.set('people', list);
+}
+
+function publicPerson(p) {
+  return { id: p.id, name: p.name, title: p.title, organiser: !!p.organiser };
+}
+
+function cookieValue(req, name) {
+  const header = req.headers.cookie || '';
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return '';
+}
+
+function whoIs(req) { return personByToken(cookieValue(req, COOKIE)); }
+
+function isHttps(req) {
+  return (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || !!(req.socket && req.socket.encrypted);
+}
+function originOf(req) {
+  return (isHttps(req) ? 'https' : 'http') + '://' + (req.headers.host || 'localhost:' + PORT);
+}
+
+function signInCookie(req, person) {
+  return COOKIE + '=' + encodeURIComponent(person.token) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+    (COOKIE_DAYS * 86400) + (isHttps(req) ? '; Secure' : '');
+}
+function signOutCookie(req) {
+  return COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' + (isHttps(req) ? '; Secure' : '');
+}
+
+// Signing in a second screen (the laptop on the telly): it shows a QR code,
+// you scan it with your phone, which is already signed in, and say yes.
+const pairings = new Map();   // code -> {created, personId}
+const PAIR_MS = 5 * 60 * 1000;
+function tidyPairings() {
+  const now = Date.now();
+  for (const [code, p] of pairings) if (now - p.created > PAIR_MS) pairings.delete(code);
+}
+
+function qrSvg(text) {
+  return QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2a1610', light: '#fbe9c8' } });
+}
+
+/* ------------------------------------------------------------------ *
+ *  Everyone's own questions
  * ------------------------------------------------------------------ */
 
 const BANK_LIMITS = { rounds: 20, questions: 60, q: 240, answer: 90, note: 200, name: 40 };
-const OWN_KINDS = ['music', 'film', 'mixed'];
+const OWN_KINDS = ['music', 'film', 'mixed', 'song'];
+const SONG_QUESTION = 'What’s that song?';
 
-let bankCache = null;
-function loadBank() {
-  if (bankCache) return bankCache;
-  try {
-    bankCache = tidyBank(JSON.parse(fs.readFileSync(BANK_FILE, 'utf8'))).bank;
-  } catch (e) {
-    bankCache = { rounds: [] };
-  }
-  return bankCache;
-}
-
-function saveBank(bank) {
-  const text = JSON.stringify(bank, null, 2) + '\n';
-  const temp = BANK_FILE + '.tmp';
-  fs.mkdirSync(path.dirname(BANK_FILE), { recursive: true });
-  fs.writeFileSync(temp, text);
-  fs.renameSync(temp, BANK_FILE);
-  bankCache = bank;
-}
+function bankOf(personId) { return store.get('bank:' + personId) || { rounds: [] }; }
 
 // Checks and trims a bank sent by the editor. Returns {bank} or {error}.
 function tidyBank(input) {
@@ -136,52 +210,113 @@ function tidyBank(input) {
     for (let i = 0; i < list.length; i++) {
       const item = list[i] || {};
       const where = '“' + name + '” question ' + (i + 1);
-      const q = clean(item.q, BANK_LIMITS.q);
+      let song = null;
+      if (kind === 'song') {
+        const s = item.song || {};
+        const title = clean(s.title, 120);
+        if (!title) return { error: where + ' needs the song’s title, so Spotify can find it.' };
+        song = { title, artist: clean(s.artist, 120) };
+        const start = Math.round(Number(s.start) || 0);
+        if (start > 0) song.start = Math.min(start, 600);
+        if (typeof s.uri === 'string' && /^spotify:track:[A-Za-z0-9]{22}$/.test(s.uri)) song.uri = s.uri;
+      }
+      const q = clean(item.q, BANK_LIMITS.q) || (song ? SONG_QUESTION : '');
       if (!q) return { error: where + ' has no question.' };
       const a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
       if (a.length < 2 || a.length > 4 || a.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
       const c = Number(item.c);
       if (!Number.isInteger(c) || c < 0 || c >= a.length) return { error: where + ' has no right answer marked.' };
       const note = clean(item.note, BANK_LIMITS.note);
-      questions.push(note ? { q, a, c, note } : { q, a, c });
+      const question = { q, a, c };
+      if (note) question.note = note;
+      if (song) question.song = song;
+      questions.push(question);
     }
     rounds.push({ id, name, kind, questions });
   }
   return { bank: { rounds } };
 }
 
-function isLocal(req) {
-  if (EDIT_ANYWHERE) return true;
-  const address = (req.socket && req.socket.remoteAddress) || '';
-  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
-}
-
-// The rounds a game of this type plays, copied so that editing the bank
+// The rounds a game of this type plays, copied so that editing a bank
 // mid-game cannot pull a question out from under the players.
-function roundsFor(type) {
-  const own = loadBank().rounds
+function roundsFor(type, personId) {
+  const own = bankOf(personId).rounds
     .filter((r) => r.questions.length && ownSuits(type, r))
     .map((r) => ({ id: r.id, name: r.name, kind: r.kind, own: true,
       blurb: r.questions.length === 1 ? 'One question of your own.' : r.questions.length + ' questions of your own.',
-      questions: r.questions.map((q) => Object.assign({}, q, { a: q.a.slice() })) }));
+      questions: JSON.parse(JSON.stringify(r.questions)) }));
   const builtIn = QUIZ.rounds.filter((r) => builtInSuits(type, r))
     .map((r) => Object.assign({}, r, { lyric: LYRIC_ROUNDS.includes(r.id) }));
   return builtIn.concat(own);
 }
 
-function setupInfo(req) {
-  const bank = loadBank();
+function setupInfo(person) {
+  const bank = bankOf(person.id);
   return {
+    you: publicPerson(person),
     titles: TITLES,
     paces: Object.keys(PACES).map((id) => ({ id, name: PACES[id].name, seconds: PACES[id].question })),
     types: GAME_TYPES.map((t) => {
-      const rounds = roundsFor(t.id);
+      const rounds = roundsFor(t.id, person.id);
       return { id: t.id, name: t.name, blurb: t.blurb, rounds: rounds.length,
         questions: rounds.reduce((n, r) => n + r.questions.length, 0) };
     }),
     own: { rounds: bank.rounds.length, questions: bank.rounds.reduce((n, r) => n + r.questions.length, 0) },
-    canEdit: isLocal(req)
+    spotify: !!SPOTIFY_CLIENT_ID
   };
+}
+
+/* ------------------------------------------------------------------ *
+ *  Secret Santa: drawn once, among the five
+ * ------------------------------------------------------------------ */
+
+function santa() {
+  return store.get('santa') || { budget: '', date: '', note: '', pairs: [], matches: null, opened: {}, drawnAt: null };
+}
+
+// A random draw where nobody gets themselves or someone they are kept apart
+// from, and, where it can, no two people buy for each other.
+function santaDraw(ids, pairs) {
+  const banned = (a, b) => a === b || pairs.some((p) => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
+  const shuffle = (arr) => {
+    for (let i = arr.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr;
+  };
+  const attempt = (avoidSwaps) => {
+    const givers = shuffle(ids.slice());
+    const out = {}, taken = new Set();
+    const go = (i) => {
+      if (i === givers.length) return true;
+      const giver = givers[i];
+      for (const r of shuffle(ids.slice())) {
+        if (taken.has(r) || banned(giver, r)) continue;
+        if (avoidSwaps && out[r] === giver) continue;
+        out[giver] = r; taken.add(r);
+        if (go(i + 1)) return true;
+        delete out[giver]; taken.delete(r);
+      }
+      return false;
+    };
+    return go(0) ? out : null;
+  };
+  return (ids.length > 3 && attempt(true)) || attempt(false);
+}
+
+function santaView(person) {
+  const s = santa();
+  const view = {
+    you: publicPerson(person),
+    people: people().map((p) => ({ id: p.id, name: p.name })),
+    budget: s.budget, date: s.date, note: s.note,
+    drawn: !!s.matches,
+    youOpened: !!s.opened[person.id]
+  };
+  if (person.organiser) {
+    // The organiser sees who has opened theirs, never who got who.
+    view.pairs = s.pairs;
+    view.opened = Object.keys(s.opened).filter((id) => s.opened[id]);
+  }
+  return view;
 }
 
 /* ------------------------------------------------------------------ *
@@ -189,21 +324,18 @@ function setupInfo(req) {
  * ------------------------------------------------------------------ */
 
 // Checks what the host chose on the setup screen. Returns {config} or {error}.
-function hostConfig(body) {
-  const name = clean(body.name, MAX_HOST_NAME);
-  if (!name) return { error: 'Tell everyone who is hosting: put your name in.' };
-  const title = TITLES.includes(body.title) ? body.title : TITLES[0];
+function hostConfig(person, body) {
+  const title = TITLES.includes(body.title) ? body.title : person.title || TITLES[0];
   const type = GAME_TYPES.some((t) => t.id === body.type) ? body.type : 'christmas';
   const pace = PACES[body.pace] ? body.pace : 'normal';
-  const rounds = roundsFor(type);
+  const rounds = roundsFor(type, person.id);
   if (!rounds.length) {
     return { error: type === 'own' ? 'Write some questions first, then host your own quiz.' : 'That kind of game has no rounds.' };
   }
-  return { config: { host: { name, title }, type, pace, rounds } };
+  return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds } };
 }
 
-function createGame(config) {
-  if (!config) config = hostConfig({ name: 'Quizmass' }).config;
+function createGame(config, joinHost) {
   const pin = newPin();
   const game = {
     pin,
@@ -212,9 +344,10 @@ function createGame(config) {
     type: config.type,
     pace: config.pace,
     rounds: config.rounds,
+    joinHost: joinHost || joinAddress(),
     createdAt: Date.now(),
     touchedAt: Date.now(),
-    players: new Map(),        // token -> {id, name, score, streak, last}
+    players: new Map(),        // token -> {id, personId, name, score, streak, last}
     clients: new Set(),        // {res, role, token}
     stage: 'lobby',            // lobby | question | reveal | roundend | final
     roundIndex: null,
@@ -229,11 +362,11 @@ function createGame(config) {
   return game;
 }
 
-function clean(str, max) {
-  return String(str == null ? '' : str)
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
-    .trim()
-    .slice(0, max);
+// What the host screen tells people to type to join.
+function joinHostFor(req) {
+  const host = (req.headers.host || '').toLowerCase();
+  if (!host || /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host)) return joinAddress();
+  return host;
 }
 
 function currentRound(game) {
@@ -245,7 +378,7 @@ function currentQuestion(game) {
 }
 function limitFor(game, round) {
   const pace = PACES[game.pace] || PACES.normal;
-  return (round && round.kind === 'tune' ? pace.tune : pace.question) * 1000;
+  return (round && LISTENING.includes(round.kind) ? pace.tune : pace.question) * 1000;
 }
 function typeName(game) {
   const type = GAME_TYPES.find((t) => t.id === game.type);
@@ -271,7 +404,7 @@ function hostView(game) {
     host: game.host,
     gameType: typeName(game),
     pace: (PACES[game.pace] || PACES.normal).name,
-    joinHost: joinAddress(),
+    joinHost: game.joinHost,
     stage: game.stage,
     playerCount: game.players.size,
     players: leaderboard(game),
@@ -290,6 +423,7 @@ function hostView(game) {
       text: question.q,
       options: question.a,
       tune: question.tune || null,
+      song: question.song || null,
       lyric: !!round.lyric
     };
     view.deadline = game.askedAt + game.limitMs;
@@ -513,14 +647,28 @@ function playerAnswer(game, playerToken, body) {
  *  HTTP plumbing
  * ------------------------------------------------------------------ */
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, headers) {
   const text = JSON.stringify(payload);
-  res.writeHead(status, {
+  res.writeHead(status, Object.assign({
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(text),
     'Cache-Control': 'no-store'
-  });
+  }, headers || {}));
   res.end(text);
+}
+
+function sendSvg(res, svg) {
+  res.writeHead(200, {
+    'Content-Type': 'image/svg+xml; charset=utf-8',
+    'Content-Length': Buffer.byteLength(svg),
+    'Cache-Control': 'no-store'
+  });
+  res.end(svg);
+}
+
+function redirect(res, location, headers) {
+  res.writeHead(303, Object.assign({ Location: location, 'Cache-Control': 'no-store' }, headers || {}));
+  res.end();
 }
 
 function readBody(req, limit) {
@@ -542,13 +690,27 @@ function readBody(req, limit) {
   });
 }
 
+// A POST must come from a Quizmass page, not from some other site that
+// happens to be open in the same browser.
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch (e) { return false; }
+}
+
+const PAGES = {
+  '/': 'index.html',
+  '/host': 'host.html',
+  '/play': 'play.html',
+  '/santa': 'santa.html',
+  '/people': 'people.html',
+  '/spotify/callback': 'spotify-callback.html'
+};
+
 function serveStatic(req, res, pathname) {
-  let rel = pathname === '/' ? 'index.html'
-    : pathname === '/host' ? 'host.html'
-    : pathname === '/play' ? 'play.html'
-    : pathname.slice(1);
+  let rel = PAGES[pathname] || (pathname.startsWith('/pair/') ? 'pair.html' : pathname.slice(1));
   const full = path.join(PUBLIC_DIR, rel);
-  if (!full.startsWith(PUBLIC_DIR + path.sep) && full !== path.join(PUBLIC_DIR, 'index.html')) {
+  if (!full.startsWith(PUBLIC_DIR + path.sep)) {
     return sendJson(res, 403, { error: 'Forbidden' });
   }
   fs.readFile(full, (err, data) => {
@@ -559,59 +721,259 @@ function serveStatic(req, res, pathname) {
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(full)] || 'application/octet-stream',
       'Content-Length': data.length,
-      'Cache-Control': 'no-cache'
+      'Cache-Control': 'no-cache',
+      'Referrer-Policy': 'no-referrer'
     });
     res.end(data);
   });
 }
 
-const server = http.createServer(async (req, res) => {
+function liveGames() {
+  return [...games.values()]
+    .filter((g) => g.stage !== 'final' || Date.now() - g.touchedAt < 30 * 60 * 1000)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((g) => ({ pin: g.pin, host: g.host, type: typeName(g), players: g.players.size, stage: g.stage }));
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) sendJson(res, 500, { error: 'Something went wrong. Try that again.' });
+    else try { res.end(); } catch (x) {}
+  });
+});
+
+async function route(req, res) {
+  await ready;
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
   const pathname = url.pathname;
+  const method = req.method;
 
-  if (req.method === 'GET' && pathname === '/api/events') {
-    return handleEvents(req, res, url);
+  if (method === 'GET' && pathname === '/healthz') return sendJson(res, 200, { ok: true });
+
+  // Each person's own link: /in/<their token>. Scanning their QR code opens
+  // it, which signs that phone in and goes to the home page.
+  const signIn = pathname.match(/^\/in\/([A-Za-z0-9_-]{20,64})$/);
+  if (method === 'GET' && signIn) {
+    const person = personByToken(signIn[1]);
+    if (!person) return redirect(res, '/?link=old');
+    return redirect(res, '/', { 'Set-Cookie': signInCookie(req, person) });
   }
+
+  if (method === 'GET' && pathname === '/api/events') return handleEvents(req, res, url);
 
   // The melodies for the tune round. Only the host screen asks for these;
   // they carry no answers, so there is nothing to leak to a phone.
-  if (req.method === 'GET' && pathname === '/api/tunes') {
-    return sendJson(res, 200, QUIZ.tunes);
+  if (method === 'GET' && pathname === '/api/tunes') return sendJson(res, 200, QUIZ.tunes);
+
+  if (!pathname.startsWith('/api/')) {
+    if (method === 'GET' || method === 'HEAD') return serveStatic(req, res, pathname);
+    return sendJson(res, 405, { error: 'Method not allowed.' });
   }
 
-  // What the setup screen offers. Counts only: no questions, no answers.
-  if (req.method === 'GET' && pathname === '/api/setup') {
-    return sendJson(res, 200, setupInfo(req));
-  }
+  if (method === 'POST' && !sameOrigin(req)) return sendJson(res, 403, { error: 'That came from somewhere else.' });
 
-  // The host's own questions, answers and all: the host's machine only.
-  if (pathname === '/api/bank') {
-    if (!isLocal(req)) {
-      return sendJson(res, 403, { error: 'Write questions on the computer running Quizmass, so nobody can peek at the answers.' });
+  const me = whoIs(req);
+
+  // ---- Signing a second screen in with a QR code ----------------------
+  if (method === 'POST' && pathname === '/api/pair') {
+    tidyPairings();
+    if (pairings.size > 50) return sendJson(res, 429, { error: 'Too many waiting. Try again in a minute.' });
+    let code;
+    do { code = crypto.randomBytes(9).toString('base64url'); } while (pairings.has(code));
+    const secret = token();
+    pairings.set(code, { created: Date.now(), secret, personId: null });
+    return sendJson(res, 200, { code, secret, url: originOf(req) + '/pair/' + code, expiresIn: PAIR_MS });
+  }
+  const pairMatch = pathname.match(/^\/api\/pair\/([A-Za-z0-9_-]{8,20})(\/qr|\/approve)?$/);
+  if (pairMatch) {
+    tidyPairings();
+    const pairing = pairings.get(pairMatch[1]);
+    const what = pairMatch[2] || '';
+    if (method === 'GET' && what === '/qr') {
+      if (!pairing) return sendJson(res, 404, { error: 'That code has run out.' });
+      return sendSvg(res, await qrSvg(originOf(req) + '/pair/' + pairMatch[1]));
     }
-    if (req.method === 'GET') return sendJson(res, 200, loadBank());
-    if (req.method === 'POST') {
+    if (method === 'POST' && what === '/approve') {
+      if (!me) return sendJson(res, 401, { error: 'Sign this phone in first, with your own QR code.' });
+      if (!pairing) return sendJson(res, 404, { error: 'That code has run out. Ask the screen for a new one.' });
+      pairing.personId = me.id;
+      return sendJson(res, 200, { ok: true, name: me.name });
+    }
+    if (method === 'GET' && !what) {
+      // The waiting screen asks, with the secret only it was given.
+      if (!pairing) return sendJson(res, 200, { status: 'expired' });
+      if (!safeEqual(pairing.secret, url.searchParams.get('secret') || '')) return sendJson(res, 403, { error: 'Not yours.' });
+      if (!pairing.personId) return sendJson(res, 200, { status: 'waiting' });
+      const person = personById(pairing.personId);
+      pairings.delete(pairMatch[1]);
+      if (!person) return sendJson(res, 200, { status: 'expired' });
+      return sendJson(res, 200, { status: 'in', name: person.name }, { 'Set-Cookie': signInCookie(req, person) });
+    }
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
+  if (method === 'GET' && pathname === '/api/config') {
+    return sendJson(res, 200, { spotifyClientId: SPOTIFY_CLIENT_ID || null });
+  }
+
+  if (method === 'GET' && pathname === '/api/me') {
+    if (!me) return sendJson(res, 200, { signedIn: false });
+    const s = santa();
+    return sendJson(res, 200, {
+      signedIn: true,
+      you: publicPerson(me),
+      games: liveGames(),
+      santa: { drawn: !!s.matches, opened: !!s.opened[me.id] },
+      spotify: !!SPOTIFY_CLIENT_ID
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/signout') {
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': signOutCookie(req) });
+  }
+
+  // In a game, the game's own token says who you are: the host screen's
+  // token drives it, a player's token answers.
+  if (method === 'POST' && pathname === '/api/action') {
+    let body;
+    try { body = await readBody(req); }
+    catch (e) { return sendJson(res, 400, { error: 'Could not read that request.' }); }
+    const game = games.get(clean(body.pin, 8));
+    if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
+    if (typeof body.token === 'string' && body.token === game.hostToken) return sendJson(res, 200, hostAction(game, body));
+    if (game.players.has(body.token)) {
+      const result = playerAnswer(game, body.token, body);
+      return sendJson(res, result.error ? 409 : 200, result);
+    }
+    return sendJson(res, 403, { error: 'Not in this game.' });
+  }
+
+  // Everything below is for the five of you only.
+  if (!me) return sendJson(res, 401, { error: 'Scan your own QR code to sign in first.' });
+
+  if (method === 'POST' && pathname === '/api/me/title') {
+    const body = await readBody(req).catch(() => ({}));
+    if (!TITLES.includes(body.title)) return sendJson(res, 400, { error: 'Pick Quizmasster or Quizmasstress.' });
+    const list = people();
+    const mine = list.find((p) => p.id === me.id);
+    mine.title = body.title;
+    await store.set('people', list);
+    return sendJson(res, 200, { you: publicPerson(mine) });
+  }
+
+  // ---- Everyone's sign-in links: the organiser hands these out ---------
+  if (pathname === '/api/people' || pathname.startsWith('/api/people/')) {
+    if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' can see everyone’s sign-in codes.' });
+    if (method === 'GET' && pathname === '/api/people') {
+      const base = originOf(req);
+      return sendJson(res, 200, {
+        people: people().map((p) => Object.assign(publicPerson(p), { link: base + '/in/' + p.token }))
+      });
+    }
+    const m = pathname.match(/^\/api\/people\/([a-z0-9-]{1,40})\/(qr|newlink)$/);
+    const person = m && personById(m[1]);
+    if (!person) return sendJson(res, 404, { error: 'Nobody by that name.' });
+    if (method === 'GET' && m[2] === 'qr') return sendSvg(res, await qrSvg(originOf(req) + '/in/' + person.token));
+    if (method === 'POST' && m[2] === 'newlink') {
+      const list = people();
+      const target = list.find((p) => p.id === person.id);
+      target.token = longToken();
+      await store.set('people', list);
+      // A new link signs out every phone using the old one, including your
+      // own if it is yours, so put this phone straight back in.
+      const headers = target.id === me.id ? { 'Set-Cookie': signInCookie(req, target) } : undefined;
+      return sendJson(res, 200, Object.assign(publicPerson(target), { link: originOf(req) + '/in/' + target.token }), headers);
+    }
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
+  // ---- Writing your own quiz -------------------------------------------
+  if (method === 'GET' && pathname === '/api/setup') return sendJson(res, 200, setupInfo(me));
+
+  if (pathname === '/api/bank') {
+    if (method === 'GET') return sendJson(res, 200, bankOf(me.id));
+    if (method === 'POST') {
       let input;
       try { input = await readBody(req, 512 * 1024); }
       catch (e) { return sendJson(res, 400, { error: 'Could not read those questions.' }); }
       const checked = tidyBank(input);
       if (checked.error) return sendJson(res, 400, { error: checked.error });
-      try { saveBank(checked.bank); }
-      catch (e) { return sendJson(res, 500, { error: 'Could not save the questions to disk.' }); }
+      await store.set('bank:' + me.id, checked.bank);
       return sendJson(res, 200, checked.bank);
     }
     return sendJson(res, 405, { error: 'Method not allowed.' });
   }
 
-  if (req.method === 'POST' && pathname.startsWith('/api/')) {
+  // ---- Secret Santa ------------------------------------------------------
+  if (pathname === '/api/santa' && method === 'GET') return sendJson(res, 200, santaView(me));
+  if (pathname.startsWith('/api/santa/') && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const what = pathname.slice('/api/santa/'.length);
+    const s = santa();
+
+    if (what === 'open') {
+      if (!s.matches) return sendJson(res, 409, { error: 'The names have not been drawn yet.' });
+      const receiver = personById(s.matches[me.id]);
+      if (!receiver) return sendJson(res, 409, { error: 'You are not in this draw.' });
+      if (!s.opened[me.id]) { s.opened[me.id] = Date.now(); await store.set('santa', s); }
+      return sendJson(res, 200, { name: receiver.name, budget: s.budget, date: s.date, note: s.note });
+    }
+
+    if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' runs the draw.' });
+    const ids = people().map((p) => p.id);
+
+    if (what === 'settings') {
+      if (s.matches) return sendJson(res, 409, { error: 'The names are already drawn. Start again to change these.' });
+      s.budget = clean(body.budget, 30);
+      s.date = clean(body.date, 40);
+      s.note = clean(body.note, 300);
+      s.pairs = (Array.isArray(body.pairs) ? body.pairs : [])
+        .filter((p) => Array.isArray(p) && p.length === 2 && ids.includes(p[0]) && ids.includes(p[1]) && p[0] !== p[1])
+        .slice(0, 10)
+        .map((p) => [p[0], p[1]]);
+      await store.set('santa', s);
+      return sendJson(res, 200, santaView(me));
+    }
+    if (what === 'draw') {
+      if (s.matches) return sendJson(res, 409, { error: 'The names are already drawn.' });
+      if (ids.length < 3) return sendJson(res, 409, { error: 'You need at least three people.' });
+      const matches = santaDraw(ids, s.pairs);
+      if (!matches) return sendJson(res, 409, { error: 'Nobody can be matched with those people kept apart. Remove a pair and try again.' });
+      s.matches = matches;
+      s.opened = {};
+      s.drawnAt = Date.now();
+      await store.set('santa', s);
+      return sendJson(res, 200, santaView(me));
+    }
+    if (what === 'reset') {
+      if (body.confirm !== 'start again') return sendJson(res, 400, { error: 'Confirm you want to start again.' });
+      s.matches = null;
+      s.opened = {};
+      s.drawnAt = null;
+      await store.set('santa', s);
+      return sendJson(res, 200, santaView(me));
+    }
+    return sendJson(res, 404, { error: 'Unknown endpoint.' });
+  }
+
+  // ---- Playing -------------------------------------------------------------
+  if (method === 'GET' && pathname === '/api/games') return sendJson(res, 200, { games: liveGames() });
+
+  if (method === 'POST') {
     let body;
     try { body = await readBody(req); }
     catch (e) { return sendJson(res, 400, { error: 'Could not read that request.' }); }
 
     if (pathname === '/api/host') {
-      const chosen = hostConfig(body);
+      const chosen = hostConfig(me, body);
       if (chosen.error) return sendJson(res, 400, { error: chosen.error });
-      const game = createGame(chosen.config);
+      if (chosen.config.host.title !== me.title) {
+        const list = people();
+        list.find((p) => p.id === me.id).title = chosen.config.host.title;
+        await store.set('people', list);
+      }
+      const game = createGame(chosen.config, joinHostFor(req));
       return sendJson(res, 200, { pin: game.pin, token: game.hostToken });
     }
 
@@ -619,40 +981,27 @@ const server = http.createServer(async (req, res) => {
       const pin = clean(body.pin, 8);
       const game = games.get(pin);
       if (!game) return sendJson(res, 404, { error: 'No game with that PIN. Check the big screen.' });
-      if (game.players.size >= MAX_PLAYERS) return sendJson(res, 409, { error: 'That game is full.' });
-      const name = clean(body.name, MAX_NAME);
-      if (!name) return sendJson(res, 400, { error: 'Pick a name first.' });
-      for (const player of game.players.values()) {
-        if (player.name.toLowerCase() === name.toLowerCase()) {
-          return sendJson(res, 409, { error: 'Somebody already has that name. Try another.' });
+      // Back again (a refreshed page, a second phone): carry on as before.
+      for (const [playerToken, player] of game.players) {
+        if (player.personId === me.id) {
+          return sendJson(res, 200, { token: playerToken, name: player.name, pin: game.pin, host: game.host });
         }
       }
+      if (game.players.size >= MAX_PLAYERS) return sendJson(res, 409, { error: 'That game is full.' });
       const playerToken = token();
       game.players.set(playerToken, {
         id: crypto.randomBytes(6).toString('hex'),
-        name, score: 0, streak: 0, last: null
+        personId: me.id,
+        name: me.name, score: 0, streak: 0, last: null
       });
       broadcast(game);
-      return sendJson(res, 200, { token: playerToken, name, pin: game.pin, host: game.host });
+      return sendJson(res, 200, { token: playerToken, name: me.name, pin: game.pin, host: game.host });
     }
 
-    if (pathname === '/api/action') {
-      const game = games.get(clean(body.pin, 8));
-      if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
-      if (body.token === game.hostToken) return sendJson(res, 200, hostAction(game, body));
-      if (game.players.has(body.token)) {
-        const result = playerAnswer(game, body.token, body);
-        return sendJson(res, result.error ? 409 : 200, result);
-      }
-      return sendJson(res, 403, { error: 'Not in this game.' });
-    }
-
-    return sendJson(res, 404, { error: 'Unknown endpoint.' });
   }
 
-  if (req.method === 'GET') return serveStatic(req, res, pathname);
-  sendJson(res, 405, { error: 'Method not allowed.' });
-});
+  return sendJson(res, 404, { error: 'Unknown endpoint.' });
+}
 
 function handleEvents(req, res, url) {
   const pin = clean(url.searchParams.get('pin'), 8);
@@ -676,9 +1025,10 @@ function handleEvents(req, res, url) {
   game.clients.add(client);
   sseSend(res, 'state', isHost ? hostView(game) : playerView(game, clientToken));
 
+  // Render (and most proxies) close a quiet connection, so keep it chatty.
   const keepAlive = setInterval(() => {
     try { res.write(': ping\n\n'); } catch (e) {}
-  }, 20000);
+  }, 15000);
 
   req.on('close', () => {
     clearInterval(keepAlive);
@@ -698,11 +1048,12 @@ setInterval(() => {
       games.delete(pin);
     }
   }
+  tidyPairings();
 }, 15 * 60 * 1000).unref();
 
-// What the host screen tells people to type. The browser's own origin is no
-// use here: a host opening localhost:3000 would read out an address that only
-// works on their own machine.
+// What the host screen tells people to type when Quizmass runs on a laptop
+// at home. The browser's own origin is no use there: a host opening
+// localhost:3000 would read out an address that only works on their machine.
 let cachedJoin = null;
 function joinAddress() {
   if (cachedJoin) return cachedJoin;
@@ -722,31 +1073,29 @@ function localAddresses() {
   return found;
 }
 
+const ready = (async () => {
+  await store.open();
+  await ensurePeople();
+})();
+
 if (require.main === module) {
-  server.listen(PORT, () => {
-    const addresses = localAddresses();
-    const total = QUIZ.rounds.reduce((n, r) => n + r.questions.length, 0);
-    console.log('');
-    console.log('  Quizmass is running: ' + QUIZ.rounds.length + ' rounds, ' + total + ' questions.');
-    console.log('');
-    console.log('  Host screen   http://localhost:' + PORT + '/host');
-    if (addresses.length) {
-      console.log('  Players       http://' + addresses[0] + ':' + PORT);
-      if (addresses.length > 1) {
-        for (const address of addresses.slice(1)) {
-          console.log('                http://' + address + ':' + PORT);
-        }
-      }
+  ready.then(() => {
+    server.listen(PORT, () => {
+      const base = (process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + PORT).replace(/\/$/, '');
+      const organiser = people()[0];
       console.log('');
-      console.log('  Everyone needs to be on the same wifi. Read that second');
-      console.log('  address out, or the host screen will show it for you.');
-    } else {
-      console.log('  Players       http://localhost:' + PORT + '  (no network address found)');
-    }
-    console.log('');
-    console.log('  Ctrl-C to stop.');
-    console.log('');
+      console.log('  Quizmass is running (' + (store.kind === 'postgres' ? 'Postgres' : 'saved to a file') + ').');
+      console.log('  ' + base);
+      console.log('');
+      console.log('  ' + organiser.name + ', sign in with:');
+      console.log('  ' + base + '/in/' + organiser.token);
+      console.log('  then open People to hand everyone else their QR code.');
+      console.log('');
+    });
+  }).catch((e) => {
+    console.error('Quizmass could not start: ' + e.message);
+    process.exit(1);
   });
 }
 
-module.exports = { server, games, createGame, QUIZ, tidyBank, roundsFor };
+module.exports = { server, ready, store, games, createGame, hostConfig, QUIZ, tidyBank, roundsFor, santaDraw, people, ensurePeople };

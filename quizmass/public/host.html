@@ -164,10 +164,36 @@
   .savestate { font-size: .85rem; font-weight: 700; color: var(--muted); }
   .savestate.bad { color: var(--rasp-hi); }
   .danger { color: var(--rasp-hi) !important; }
+  .choices.four { grid-template-columns: repeat(4, 1fr); }
+  .signedas { margin-top: 10px; font-weight: 700; color: var(--muted); }
+  .signedas b { color: var(--cream); }
+
+  /* ---- song clips from Spotify ---- */
+  .songbox { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .cliprow { display: flex; gap: clamp(12px, 2vw, 24px); justify-content: center; flex-wrap: wrap; }
+  .clipbtn {
+    width: clamp(78px, 10vw, 108px); height: clamp(78px, 10vw, 108px); border-radius: 50%;
+    background: var(--mustard); color: var(--ink);
+    font-family: var(--font-display); font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    box-shadow: 0 6px 0 #8f6a17, 0 0 0 6px rgba(255, 215, 122, .22);
+    transition: transform .12s ease, background .15s ease;
+  }
+  .clipbtn small { display: block; font-family: var(--font-body); font-weight: 800; font-size: clamp(.58rem, .9vw, .7rem); letter-spacing: .06em; text-transform: uppercase; margin-top: 2px; }
+  .clipbtn:hover { background: #f0c45a; }
+  .clipbtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #8f6a17, 0 0 0 6px rgba(255, 215, 122, .22); }
+  .clipbtn.playing { background: var(--teal-hi); box-shadow: 0 6px 0 #1f6c66, 0 0 26px 6px rgba(95, 208, 196, .5); }
+  .clipbtn.more { background: var(--orange); box-shadow: 0 6px 0 #8a3f10, 0 0 0 6px rgba(232, 116, 42, .25); }
+  .songhint { font-weight: 700; color: var(--muted); text-align: center; min-height: 1.4em; }
+  .songhint.bad { color: var(--rasp-hi); }
+  .spot { display: inline-flex; align-items: center; gap: 8px; }
+  .spot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #6b4a38; }
+  .spot.on::before { background: #1ed760; box-shadow: 0 0 8px #1ed760; }
   @media (max-width: 820px) {
     .lobby, .setup, .editor { grid-template-columns: 1fr; }
     .options { grid-template-columns: 1fr; }
     .types, .choices.three { grid-template-columns: 1fr; }
+    .choices.four { grid-template-columns: 1fr 1fr; }
   }
 </style>
 </head>
@@ -182,6 +208,7 @@
         <span class="badge"><span class="lbl">Game PIN</span><span class="val tnum" id="hdr-pin">----</span></span>
       </div>
       <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
+      <a class="btn-ghost small" id="btn-home" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
     </div>
   </header>
 
@@ -191,10 +218,7 @@
       <div class="card stack">
         <div>
           <p class="eyebrow">Who’s hosting tonight?</p>
-          <div class="field" style="margin-top:12px">
-            <label for="host-name">Your name</label>
-            <input id="host-name" type="text" maxlength="20" placeholder="Nan" autocomplete="nickname">
-          </div>
+          <p class="signedas">You are: <b id="host-name">&hellip;</b>. <a href="/">Not you?</a></p>
         </div>
         <div>
           <p class="eyebrow" style="margin-bottom:10px">Your title</p>
@@ -216,6 +240,13 @@
         <div>
           <p class="eyebrow" style="margin-bottom:10px">Pace</p>
           <div class="choices three" id="pace-choices" role="radiogroup" aria-label="Pace"></div>
+        </div>
+        <div id="spotify-row" class="hidden">
+          <p class="eyebrow" style="margin-bottom:10px">Spotify, for the song clips</p>
+          <div class="row" style="align-items:center;gap:14px">
+            <button class="btn" id="btn-spotify" type="button">Connect Spotify</button>
+            <span class="muted small spot" id="spotify-status">Not connected</span>
+          </div>
         </div>
       </div>
     </div>
@@ -241,7 +272,7 @@
         <button class="btn btn-primary" id="btn-editor-done" type="button">Done</button>
       </div>
     </div>
-    <p class="muted small">Players only ever see the letters on their phone. Your questions stay on this computer, in <code>data/my-questions.json</code>.</p>
+    <p class="muted small">Only you can see these. Players only ever see the letters on their phone, and nobody else who signs in can open your rounds.</p>
     <div class="editor">
       <div class="card">
         <p class="eyebrow">Your rounds</p>
@@ -256,18 +287,32 @@
           </div>
           <div class="field">
             <label>Kind</label>
-            <div class="choices three" id="kind-choices" role="radiogroup" aria-label="Kind of round" style="min-width:300px">
+            <div class="choices four" id="kind-choices" role="radiogroup" aria-label="Kind of round" style="min-width:min(420px,100%)">
               <label class="choice"><input type="radio" name="round-kind" value="music"><span>Music</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="film"><span>Film</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="mixed"><span>Mixed</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="song"><span>Song clips</span></label>
             </div>
           </div>
         </div>
         <div class="qlist" id="qlist"></div>
         <form class="qform" id="qform" novalidate>
           <p class="eyebrow" id="qform-title">Add a question</p>
+          <div class="stack hidden" id="song-fields" style="gap:12px">
+            <p class="muted small">Type the song and Quizmass finds it on Spotify when you play. The phones never see it.</p>
+            <div class="row" style="gap:12px">
+              <div class="field" style="flex:2;min-width:180px"><label for="s-title">Song title</label><input id="s-title" type="text" maxlength="120" placeholder="Mr. Brightside" autocomplete="off"></div>
+              <div class="field" style="flex:2;min-width:160px"><label for="s-artist">Artist</label><input id="s-artist" type="text" maxlength="120" placeholder="The Killers" autocomplete="off"></div>
+              <div class="field" style="flex:1;min-width:110px"><label for="s-start">Start at</label><input id="s-start" type="text" inputmode="numeric" maxlength="5" placeholder="0:00" autocomplete="off"></div>
+            </div>
+            <div class="row" style="align-items:center;gap:10px">
+              <button class="btn" id="btn-s-test" type="button">Hear 2 seconds</button>
+              <button class="btn-ghost small" id="btn-s-answer" type="button">Use it as an answer</button>
+              <span class="muted small" id="s-status" role="status"></span>
+            </div>
+          </div>
           <div class="field">
-            <label for="q-text">Question</label>
+            <label for="q-text" id="q-label">Question</label>
             <textarea id="q-text" maxlength="240" placeholder="Which film do we watch every Christmas Eve?"></textarea>
           </div>
           <div class="field">
@@ -295,11 +340,11 @@
   <section id="view-lobby" class="hidden" style="display:flex;flex-direction:column;gap:20px;flex:1">
     <div class="lobby">
       <div class="card">
-        <p class="eyebrow">On your phone, go to</p>
+        <p class="eyebrow">On your phone, open</p>
         <p class="joinurl" id="join-url" style="margin-top:8px">&nbsp;</p>
-        <p class="eyebrow" style="margin-top:20px">and enter the PIN</p>
+        <p class="eyebrow" style="margin-top:20px">and tap the game, or enter the PIN</p>
         <p class="bigpin tnum" id="big-pin">----</p>
-        <p class="muted small" style="margin-top:10px">Everyone needs to be on the same wifi as this machine.</p>
+        <p class="muted small" style="margin-top:10px" id="lobby-hint">Everyone signed in sees this game on their home page.</p>
       </div>
       <div class="card">
         <div class="spread">
@@ -342,6 +387,15 @@
         </button>
         <p class="muted" id="tune-hint">Press play. As many times as you like.</p>
       </div>
+      <div class="songbox hidden" id="songbox">
+        <div class="cliprow" id="cliprow">
+          <button class="clipbtn" type="button" data-ms="1000">1<small>second</small></button>
+          <button class="clipbtn" type="button" data-ms="2000">2<small>seconds</small></button>
+          <button class="clipbtn" type="button" data-ms="5000">5<small>seconds</small></button>
+          <button class="clipbtn more hidden" type="button" data-ms="20000" data-more="1">More<small>20 secs</small></button>
+        </div>
+        <p class="songhint" id="song-hint">&nbsp;</p>
+      </div>
       <p class="answernote hidden" id="answernote"></p>
       </div>
       <div class="options" id="options"></div>
@@ -373,6 +427,7 @@
 
 <script src="/tunes.js"></script>
 <script src="/bulbs.js"></script>
+<script src="/spotify.js"></script>
 <script>
 (function () {
   "use strict";
@@ -383,6 +438,7 @@
   var tunes = {};
   var raf = null;
   var lastQuestionKey = "";
+  var me = null;           // who is signed in on this screen
 
   /* ---------- session: a host that reloads keeps its game ---------- */
   try {
@@ -392,14 +448,14 @@
 
   // The setup choices are remembered on this machine, so next time the
   // Quizmasster only has to press the big button.
-  var choices = { name: "", title: "Quizmasster", type: "christmas", pace: "normal" };
+  var choices = { title: "", type: "christmas", pace: "normal" };
   try { Object.assign(choices, JSON.parse(localStorage.getItem("quizmass-hostcfg") || "{}")); } catch (e) {}
   function rememberChoices() {
     try { localStorage.setItem("quizmass-hostcfg", JSON.stringify(choices)); } catch (e) {}
   }
 
   function startHosting(onError) {
-    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(choices) })
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: choices.title, type: choices.type, pace: choices.pace }) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
         if (!r.ok) { if (onError) onError(r.d.error || "Could not start the game."); else showSetup(); return; }
@@ -431,7 +487,7 @@
             try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
             source.close();
             session = null;
-            if (choices.name) startHosting(); else showSetup();
+            startHosting();
           }
         }).catch(function () {});
     };
@@ -466,6 +522,7 @@
     el("hdr-pin").textContent = state.pin;
     el("hdr-players").textContent = state.playerCount;
     el("btn-menu").classList.toggle("hidden", state.stage === "lobby");
+    el("btn-home").classList.toggle("hidden", state.stage !== "lobby");
 
     if (state.stage === "lobby") renderLobby();
     else if (state.stage === "question" || state.stage === "reveal") renderPlay();
@@ -476,9 +533,13 @@
     show("lobby");
     stopClock();
     Tunes.stop();
+    QMSpotify.pause();
     lastQuestionKey = "";
     el("big-pin").textContent = state.pin;
     el("join-url").textContent = state.joinHost || location.host;
+    el("lobby-hint").textContent = /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(state.joinHost || "")
+      ? "Everyone needs to be on the same wifi as this machine."
+      : "Everyone signed in sees this game on their home page.";
     el("lobby-count").textContent = state.playerCount;
     el("lobby-noun").textContent = state.playerCount === 1 ? "player" : "players";
     el("lobby-type").textContent = [state.gameType, state.pace].filter(Boolean).join(" · ") || "In the game";
@@ -514,15 +575,15 @@
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
       var kind = document.createElement("span");
-      kind.className = "pill " + (r.kind === "tune" ? "tune" : r.kind);
-      kind.textContent = r.kind === "tune" ? "Audio" : r.kind;
+      kind.className = "pill " + (r.kind === "tune" || r.kind === "song" ? "tune" : r.kind);
+      kind.textContent = r.kind === "tune" ? "Audio" : r.kind === "song" ? "Spotify" : r.kind;
       meta.appendChild(kind);
       if (r.own) {
         var yours = document.createElement("span");
         yours.className = "pill tune"; yours.textContent = "Yours";
         meta.appendChild(yours);
       }
-      add(meta, "span", "", r.questions + " questions");
+      add(meta, "span", "", r.questions + (r.questions === 1 ? " question" : " questions"));
       if (r.played) {
         var done = document.createElement("span");
         done.className = "pill done"; done.textContent = "Played";
@@ -559,7 +620,17 @@
     lastQuestionKey = key;
 
     var isTune = state.round.kind === "tune";
+    var isSong = state.round.kind === "song" && !!q.song;
     el("tunebox").classList.toggle("hidden", !isTune);
+    el("songbox").classList.toggle("hidden", !isSong);
+    if (fresh) {
+      QMSpotify.pause();
+      if (isSong) songReady(q.song);
+    }
+    if (isSong) {
+      el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed);
+      if (revealed) songHint("It’s " + q.song.title + (q.song.artist ? " by " + q.song.artist : "") + ".");
+    }
     el("qtext").classList.toggle("hidden", isTune);
     if (!isTune) {
       el("qtext").textContent = q.text;
@@ -620,6 +691,7 @@
     show("scores");
     stopClock();
     Tunes.stop();
+    QMSpotify.pause();
     lastQuestionKey = "";
     var final = state.stage === "final";
     el("scores-title").textContent = final ? "Final scores" : "End of the round";
@@ -656,9 +728,12 @@
     show("setup");
     stopClock();
     el("btn-menu").classList.add("hidden");
-    el("host-name").value = choices.name || "";
-    pickRadio("host-title", choices.title);
+    el("btn-home").classList.remove("hidden");
+    el("host-name").textContent = me.name;
+    pickRadio("host-title", choices.title || me.title);
+    choices.title = radioValue("host-title");
     announce();
+    drawSpotify();
     fetch("/api/setup").then(function (r) { return r.json(); }).then(function (info) {
       setupInfo = info;
       drawTypes();
@@ -667,10 +742,7 @@
       el("own-summary").textContent = own.questions
         ? "You have written " + own.questions + (own.questions === 1 ? " question" : " questions") + " in " + own.rounds + (own.rounds === 1 ? " round." : " rounds.")
         : "Add a round of your own: family in-jokes welcome.";
-      el("btn-write").disabled = !info.canEdit;
-      if (!info.canEdit) el("own-summary").textContent = "Write questions on the computer running Quizmass, so nobody can peek.";
-    }).catch(function () { fail("Could not reach Quizmass. Is the server still running?"); });
-    if (!choices.name) el("host-name").focus();
+    }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
   }
 
   function pickRadio(name, value) {
@@ -702,7 +774,7 @@
     if (!usable.some(function (t) { return t.id === choices.type; })) choices.type = "christmas";
     setupInfo.types.forEach(function (t) {
       var count = t.rounds
-        ? t.rounds + (t.rounds === 1 ? " round · " : " rounds · ") + t.questions + " questions"
+        ? t.rounds + (t.rounds === 1 ? " round · " : " rounds · ") + t.questions + (t.questions === 1 ? " question" : " questions")
         : "Write some questions first";
       var label = choiceLabel("game-type", t.id, t.name, t.blurb, count, !t.rounds);
       label.querySelector("input").addEventListener("change", function () { choices.type = t.id; });
@@ -723,11 +795,9 @@
   }
 
   function announce() {
-    var name = el("host-name").value.trim();
     var title = radioValue("host-title") || "Quizmasster";
-    el("announce").textContent = name ? title + " " + name : title;
+    el("announce").textContent = title + " " + (me ? me.name : "");
   }
-  el("host-name").addEventListener("input", function () { choices.name = el("host-name").value.trim(); announce(); });
   Array.prototype.forEach.call(document.querySelectorAll('input[name="host-title"]'), function (box) {
     box.addEventListener("change", function () { choices.title = box.value; announce(); });
   });
@@ -738,14 +808,11 @@
   }
 
   el("btn-open").addEventListener("click", function () {
-    choices.name = el("host-name").value.trim();
-    if (!choices.name) { fail("Put your name in first, so everyone knows who to blame."); el("host-name").focus(); return; }
     fail("");
     rememberChoices();
     el("btn-open").disabled = true;
     startHosting(function (message) { fail(message); el("btn-open").disabled = false; });
   });
-  el("host-name").addEventListener("keydown", function (ev) { if (ev.key === "Enter") el("btn-open").click(); });
 
   /* ---------- editor: the host's own rounds ---------- */
   var bank = { rounds: [] };
@@ -753,22 +820,23 @@
   var editingQuestion = null;     // index being edited, or null for a new one
   var saving = Promise.resolve();
 
-  el("btn-write").addEventListener("click", function () {
-    choices.name = el("host-name").value.trim();
+  el("btn-write").addEventListener("click", openEditor);
+  function openEditor() {
     rememberChoices();
+    el("btn-home").classList.remove("hidden");
     fetch("/api/bank").then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
         if (!r.ok) { fail(r.d.error); return; }
         bank = r.d;
         if (!bank.rounds.length) bank.rounds.push(newRound());
         openRound = 0;
-        el("editor-title").textContent = "The " + (choices.title || "Quizmasster") + "’s Rounds";
+        el("editor-title").textContent = me.name + "’s Rounds";
         el("save-state").textContent = "";
         show("editor");
         drawEditor();
         resetForm();
       }).catch(function () { fail("Could not load your questions."); });
-  });
+  }
 
   el("btn-editor-done").addEventListener("click", function () {
     // Rounds with no questions are not kept.
@@ -823,6 +891,7 @@
     var round = current();
     el("round-name").value = round.name || "";
     pickRadio("round-kind", round.kind || "mixed");
+    drawSongMode();
 
     var qlist = el("qlist");
     qlist.textContent = "";
@@ -832,7 +901,7 @@
       item.className = "qitem" + (editingQuestion === i ? " editing" : "");
       add(item, "span", "n", String(i + 1));
       var text = document.createElement("div");
-      add(text, "p", "q", q.q);
+      add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
       add(text, "p", "r", "Answer: " + q.a[q.c]);
       item.appendChild(text);
       var acts = document.createElement("div");
@@ -854,7 +923,55 @@
     });
   }
 
-  function kindName(kind) { return kind === "music" ? "Music" : kind === "film" ? "Film" : "Mixed"; }
+  function kindName(kind) { return kind === "music" ? "Music" : kind === "film" ? "Film" : kind === "song" ? "Song clips" : "Mixed"; }
+  function clock(secs) { secs = Math.round(secs || 0); return Math.floor(secs / 60) + ":" + ("0" + (secs % 60)).slice(-2); }
+  function parseClock(text) {
+    text = String(text || "").trim();
+    if (!text) return 0;
+    var m = /^(\d{1,2}):(\d{1,2})$/.exec(text);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    return /^\d{1,3}$/.test(text) ? Number(text) : NaN;
+  }
+
+  // The song fields show for a song-clip round.
+  function drawSongMode() {
+    var song = current().kind === "song";
+    el("song-fields").classList.toggle("hidden", !song);
+    el("q-label").textContent = song ? "Question (optional)" : "Question";
+    el("q-text").placeholder = song ? "What’s that song?" : "Which film do we watch every Christmas Eve?";
+  }
+  var testedUri = null;    // {key, uri}: the track heard with "Hear 2 seconds"
+  function songKey() { return (el("s-title").value.trim() + "|" + el("s-artist").value.trim()).toLowerCase(); }
+  el("btn-s-test").addEventListener("click", function () {
+    var title = el("s-title").value.trim();
+    var start = parseClock(el("s-start").value);
+    if (!title) { el("s-status").textContent = "Type the song’s title first."; return; }
+    if (isNaN(start)) { el("s-status").textContent = "Start at takes seconds, or minutes:seconds."; return; }
+    if (!QMSpotify.connected()) { el("s-status").textContent = "Connect Spotify on the setup screen to listen. You can still save it."; return; }
+    var song = { title: title, artist: el("s-artist").value.trim(), start: start };
+    var key = songKey();
+    el("s-status").textContent = "Finding it…";
+    QMSpotify.resolve(song).then(function (uri) {
+      testedUri = { key: key, uri: uri };
+      song.uri = uri;
+      return QMSpotify.playClip(song, 2000);
+    }).then(function () { el("s-status").textContent = "Playing. Not the right version? Add the artist, or change where it starts."; })
+      .catch(function (e) { el("s-status").textContent = e.message; });
+  });
+  el("btn-s-answer").addEventListener("click", function () {
+    var title = el("s-title").value.trim();
+    if (!title) { el("s-status").textContent = "Type the song’s title first."; return; }
+    var text = title + (el("s-artist").value.trim() ? " (" + el("s-artist").value.trim() + ")" : "");
+    var slot = -1;
+    for (var i = 0; i < 4; i++) {
+      if (el("ans-" + i).value.trim() === text) { slot = i; break; }
+      if (slot < 0 && !el("ans-" + i).value.trim()) slot = i;
+    }
+    if (slot < 0) { el("s-status").textContent = "All four answers are full."; return; }
+    el("ans-" + slot).value = text;
+    pickRadio("q-right", String(slot));
+    el("s-status").textContent = "Added as answer " + LETTERS[slot] + " and ticked. Now add the wrong ones.";
+  });
 
   el("round-name").addEventListener("input", function () {
     current().name = el("round-name").value.trim();
@@ -915,6 +1032,7 @@
     editingQuestion = null;
     el("q-text").value = "";
     el("q-note").value = "";
+    el("s-title").value = ""; el("s-artist").value = ""; el("s-start").value = ""; el("s-status").textContent = "";
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
     pickRadio("q-right", null);
     el("q-error").classList.add("hidden");
@@ -927,8 +1045,13 @@
   function loadForm(index) {
     var q = current().questions[index];
     editingQuestion = index;
-    el("q-text").value = q.q;
+    el("q-text").value = q.song && q.q === "What’s that song?" ? "" : q.q;
     el("q-note").value = q.note || "";
+    el("s-title").value = q.song ? q.song.title : "";
+    el("s-artist").value = q.song ? q.song.artist || "" : "";
+    el("s-start").value = q.song && q.song.start ? clock(q.song.start) : "";
+    el("s-status").textContent = "";
+    testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     for (var i = 0; i < 4; i++) el("ans-" + i).value = q.a[i] || "";
     pickRadio("q-right", String(q.c));
     el("q-error").classList.add("hidden");
@@ -948,6 +1071,17 @@
       el("q-error").classList.remove("hidden");
     };
     var text = el("q-text").value.trim();
+    var song = null;
+    if (current().kind === "song") {
+      var title = el("s-title").value.trim();
+      if (!title) return problem("Type the song’s title, so Spotify can find it.");
+      var start = parseClock(el("s-start").value);
+      if (isNaN(start)) return problem("Start at takes seconds, or minutes:seconds, like 1:05.");
+      song = { title: title, artist: el("s-artist").value.trim() };
+      if (start) song.start = start;
+      if (testedUri && testedUri.key === songKey()) song.uri = testedUri.uri;
+      if (!text) text = "What’s that song?";
+    }
     if (!text) return problem("Write the question first.");
     var answers = [], right = null;
     var ticked = radioValue("q-right");
@@ -960,6 +1094,7 @@
     if (answers.length < 2) return problem("Give at least two answers.");
     if (right === null) return problem("Tick the right answer.");
     var question = { q: text, a: answers, c: right };
+    if (song) question.song = song;
     var note = el("q-note").value.trim();
     if (note) question.note = note;
     var round = current();
@@ -985,6 +1120,64 @@
     if (!Tunes.play(tune)) el("tune-hint").textContent = "This browser would not play audio.";
   });
   Tunes.onChange(function (playing) { el("btn-tune").classList.toggle("playing", playing); });
+
+  /* ---------- song clips ---------- */
+  var playingButton = null;
+  function songHint(text, bad) {
+    el("song-hint").textContent = text || "\u00a0";
+    el("song-hint").classList.toggle("bad", !!bad);
+  }
+  function songReady(song) {
+    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizmass. Hum it instead.", true);
+    if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the clips.", true);
+    songHint("Play a clip. Start short.");
+    QMSpotify.resolve(song).catch(function (e) { songHint(e.message, true); });
+  }
+  Array.prototype.forEach.call(el("cliprow").querySelectorAll(".clipbtn"), function (btn) {
+    btn.addEventListener("click", function () {
+      if (!state || !state.question || !state.question.song) return;
+      if (playingButton === btn) { QMSpotify.pause(); return; }
+      if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the clips.", true);
+      var ms = Number(btn.getAttribute("data-ms"));
+      if (playingButton) playingButton.classList.remove("playing");
+      playingButton = btn;
+      QMSpotify.playClip(state.question.song, ms).catch(function () {});
+    });
+  });
+  QMSpotify.on(function (what, detail) {
+    if (what === "loading" && playingButton) songHint("Cueing it up…");
+    if (what === "playing" && playingButton) { playingButton.classList.add("playing"); songHint("Listen…"); }
+    if (what === "stopped") {
+      if (playingButton) playingButton.classList.remove("playing");
+      playingButton = null;
+      if (state && state.stage === "question") songHint("Again? Try a longer clip.");
+    }
+    if (what === "error") {
+      if (playingButton) playingButton.classList.remove("playing");
+      playingButton = null;
+      songHint(detail, true);
+      if (!el("view-setup").classList.contains("hidden")) drawSpotify(detail);
+    }
+  });
+
+  function drawSpotify(problem) {
+    var row = el("spotify-row");
+    row.classList.toggle("hidden", !QMSpotify.available());
+    if (!QMSpotify.available()) return;
+    var on = QMSpotify.connected();
+    el("btn-spotify").textContent = on ? "Disconnect" : "Connect Spotify";
+    el("spotify-status").classList.toggle("on", on && !problem);
+    el("spotify-status").textContent = problem || (on ? "Connected" : "Not connected. Song clip rounds need it.");
+    if (on && !problem) {
+      QMSpotify.me().then(function (who) {
+        el("spotify-status").textContent = "Connected as " + (who.display_name || who.id);
+      }).catch(function (e) { el("spotify-status").classList.remove("on"); el("spotify-status").textContent = e.message; });
+    }
+  }
+  el("btn-spotify").addEventListener("click", function () {
+    if (QMSpotify.connected()) { QMSpotify.disconnect(); drawSpotify(); return; }
+    QMSpotify.connect("/host").catch(function (e) { drawSpotify(e.message); });
+  });
 
   // Space advances, so a presentation clicker drives the whole quiz.
   document.addEventListener("keydown", function (ev) {
@@ -1013,7 +1206,17 @@
     showSetup();
   });
 
-  if (session && session.pin && session.token) connect(); else showSetup();
+  fetch("/api/me").then(function (r) { return r.json(); }).then(function (who) {
+    if (!who.signedIn) { location.replace("/"); return; }
+    me = who.you;
+    return fetch("/api/config").then(function (r) { return r.json(); }).then(function (cfg) {
+      QMSpotify.configure(cfg.spotifyClientId);
+    }).catch(function () {}).then(function () {
+      if (session && session.pin && session.token) connect();
+      else if (/[?&]write\b/.test(location.search)) { showSetup(); openEditor(); }
+      else showSetup();
+    });
+  }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); show("setup"); });
 }());
 </script>
 </body>

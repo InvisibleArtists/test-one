@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Secret Santa · Quizmass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 20px; max-width: 620px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 32px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar .wordmark h1 { font-size: 1.9rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  h2 { font-size: 1.5rem; }
+  .title { font-family: var(--font-display); font-size: clamp(2rem, 9vw, 3rem); text-align: center; line-height: 1.05; text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); }
+
+  .reveal { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+  .gift { width: min(260px, 66vw); aspect-ratio: 1; position: relative; border-radius: 24px; }
+  .gift svg { width: 100%; height: 100%; overflow: visible; }
+  .gift .lid { transition: transform .7s cubic-bezier(.3,1.4,.5,1), opacity .5s ease .35s; transform-origin: 150px 90px; }
+  .gift.open .lid { transform: translate(70px,-150px) rotate(24deg); opacity: 0; }
+  .gift.open .box { animation: sink .6s ease .2s forwards; }
+  @keyframes sink { to { transform: translateY(40px) scale(.9); opacity: 0; } }
+  .for { font-family: var(--font-display); font-size: clamp(2.8rem, 14vw, 4.8rem); line-height: 1.05; color: var(--bulb); text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); overflow-wrap: anywhere; }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .fact { padding: 7px 16px; border-radius: 999px; background: var(--mustard); color: var(--ink); font-weight: 800; }
+  .santanote { border: 2px solid var(--mustard); border-radius: var(--r-big); padding: 14px 18px; font-weight: 600; background: rgba(26, 13, 8, .88); max-width: 460px; }
+  .pop { animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  textarea, select {
+    font: inherit; font-weight: 700; color: var(--cream); width: 100%;
+    background: var(--night); border: 2px solid var(--line); border-radius: var(--r); padding: 12px 14px;
+  }
+  select { min-height: 54px; }
+  textarea { min-height: 76px; resize: vertical; line-height: 1.4; }
+  textarea:focus, select:focus { border-color: var(--mustard); outline: none; }
+  .pairrow { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; }
+  .pairs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pairchip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--panel-hi); border: 2px solid var(--line); font-weight: 700; }
+  .pairchip button { color: var(--muted); font-size: 1.1rem; line-height: 1; }
+  .who { display: flex; flex-wrap: wrap; gap: 8px; }
+  .who span { padding: 7px 14px; border-radius: 999px; font-weight: 800; border: 2px solid var(--line); background: var(--panel); }
+  .who span.done { border-color: var(--teal-hi); color: var(--teal-hi); }
+  .who span.done::before { content: "✓ "; }
+  @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } .pairrow { grid-template-columns: 1fr 1fr; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="wordmark"><h1>Quizmass</h1></div>
+    <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
+  </div>
+  <p class="title">Secret Santa</p>
+  <p class="notice hidden" id="error"></p>
+
+  <!-- everyone: your match -->
+  <section class="card reveal" id="mine">
+    <p class="muted" id="mine-text">Checking&hellip;</p>
+    <button class="gift hidden" id="gift" type="button" aria-label="Unwrap your Secret Santa">
+    <svg viewBox="0 0 300 300" aria-hidden="true">
+      <ellipse cx="150" cy="286" rx="110" ry="10" fill="#0f0704" opacity=".6"/>
+      <g class="box">
+        <rect x="45" y="120" width="210" height="160" rx="14" fill="#b8344f"/>
+        <rect x="45" y="120" width="105" height="160" rx="14" fill="#9c2b43"/>
+        <rect x="132" y="120" width="36" height="160" fill="#e2b13c"/>
+        <rect x="132" y="120" width="18" height="160" fill="#c9982b"/>
+        <rect x="45" y="120" width="210" height="10" fill="#7d1f33" opacity=".5"/>
+      </g>
+      <g class="lid">
+        <rect x="32" y="88" width="236" height="44" rx="12" fill="#c43d5c"/>
+        <rect x="32" y="112" width="236" height="20" rx="8" fill="#a8314d"/>
+        <rect x="129" y="88" width="42" height="44" fill="#f0c45a"/>
+        <path d="M150 88 C 120 40, 70 52, 92 80 C 104 94, 138 92, 150 88 Z" fill="#e2b13c"/>
+        <path d="M150 88 C 180 40, 230 52, 208 80 C 196 94, 162 92, 150 88 Z" fill="#e2b13c"/>
+        <path d="M150 88 C 128 56, 96 62, 104 78" fill="none" stroke="#a87c1c" stroke-width="5" stroke-linecap="round"/>
+        <path d="M150 88 C 172 56, 204 62, 196 78" fill="none" stroke="#a87c1c" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="150" cy="88" r="13" fill="#f0c45a"/>
+      </g>
+    </svg>
+    </button>
+    <button class="btn btn-primary hidden" id="unwrap" type="button" style="min-width:220px">Unwrap it</button>
+    <div class="stack hidden" id="match" aria-live="polite" style="align-items:center">
+      <p class="muted" style="font-weight:700">You’re buying a present for</p>
+      <p class="for pop" id="for"></p>
+      <div class="facts" id="facts"></div>
+      <p class="santanote hidden" id="santa-note"></p>
+      <button class="btn-ghost small" id="wrap-again" type="button">Wrap it back up</button>
+    </div>
+  </section>
+
+  <!-- the organiser: settings and the draw -->
+  <section class="card stack hidden" id="admin">
+    <div>
+      <p class="eyebrow">You’re running the draw</p>
+      <h2 style="margin-top:4px" id="admin-title">Set it up</h2>
+    </div>
+    <div class="stack" id="setup">
+      <div class="grid2">
+        <div class="field"><label for="budget">Budget</label><input id="budget" type="text" maxlength="30" placeholder="£20"></div>
+        <div class="field"><label for="date">Swap presents on</label><input id="date" type="text" maxlength="40" placeholder="Christmas Day"></div>
+      </div>
+      <div class="field"><label for="note">A note for everyone (optional)</label><textarea id="note" maxlength="300" placeholder="Something homemade gets bonus points."></textarea></div>
+      <div class="field">
+        <label>Keep apart (optional)</label>
+        <p class="muted small">Couples, or anyone who should not draw each other.</p>
+        <div class="pairrow">
+          <select id="pair-a" aria-label="First person"></select>
+          <span class="muted small">and</span>
+          <select id="pair-b" aria-label="Second person"></select>
+          <button class="btn" id="add-pair" type="button">Add</button>
+        </div>
+        <div class="pairs" id="pairs"></div>
+      </div>
+      <p class="muted small">Nobody, you included, sees who got who. Each person finds out on their own phone.</p>
+      <button class="btn btn-primary" id="draw" type="button">Draw the names</button>
+    </div>
+    <div class="stack hidden" id="drawn">
+      <p>The names are drawn. Each of you opens Secret Santa on your own phone to see yours.</p>
+      <div><p class="eyebrow" style="margin-bottom:8px">Opened so far</p><div class="who" id="opened"></div></div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <button class="btn" id="share" type="button">Tell everyone on WhatsApp</button>
+        <button class="btn-ghost small danger" id="reset" type="button">Start the draw again</button>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="/qm.js"></script>
+<script>
+(function () {
+  "use strict";
+  var el = QM.el, node = QM.node;
+  var view = null, me = null, pairs = [];
+
+  function fail(text) { el("error").textContent = text || ""; el("error").classList.toggle("hidden", !text); }
+  function nameOf(id) { var p = view.people.find(function (x) { return x.id === id; }); return p ? p.name : id; }
+
+  QM.api("GET", "/api/santa").then(function (r) {
+    if (r.status === 401) { location.replace("/"); return; }
+    if (!r.ok) return fail(r.d.error || "Could not load Secret Santa.");
+    show(r.d);
+  }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+
+  function show(v) {
+    view = v; me = v.you;
+    var organiser = v.people[0];
+    // Your own match
+    if (!v.drawn) {
+      el("mine-text").textContent = me.organiser
+        ? "Set it up below, then draw the names. You get one too."
+        : "The names have not been drawn yet. " + nameOf(organiser.id) + " will draw them, then come back here.";
+      el("gift").classList.add("hidden"); el("unwrap").classList.add("hidden"); el("match").classList.add("hidden");
+    } else {
+      el("mine-text").textContent = v.youOpened ? "Need a reminder? It’s still in here." : "Your name is in here. Make sure nobody is looking.";
+      if (el("match").classList.contains("hidden")) {
+        el("gift").classList.remove("hidden", "open"); el("unwrap").classList.remove("hidden");
+      }
+    }
+    // The organiser's panel
+    el("admin").classList.toggle("hidden", !me.organiser);
+    if (!me.organiser) return;
+    el("setup").classList.toggle("hidden", v.drawn);
+    el("drawn").classList.toggle("hidden", !v.drawn);
+    el("admin-title").textContent = v.drawn ? "Drawn" : "Set it up";
+    if (!v.drawn) {
+      el("budget").value = v.budget || ""; el("date").value = v.date || ""; el("note").value = v.note || "";
+      pairs = (v.pairs || []).slice();
+      ["pair-a", "pair-b"].forEach(function (id, i) {
+        var sel = el(id); sel.textContent = "";
+        v.people.forEach(function (p, j) { var o = node("option", "", p.name); o.value = p.id; if (j === i) o.selected = true; sel.appendChild(o); });
+      });
+      drawPairs();
+    } else {
+      var box = el("opened"); box.textContent = "";
+      v.people.forEach(function (p) { box.appendChild(node("span", v.opened.indexOf(p.id) >= 0 ? "done" : "", p.name)); });
+    }
+  }
+
+  function drawPairs() {
+    var box = el("pairs"); box.textContent = "";
+    pairs.forEach(function (pair, i) {
+      var chip = node("span", "pairchip", nameOf(pair[0]) + " and " + nameOf(pair[1]));
+      var x = node("button", "", "×"); x.type = "button"; x.setAttribute("aria-label", "Remove this pair");
+      x.addEventListener("click", function () { pairs.splice(i, 1); drawPairs(); });
+      chip.appendChild(x); box.appendChild(chip);
+    });
+  }
+  el("add-pair").addEventListener("click", function () {
+    var a = el("pair-a").value, b = el("pair-b").value;
+    if (a === b) return fail("Pick two different people.");
+    if (pairs.some(function (p) { return (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a); })) return fail("Those two are already kept apart.");
+    fail(""); pairs.push([a, b]); drawPairs();
+  });
+
+  el("draw").addEventListener("click", function () {
+    fail("");
+    el("draw").disabled = true;
+    QM.api("POST", "/api/santa/settings", { budget: el("budget").value, date: el("date").value, note: el("note").value, pairs: pairs })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.d.error);
+        return QM.api("POST", "/api/santa/draw", {});
+      }).then(function (r) {
+        el("draw").disabled = false;
+        if (!r.ok) return fail(r.d.error || "Could not draw the names.");
+        show(r.d);
+      }).catch(function (e) { el("draw").disabled = false; fail(e.message || "Could not save that."); });
+  });
+
+  var armed = false;
+  el("reset").addEventListener("click", function () {
+    if (!armed) {
+      armed = true;
+      el("reset").textContent = view.opened.length ? "Sure? " + view.opened.length + " already know theirs" : "Sure? Tap again";
+      setTimeout(function () { armed = false; el("reset").textContent = "Start the draw again"; }, 5000);
+      return;
+    }
+    armed = false;
+    QM.api("POST", "/api/santa/reset", { confirm: "start again" }).then(function (r) {
+      el("reset").textContent = "Start the draw again";
+      if (!r.ok) return fail(r.d.error);
+      el("match").classList.add("hidden");
+      show(r.d);
+    });
+  });
+
+  el("share").addEventListener("click", function () {
+    var text = "The Secret Santa names are drawn! 🎁 Open Quizmass on your phone and tap Secret Santa to find out who you’re buying for." +
+      (view.budget ? " Budget: " + view.budget + "." : "") + (view.date ? " Swapping on " + view.date + "." : "") + "\n\n" + location.origin;
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+  });
+
+  function unwrap() {
+    QM.api("POST", "/api/santa/open", {}).then(function (r) {
+      if (!r.ok) return fail(r.d.error || "Could not open it.");
+      el("gift").classList.add("open");
+      el("unwrap").classList.add("hidden");
+      setTimeout(function () {
+        el("gift").classList.add("hidden");
+        el("for").textContent = r.d.name;
+        var facts = el("facts"); facts.textContent = "";
+        if (r.d.budget) facts.appendChild(node("span", "fact", "Budget " + r.d.budget));
+        if (r.d.date) facts.appendChild(node("span", "fact", r.d.date));
+        el("santa-note").textContent = r.d.note || "";
+        el("santa-note").classList.toggle("hidden", !r.d.note);
+        el("mine-text").textContent = "Shh. Keep it to yourself.";
+        el("match").classList.remove("hidden");
+        if (me.organiser) QM.api("GET", "/api/santa").then(function (v) { if (v.ok) { view = v.d; show(v.d); } });
+      }, 650);
+    });
+  }
+  el("gift").addEventListener("click", unwrap);
+  el("unwrap").addEventListener("click", unwrap);
+  el("wrap-again").addEventListener("click", function () {
+    el("match").classList.add("hidden");
+    el("for").textContent = "";
+    show(view);
+    view.youOpened = true;
+    el("mine-text").textContent = "Wrapped back up.";
+  });
+}());
+</script>
+</body>
+</html>

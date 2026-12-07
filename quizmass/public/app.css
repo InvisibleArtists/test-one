@@ -71,6 +71,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 button:focus-visible, input:focus-visible { outline: 3px solid var(--bulb); outline-offset: 3px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  text-decoration: none;
   min-height: 52px; padding: 0 22px; border-radius: var(--r);
   background: var(--panel); border: 2px solid var(--line); font-weight: 700;
   transition: background .15s ease, border-color .15s ease, transform .1s ease;

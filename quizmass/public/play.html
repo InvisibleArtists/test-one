@@ -92,7 +92,20 @@
   var LETTERS = ["A", "B", "C", "D"];
   var session = null, state = null, raf = null, pending = null;
 
+  // /play?pin=1234 joins (or rejoins) that game as whoever is signed in.
+  var wanted = new URLSearchParams(location.search).get("pin");
   try { session = JSON.parse(sessionStorage.getItem("quizmass-session") || "null"); } catch (e) {}
+  if (wanted && (!session || session.pin !== wanted)) {
+    fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: wanted }) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (!r.ok) { location.replace("/?gone=" + encodeURIComponent(r.d.error || "")); return; }
+        try { sessionStorage.setItem("quizmass-session", JSON.stringify({ pin: r.d.pin, token: r.d.token, name: r.d.name })); } catch (e) {}
+        location.replace("/play?pin=" + r.d.pin + "&in=1");
+      })
+      .catch(function () { location.replace("/"); });
+    return;
+  }
   if (!session || !session.pin || !session.token) { location.href = "/"; return; }
   function setName(n) {
     el("my-name").textContent = n;
@@ -114,10 +127,17 @@
     document.body.innerHTML = "";
     var p = document.createElement("div");
     p.style.cssText = "padding:40px 20px;text-align:center";
-    p.innerHTML = '<p class="headline">You have left the game</p><p class="sub" style="margin-top:12px"><a href="/">Join again</a></p>';
+    p.innerHTML = '<p class="headline">You have left the game</p><p class="sub" style="margin-top:12px"><a href="/">Back home</a></p>';
     document.body.appendChild(p);
   });
-  source.onerror = function () { el("conn").classList.remove("hidden"); };
+  source.onerror = function () {
+    el("conn").classList.remove("hidden");
+    // A refusal (the game has ended) closes the stream for good.
+    if (source.readyState === 2) {
+      try { sessionStorage.removeItem("quizmass-session"); } catch (e) {}
+      setTimeout(function () { location.replace("/?gone=" + encodeURIComponent("That game has ended.")); }, 1500);
+    }
+  };
 
   function answer(choice) {
     if (pending !== null) return;

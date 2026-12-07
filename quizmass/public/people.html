@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Everyone’s codes · Quizmass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 18px; max-width: 980px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 28px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar .wordmark h1 { font-size: 1.9rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .person { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+  .person h2 { font-size: 1.6rem; }
+  .qrbox { position: relative; aspect-ratio: 1; border-radius: 18px; background: var(--cream); padding: 10px; display: grid; place-items: center; }
+  .qrbox img { width: 100%; height: 100%; display: block; }
+  .qrbox .cover {
+    position: absolute; inset: 0; border-radius: 18px; display: grid; place-items: center; text-align: center;
+    background: repeating-linear-gradient(45deg, #3b2016 0 12px, #2a1610 12px 24px); color: var(--cream); font-weight: 800;
+  }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .acts .btn { min-height: 46px; padding: 0 12px; font-size: .92rem; }
+  .wa { background: #1f8f4e; border-color: #1f8f4e; color: #fff; }
+  .wa:hover { background: #25a35a; border-color: #25a35a; }
+  .status { min-height: 1.3em; font-size: .85rem; font-weight: 700; color: var(--teal-hi); }
+  .you { font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--mustard); color: var(--ink); vertical-align: middle; margin-left: 6px; font-family: var(--font-body); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="wordmark"><h1>Quizmass</h1></div>
+    <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
+  </div>
+  <div>
+    <p class="eyebrow">Everyone’s codes</p>
+    <p class="muted" style="margin-top:6px;max-width:62ch">Each code signs one person in, on as many phones as they like. Anyone holding the link can sign in as that person, so send it only to them. If one goes astray, make a new code: the old one stops working at once.</p>
+  </div>
+  <p class="notice hidden" id="error"></p>
+  <div class="grid" id="grid"></div>
+</div>
+<script src="/qm.js"></script>
+<script>
+(function () {
+  "use strict";
+  var el = QM.el, node = QM.node;
+  var me = null;
+
+  function fail(text) { el("error").textContent = text; el("error").classList.remove("hidden"); }
+
+  QM.api("GET", "/api/me").then(function (r) {
+    if (!r.d.signedIn) { location.replace("/"); return; }
+    me = r.d.you;
+    if (!me.organiser) { fail("Only the organiser can see everyone’s codes."); return; }
+    return QM.api("GET", "/api/people").then(function (p) {
+      if (!p.ok) return fail(p.d.error || "Could not load everyone.");
+      p.d.people.forEach(draw);
+    });
+  }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+
+  function message(person) {
+    return "Hi " + person.name + "! Here is your own sign-in for Quizmass, our Christmas quiz. " +
+      "Open it on your phone and you’ll stay signed in, ready to write your own quiz, play, and find out who you’re buying for in Secret Santa. " +
+      "It’s just for you, so please don’t pass it on.\n\n" + person.link;
+  }
+
+  function draw(person) {
+    var card = node("div", "card person");
+    var h = node("h2", "", person.name);
+    if (person.id === me.id) h.appendChild(node("span", "you", "You"));
+    card.appendChild(h);
+
+    var box = node("div", "qrbox");
+    var img = node("img");
+    img.alt = "Sign-in code for " + person.name;
+    var cover = node("button", "cover", "Tap to show the code");
+    cover.type = "button";
+    cover.addEventListener("click", function () {
+      img.src = "/api/people/" + person.id + "/qr?v=" + Date.now();
+      box.appendChild(img);
+      cover.remove();
+    });
+    box.appendChild(cover);
+    card.appendChild(box);
+    card.appendChild(node("p", "muted small", person.id === me.id
+      ? "Scan this with another phone of yours to sign it in."
+      : "Show this for " + person.name + " to scan, or send it."));
+
+    var acts = node("div", "acts");
+    var wa = node("a", "btn wa", "WhatsApp");
+    wa.target = "_blank"; wa.rel = "noopener";
+    var copy = node("button", "btn", "Copy link");
+    copy.type = "button";
+    var fresh = node("button", "btn-ghost small danger", "Make a new code");
+    fresh.type = "button";
+    fresh.style.gridColumn = "1 / -1";
+    var status = node("p", "status");
+    function setLink() { wa.href = "https://wa.me/?text=" + encodeURIComponent(message(person)); }
+    setLink();
+
+    copy.addEventListener("click", function () {
+      var done = function () { status.textContent = "Copied. Paste it to " + person.name + " only."; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(person.link).then(done, function () { window.prompt("Copy this link:", person.link); });
+      } else { window.prompt("Copy this link:", person.link); }
+    });
+    var armed = false;
+    fresh.addEventListener("click", function () {
+      if (!armed) {
+        armed = true;
+        fresh.textContent = "Sure? Their old code stops working";
+        setTimeout(function () { armed = false; fresh.textContent = "Make a new code"; }, 5000);
+        return;
+      }
+      armed = false;
+      fresh.disabled = true;
+      QM.api("POST", "/api/people/" + person.id + "/newlink", {}).then(function (r) {
+        fresh.disabled = false;
+        fresh.textContent = "Make a new code";
+        if (!r.ok) { status.textContent = r.d.error || "That did not work."; return; }
+        person.link = r.d.link;
+        setLink();
+        if (img.parentNode) img.src = "/api/people/" + person.id + "/qr?v=" + Date.now();
+        status.textContent = "New code made. Send " + person.name + " the new one.";
+      });
+    });
+    acts.appendChild(wa); acts.appendChild(copy); acts.appendChild(fresh);
+    card.appendChild(acts);
+    card.appendChild(status);
+    el("grid").appendChild(card);
+  }
+}());
+</script>
+</body>
+</html>

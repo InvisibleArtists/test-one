@@ -2,12 +2,18 @@
   "name": "quizmass",
   "version": "1.0.0",
   "private": true,
-  "description": "A Kahoot-style music and film quiz you run off your own laptop. Players join on their phones over the house wifi.",
+  "description": "A Kahoot-style music and film Christmas quiz for five people: everyone writes and hosts their own quiz, plays on their phone, and gets their Secret Santa.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "test": "node test/game.test.js"
   },
-  "engines": { "node": ">=18" },
-  "license": "MIT"
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  }
 }

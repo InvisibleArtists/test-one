@@ -1,82 +1,127 @@
 # Quizmass
 
-A Kahoot-style music and film quiz. The host screen goes on the telly, everyone
-else plays on their phone.
+A Kahoot-style music and film quiz for Christmas, for the five of us: Dan,
+Sonia, Autumn, Isla and Rachel. Each of us writes our own quiz, takes a turn
+as the Quizmasster (or Quizmasstress) on the telly, and plays the others'
+quizzes on our phones. It also runs the family Secret Santa, once.
 
-No accounts, no sign-ups, no cloud service and **no dependencies**. It is one
-Node process serving a handful of files on your own machine, so it works on
-Christmas Day whether or not the broadband does. Everyone just needs to be on
-the same wifi.
+It lives online, so it works whether we are in the same room or each at home
+on a video call.
 
-## Running it
+## Signing in: scan your QR code
 
-```bash
-node server.js
+Nobody has a password. Each person has their own QR code. Scan it with your
+phone's camera, tap the link, and that phone stays signed in (for about five
+months, or until you sign out).
+
+- **Dan is the organiser.** He opens **Everyone's codes** on the home page,
+  and sends each person their code, by WhatsApp or by letting them scan it off
+  his screen.
+- **Lost phone, or a code sent to the wrong person?** Dan taps *Make a new
+  code* for that person. The old one stops working straight away.
+- **The telly or a laptop** shows its own QR code on the home page. Scan it
+  with a phone that is already signed in, say yes, and the big screen is
+  signed in as you.
+
+Anyone holding your link can sign in as you, so keep it to yourself.
+
+## What you can do
+
+**Write your quiz.** Your own rounds: music, film, mixed, or *song clips*.
+Only you can see your questions. Nobody else who signs in can open them, and
+players' phones only ever see the letters A to D.
+
+**Host a quiz.** Open Quizmass on the telly, tap *Host a quiz*, pick your
+title, the kind of game and the pace, and *Open the doors*. Everyone signed in
+sees your game on their home page and taps to join; the PIN works too.
+
+| Kind of game | What it plays |
+|---|---|
+| The Full Christmas Special | Every built-in round, plus your own |
+| Music Night | Song clips, lyrics, singers, the tunes and soundtracks |
+| Film Night | Quotes, casts, the tunes and soundtracks |
+| Your Own Quiz | Only the questions you have written |
+
+**Play.** Your phone is the buzzer: four coloured buttons. Faster right
+answers score more (500 points, plus up to 500 for speed).
+
+**Secret Santa.** Dan sets the budget, the date, a note, and anyone to keep
+apart (couples), then draws the names. Each person opens Secret Santa on their
+own phone and unwraps their match. Nobody sees anyone else's, Dan included; he
+only sees who has opened theirs. Nobody gets themselves, and nobody simply
+swaps with the person buying for them.
+
+## What's That Song? (Spotify)
+
+Song-clip rounds play a second or two of the real song from Spotify, on the
+host screen. The host taps *1 second*, *2 seconds* or *5 seconds*, as often as
+they like, and *More* after the answer is shown.
+
+- Only the **host screen** plays music, through the host's own **Spotify
+  Premium** account. Phones stay silent.
+- In the editor, choose *Song clips*, then type the song's title and artist,
+  and where to start (seconds, or `1:05`). *Hear 2 seconds* checks it finds
+  the right version. *Use it as an answer* fills in and ticks the right
+  answer; add the wrong ones yourself.
+- It needs a desktop browser (Chrome, Edge, Firefox or Safari) on the host
+  screen.
+
+There is a built-in **What's That Song?** round of eight songs too.
+
+## Putting it online (Render, free)
+
+1. **Render.** Sign up at render.com, then **New > Blueprint** and pick this
+   repository. It reads [`render.yaml`](../render.yaml) and makes a free web
+   service and a free Postgres database. When it asks for
+   `SPOTIFY_CLIENT_ID`, leave it blank for now.
+2. **Dan's sign-in link.** When it has deployed, open the service's **Logs**.
+   It prints Dan's sign-in link. Open that on your phone, then go to
+   **Everyone's codes** and send everyone theirs.
+3. **Spotify** (for song clips):
+   - At developer.spotify.com, open the Dashboard and *Create app*. Tick
+     **Web API** and **Web Playback SDK**.
+   - Redirect URIs: `https://<your-app>.onrender.com/spotify/callback` (and
+     `http://127.0.0.1:3000/spotify/callback` for running it on a laptop).
+   - Copy the app's **Client ID** into the Render service's environment as
+     `SPOTIFY_CLIENT_ID`. It is not a secret; there is no client secret.
+   - Under **User Management**, add the Spotify email of anyone who will host
+     song clips (up to five people). Each needs Premium.
+   - On the host screen's setup page, tap **Connect Spotify**.
+
+**Things to know about the free tier**
+
+- The site **falls asleep** after 15 minutes with nobody on it, and takes about
+  a minute to wake. Open the home page a minute before the quiz.
+- Render's free database **expires 30 days after it is made** (then there are
+  14 days to upgrade it before it is deleted). Made in December, that covers
+  Christmas. For longer, make a free database at neon.tech and paste its
+  connection string into the service's `DATABASE_URL`.
+- Everything that matters (who is who, everyone's questions, the Secret Santa
+  draw) is in the database. A game in progress is not: if the site restarts
+  mid-game, the host screen opens a new one and everyone rejoins.
+
+## Running it on a laptop instead
+
+```sh
+cd quizmass
+npm install
+npm start
 ```
 
-That is the whole setup. It prints two addresses:
+It prints Dan's sign-in link. With no `DATABASE_URL`, everything is saved to
+`data/quizmass-data.json`. Phones on the same wifi join at the address the
+host screen shows. Spotify sign-in only works on a laptop if you open the host
+screen at `http://127.0.0.1:3000`, not `localhost`.
 
-```
-  Host screen   http://localhost:3000/host
-  Players       http://192.168.1.42:3000
-```
+| Setting | What it does |
+|---|---|
+| `QUIZMASS_PEOPLE` | The people, comma separated. The first is the organiser. Default `Dan,Sonia,Autumn,Isla,Rachel`. Renaming someone gives them a new code. |
+| `DATABASE_URL` | Postgres to keep everything in. Without it, a JSON file. |
+| `SPOTIFY_CLIENT_ID` | Turns on the song clips. |
+| `QUIZMASS_DATA` | Where the JSON file goes, when there is no database. |
+| `PORT` | Default 3000. |
 
-1. Open the **host screen** on the laptop and put it on the TV.
-2. Set up the game (below) and press **Open the doors**.
-3. Read out the **players** address and the four-digit PIN on screen.
-4. Everyone types the address into their phone's browser, enters the PIN and a
-   name, and they are in.
-
-Use `PORT=8080 node server.js` if 3000 is taken.
-
-## The Quizmasster (or Quizmasstress)
-
-One person hosts. Before the doors open, the host screen asks:
-
-- **Who's hosting?** Your name, and whether you are tonight's *Quizmasster* or
-  *Quizmasstress*. It goes on the big screen and on every phone.
-- **What are we playing?**
-  - *The Full Christmas Special*: every round, plus any you have written
-  - *Music Night*: lyrics, singers, theme tunes and soundtracks
-  - *Film Night*: quotes, casts, theme tunes and soundtracks
-  - *Your Own Quiz*: only your own questions
-- **Pace:** Relaxed (35 seconds a question), Normal (25) or Quick fire (15).
-  The tune round always gets longer to listen.
-
-The host screen remembers these, so next time it is one press of the button.
-**Start a new game** in the lobby goes back to these choices.
-
-### Writing your own questions
-
-**Write your own questions** on the setup screen opens an editor. Make as many
-rounds as you like, name each one and mark it Music, Film or Mixed (that decides
-which kind of game it turns up in). Each question has two to four answers, one
-ticked as right, and an optional line shown with the answer. Everything saves as
-you go, into `data/my-questions.json`, which is not in git.
-
-The editor only works **on the computer running Quizmass**. Someone opening the
-host page on their phone can still host, but cannot read or change your
-questions, so nobody can look up the answers before the quiz. To write questions
-from another device on purpose, start the server with
-`QUIZMASS_EDIT_ANYWHERE=1 node server.js`, and leave it off on the night.
-
-## How a round goes
-
-The host picks a round. Each question appears on the big screen with the four
-options; phones show four coloured buttons marked A to D and nothing else.
-Players tap one. The clock runs for the time the pace allows (25 seconds at
-Normal, longer on the tune round), or until everybody has answered, then the
-host reveals.
-
-**Scoring** is 500 points for a correct answer plus up to 500 more for speed, so
-answering in the first second is worth roughly twice a last-gasp guess. The
-phone shows what you scored and whether you are on a streak; the big screen
-shows how many picked each option, then the leaderboard at the end of the round.
-
-Space bar on the host machine advances, so a presentation clicker runs the whole
-quiz from the sofa.
-
-## The rounds
+## The built-in rounds
 
 | Round | What it is |
 |---|---|
@@ -85,55 +130,38 @@ quiz from the sofa.
 | Who Sang It | One song, four suspects |
 | Who's In It | Actor to role |
 | Name That Tune | Eight film themes, played live by the host screen |
+| What's That Song? | A second or two from Spotify |
 | Music at the Movies | Where the two halves meet |
 
-48 questions in all. Rounds can be played in any order and skipped.
+The **tune round** synthesises its melodies with the Web Audio API, so it
+needs no Spotify at all. It sounds like a posh music box.
 
-The **tune round** synthesises its melodies with the Web Audio API rather than
-playing recordings, so there is nothing to download and nothing to licence. It
-sounds like a posh music box, which is half the fun. Only the host screen makes
-any noise; phones stay silent.
+Phones are never sent a question or its answer. The server scores every
+answer, so no amount of poking at a phone's developer tools reveals anything.
 
-## Changing the built-in questions
+## Tests
 
-The easiest way to add questions is the editor above. The built-in ones live in
-[`data/questions.js`](data/questions.js). A question is:
-
-```js
-{
-  q: "Who sang “Rolling in the Deep”?",
-  a: ["Duffy", "Adele", "Amy Winehouse", "Florence + the Machine"],
-  c: 1,                       // index of the right answer
-  note: "From 21, 2010."      // shown on the reveal, optional
-}
+```sh
+npm test
 ```
 
-Melodies are `[note, beats]` pairs, where a note is scientific pitch (`"F#4"`)
-and `"r"` is a rest. Restart the server to pick up changes.
-
-Players are never sent the `c` field. The server scores every answer, so no
-amount of poking at a phone's developer tools reveals the answer early.
-
-## A note on where this runs
-
-This is built for a living room: it trusts anyone who can reach it on the
-network. Do not expose it to the open internet as it stands. If you ever want it
-hosted publicly, with real accounts and games that survive a restart, that is
-the version to build on Base44 (which has a purpose-built realtime system for
-it) rather than opening this port.
+Runs a real server and checks signing in, pairing the telly, hosting, joining,
+scoring, that nobody can read anyone else's questions, the song round, and
+500 Secret Santa draws.
 
 ## Layout
 
 ```
-server.js              Game state, scoring, SSE broadcasting, static files
-data/questions.js      The built-in questions and melodies
-data/my-questions.json The host's own questions (made by the editor, not in git)
-public/index.html      Join page: PIN and name
-public/host.html       Host screen: setup, question editor, lobby, questions,
-                       reveal, leaderboard
-public/play.html       Phone buzzer
-public/tunes.js        Web Audio melody player (host only)
-public/bulbs.js        The light-bulb clock (host and phones)
-public/app.css         Shared styling
-test/game.test.js      End-to-end run over real HTTP
+server.js            the server: sign-in, quizzes, games, Secret Santa
+store.js             saves to Postgres (online) or a JSON file (laptop)
+data/questions.js    the built-in rounds and the tune melodies
+public/index.html    home page and sign-in
+public/host.html     host screen: setup, your quiz editor, the game
+public/play.html     the phone buzzer
+public/santa.html    Secret Santa
+public/people.html   everyone's sign-in codes (organiser only)
+public/pair.html     signing the telly in from a phone
+public/spotify.js    Spotify sign-in and the clip player
+test/game.test.js    end-to-end tests
+../render.yaml       the Render blueprint
 ```

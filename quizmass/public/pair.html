@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in a screen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 22px; max-width: 460px; margin: 0 auto; padding: 28px 20px; }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  h2 { font-size: 1.6rem; line-height: 1.15; }
+  .big { font-family: var(--font-display); font-size: 3.4rem; text-align: center; color: var(--teal-hi); line-height: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="wordmark" style="justify-content:center"><h1>Quizmass</h1></div>
+  <div class="card stack" id="card">
+    <p class="muted">Checking&hellip;</p>
+  </div>
+  <p style="text-align:center"><a href="/">Home</a></p>
+</div>
+<script src="/qm.js"></script>
+<script>
+(function () {
+  "use strict";
+  var el = QM.el, node = QM.node;
+  var code = location.pathname.split("/").pop();
+  var card = el("card");
+
+  function say(parts) {
+    card.textContent = "";
+    parts.forEach(function (p) { card.appendChild(p); });
+  }
+
+  QM.api("GET", "/api/me").then(function (r) {
+    if (!r.d.signedIn) {
+      return say([
+        node("h2", "", "Sign this phone in first"),
+        node("p", "", "Scan your own Quizmass QR code with this phone, then scan the code on the screen again.")
+      ]);
+    }
+    var me = r.d.you;
+    var yes = node("button", "btn btn-primary", "Yes, sign it in");
+    yes.type = "button";
+    var no = node("a", "btn", "No");
+    no.href = "/";
+    var error = node("p", "notice hidden");
+    yes.addEventListener("click", function () {
+      yes.disabled = true;
+      QM.api("POST", "/api/pair/" + encodeURIComponent(code) + "/approve", {}).then(function (a) {
+        if (!a.ok) { error.textContent = a.d.error || "That did not work."; error.classList.remove("hidden"); yes.disabled = false; return; }
+        say([
+          node("p", "big", "✓"),
+          node("h2", "", "Done. Look at the screen."),
+          node("p", "muted", "It is signed in as you, " + me.name + ". It can host your quiz and open your questions, so sign it out when you have finished with it.")
+        ]);
+      });
+    });
+    var row = node("div", "row");
+    row.appendChild(yes); row.appendChild(no);
+    say([
+      node("h2", "", "Sign the screen in as " + me.name + "?"),
+      node("p", "muted", "Only say yes if you can see the screen showing this code. It will be able to host your quiz and see your questions."),
+      error,
+      row
+    ]);
+  }).catch(function () {
+    say([node("p", "notice", "Could not reach Quizmass. Try again in a moment.")]);
+  });
+}());
+</script>
+</body>
+</html>

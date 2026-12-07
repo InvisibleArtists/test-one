@@ -493,6 +493,150 @@ module.exports = {
       ]
     },
     {
+      "id": "whats-that-song",
+      "name": "What’s That Song?",
+      "kind": "song",
+      "blurb": "A second or two from Spotify. Name it before the clock runs out.",
+      "questions": [
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Beat It (Michael Jackson)",
+            "Billie Jean (Michael Jackson)",
+            "Superstition (Stevie Wonder)",
+            "Le Freak (Chic)"
+          ],
+          "c": 1,
+          "note": "1982, from Thriller.",
+          "song": {
+            "title": "Billie Jean",
+            "artist": "Michael Jackson",
+            "uri": "spotify:track:7J1uxwnxfQLu4APicE5Rnj",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Song 2 (Blur)",
+            "Fell in Love with a Girl (The White Stripes)",
+            "Back in Black (AC/DC)",
+            "Seven Nation Army (The White Stripes)"
+          ],
+          "c": 3,
+          "note": "2003. That riff is a guitar through an octave pedal, not a bass.",
+          "song": {
+            "title": "Seven Nation Army",
+            "artist": "The White Stripes",
+            "uri": "spotify:track:3dPQuX8Gs42Y7b454ybpMR",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Eye of the Tiger (Survivor)",
+            "The Final Countdown (Europe)",
+            "Don’t Stop Believin’ (Journey)",
+            "Livin’ on a Prayer (Bon Jovi)"
+          ],
+          "c": 0,
+          "note": "Written for Rocky III, 1982.",
+          "song": {
+            "title": "Eye of the Tiger",
+            "artist": "Survivor",
+            "uri": "spotify:track:2KH16WveTQWT6KOG9Rg6e2",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Don’t Look Back in Anger (Oasis)",
+            "Bitter Sweet Symphony (The Verve)",
+            "Wonderwall (Oasis)",
+            "Common People (Pulp)"
+          ],
+          "c": 2,
+          "note": "1995, from (What’s the Story) Morning Glory?",
+          "song": {
+            "title": "Wonderwall",
+            "artist": "Oasis",
+            "uri": "spotify:track:1qPbGZqppFwLwcBC1JQ6Vr",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Everybody Wants to Rule the World (Tears for Fears)",
+            "Africa (TOTO)",
+            "Sweet Dreams (Eurythmics)",
+            "Hold the Line (Toto)"
+          ],
+          "c": 1,
+          "note": "1982. Yes, Hold the Line is Toto too.",
+          "song": {
+            "title": "Africa",
+            "artist": "TOTO",
+            "uri": "spotify:track:2374M0fQpWi3dLnB54qaLX",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Don’t You Want Me (The Human League)",
+            "Tainted Love (Soft Cell)",
+            "Girls Just Want to Have Fun (Cyndi Lauper)",
+            "Take on Me (a-ha)"
+          ],
+          "c": 3,
+          "note": "1985, the third time they released it.",
+          "song": {
+            "title": "Take on Me",
+            "artist": "a-ha",
+            "uri": "spotify:track:2WfaOiMkCvy7F5fcp2zZ8L",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Another One Bites the Dust (Queen)",
+            "Under Pressure (Queen & David Bowie)",
+            "Ice Ice Baby (Vanilla Ice)",
+            "Super Freak (Rick James)"
+          ],
+          "c": 0,
+          "note": "1980. John Deacon wrote that bass line.",
+          "song": {
+            "title": "Another One Bites the Dust",
+            "artist": "Queen",
+            "uri": "spotify:track:1KPuohcXPmJYQfdyg9zKmR",
+            "start": 0
+          }
+        },
+        {
+          "q": "What’s that song?",
+          "a": [
+            "Happy (Pharrell Williams)",
+            "Get Lucky (Daft Punk)",
+            "Uptown Funk (Mark Ronson ft. Bruno Mars)",
+            "Can’t Stop the Feeling! (Justin Timberlake)"
+          ],
+          "c": 2,
+          "note": "2014. Fourteen weeks at number one in the US.",
+          "song": {
+            "title": "Uptown Funk",
+            "artist": "Mark Ronson ft. Bruno Mars",
+            "uri": "spotify:track:32OlwWuMpZ6b0aN2RZOeMS",
+            "start": 0
+          }
+        }
+      ]
+    },
+    {
       "id": "music-at-the-movies",
       "name": "Music at the Movies",
       "kind": "film",

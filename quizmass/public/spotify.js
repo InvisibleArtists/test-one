@@ -1,0 +1,257 @@
+/* Quizmass and Spotify.
+ *
+ * Only the host screen plays music, so only the host's browser talks to
+ * Spotify, with the host's own Premium account. It signs in with Spotify's
+ * PKCE flow (no secret on the server), then plays clips through the Web
+ * Playback SDK, which turns this browser tab into a Spotify speaker.
+ *
+ * Named QMSpotify because Spotify's own SDK takes window.Spotify.
+ */
+(function () {
+  "use strict";
+  var KEY = "quizmass-spotify";
+  var SCOPES = "streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state";
+  var clientId = null;
+  var player = null, deviceId = null, readyWaiters = [], sdkLoading = null;
+  var uriCache = {};
+  var stopTimer = null, clipToken = 0;
+  var listeners = [];
+
+  function redirectUri() { return location.origin + "/spotify/callback"; }
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function keep(t) { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (e) {} }
+  function emit(what, detail) { listeners.forEach(function (fn) { try { fn(what, detail); } catch (e) {} }); }
+
+  function randomString(n) {
+    var bytes = new Uint8Array(n);
+    crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  function base64url(buf) {
+    var s = String.fromCharCode.apply(null, new Uint8Array(buf));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function tokenRequest(params) {
+    var body = new URLSearchParams(params);
+    return fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    }).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.error_description || d.error || "Spotify said no.");
+        return d;
+      });
+    }).then(function (d) {
+      var old = load() || {};
+      var t = {
+        access: d.access_token,
+        refresh: d.refresh_token || old.refresh,
+        expires: Date.now() + (d.expires_in - 60) * 1000
+      };
+      keep(t);
+      return t;
+    });
+  }
+
+  var refreshing = null;
+  function accessToken() {
+    var t = load();
+    if (!t || !t.refresh) return Promise.reject(new Error("Spotify is not connected."));
+    if (t.access && Date.now() < t.expires) return Promise.resolve(t.access);
+    if (!refreshing) {
+      refreshing = tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh, client_id: clientId })
+        .then(function (n) { refreshing = null; return n.access; },
+              function (e) { refreshing = null; throw e; });
+    }
+    return refreshing;
+  }
+
+  function api(method, path, body) {
+    return accessToken().then(function (token) {
+      return fetch("https://api.spotify.com/v1" + path, {
+        method: method,
+        headers: Object.assign({ Authorization: "Bearer " + token }, body ? { "Content-Type": "application/json" } : {}),
+        body: body ? JSON.stringify(body) : undefined
+      });
+    }).then(function (r) {
+      if (r.status === 204) return null;
+      return r.text().then(function (text) {
+        var d = null;
+        try { d = text ? JSON.parse(text) : null; } catch (e) {}
+        if (!r.ok) {
+          var msg = (d && d.error && d.error.message) || ("Spotify error " + r.status);
+          if (r.status === 403) msg = "Spotify refused. The account needs Premium, and must be on the app’s user list.";
+          throw new Error(msg);
+        }
+        return d;
+      });
+    });
+  }
+
+  /* ---- the player in this tab ---- */
+  function loadSdk() {
+    if (sdkLoading) return sdkLoading;
+    sdkLoading = new Promise(function (resolve, reject) {
+      window.onSpotifyWebPlaybackSDKReady = function () { resolve(); };
+      var s = document.createElement("script");
+      s.src = "https://sdk.scdn.co/spotify-player.js";
+      s.onerror = function () { sdkLoading = null; reject(new Error("Could not load Spotify’s player.")); };
+      document.head.appendChild(s);
+    });
+    return sdkLoading;
+  }
+
+  function startPlayer() {
+    if (deviceId) return Promise.resolve(deviceId);
+    return new Promise(function (resolve, reject) {
+      readyWaiters.push({ resolve: resolve, reject: reject });
+      if (player) return;
+      loadSdk().then(function () {
+        player = new window.Spotify.Player({
+          name: "Quizmass",
+          volume: 0.85,
+          getOAuthToken: function (cb) { accessToken().then(cb, function () { cb(""); }); }
+        });
+        var fail = function (message) {
+          var waiting = readyWaiters; readyWaiters = [];
+          waiting.forEach(function (w) { w.reject(new Error(message)); });
+          emit("error", message);
+        };
+        player.addListener("ready", function (e) {
+          deviceId = e.device_id;
+          var waiting = readyWaiters; readyWaiters = [];
+          waiting.forEach(function (w) { w.resolve(deviceId); });
+          emit("ready");
+        });
+        player.addListener("not_ready", function () { deviceId = null; });
+        player.addListener("initialization_error", function (e) { fail("This browser cannot play Spotify: " + e.message); });
+        player.addListener("authentication_error", function () { fail("Spotify sign-in has lapsed. Connect it again."); });
+        player.addListener("account_error", function () { fail("Spotify needs a Premium account to play here."); });
+        player.addListener("player_state_changed", function (s) { emit("state", s); });
+        player.connect();
+      }, function (e) { fail(e.message); });
+    });
+  }
+
+  // Find a song's track if the question did not come with one.
+  function resolve(song) {
+    if (song.uri) return Promise.resolve(song.uri);
+    var key = (song.title + "|" + (song.artist || "")).toLowerCase();
+    if (uriCache[key]) return Promise.resolve(uriCache[key]);
+    var q = 'track:"' + song.title.replace(/"/g, "") + '"' + (song.artist ? ' artist:"' + song.artist.replace(/"/g, "") + '"' : "");
+    return api("GET", "/search?type=track&limit=1&q=" + encodeURIComponent(q)).then(function (d) {
+      var hit = d && d.tracks && d.tracks.items && d.tracks.items[0];
+      if (!hit) {
+        // A looser search if the exact one finds nothing.
+        return api("GET", "/search?type=track&limit=1&q=" + encodeURIComponent(song.title + " " + (song.artist || "")))
+          .then(function (d2) { return d2 && d2.tracks && d2.tracks.items && d2.tracks.items[0]; });
+      }
+      return hit;
+    }).then(function (hit) {
+      if (!hit) throw new Error("Spotify could not find “" + song.title + "”.");
+      uriCache[key] = hit.uri;
+      return hit.uri;
+    });
+  }
+
+  function search(text) {
+    return api("GET", "/search?type=track&limit=8&q=" + encodeURIComponent(text)).then(function (d) {
+      return ((d && d.tracks && d.tracks.items) || []).map(function (t) {
+        return { uri: t.uri, title: t.name, artist: t.artists.map(function (a) { return a.name; }).join(", "), ms: t.duration_ms };
+      });
+    });
+  }
+
+  function pause() {
+    clearTimeout(stopTimer);
+    clipToken++;
+    if (player) player.pause().catch(function () {});
+    emit("stopped");
+  }
+
+  // Play `ms` milliseconds of the song from its start point (plus `offset`
+  // seconds). The clock for the clip starts when Spotify says it is playing,
+  // not when we ask, so a slow network does not eat the clip.
+  function playClip(song, ms, offset) {
+    clearTimeout(stopTimer);
+    var mine = ++clipToken;
+    if (player && player.activateElement) { try { player.activateElement(); } catch (e) {} }
+    emit("loading");
+    return Promise.all([startPlayer(), resolve(song)]).then(function (both) {
+      if (mine !== clipToken) return;
+      var started = false;
+      var onState = function (what, s) {
+        if (what !== "state" || started || !s || s.paused || mine !== clipToken) return;
+        started = true;
+        emit("playing", ms);
+        stopTimer = setTimeout(function () { if (mine === clipToken) pause(); }, ms);
+      };
+      listeners.push(onState);
+      setTimeout(function () { var i = listeners.indexOf(onState); if (i >= 0) listeners.splice(i, 1); }, 8000);
+      // If Spotify never says, stop anyway.
+      setTimeout(function () { if (!started && mine === clipToken) { started = true; emit("playing", ms); stopTimer = setTimeout(pause, ms); } }, 2500);
+      return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(both[0]), {
+        uris: [both[1]],
+        position_ms: Math.max(0, Math.round(((song.start || 0) + (offset || 0)) * 1000))
+      });
+    }).catch(function (e) {
+      if (mine === clipToken) emit("error", e.message);
+      throw e;
+    });
+  }
+
+  window.QMSpotify = {
+    configure: function (id) { clientId = id || null; },
+    available: function () { return !!clientId; },
+    connected: function () { var t = load(); return !!(t && t.refresh); },
+    connect: function (returnTo) {
+      if (!clientId) return Promise.reject(new Error("Spotify is not set up on this Quizmass."));
+      var verifier = randomString(48), stateKey = randomString(12);
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
+        try {
+          sessionStorage.setItem("quizmass-spotify-pkce", JSON.stringify({ verifier: verifier, state: stateKey, back: returnTo || location.pathname + location.search }));
+        } catch (e) {}
+        location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+          response_type: "code",
+          client_id: clientId,
+          scope: SCOPES,
+          redirect_uri: redirectUri(),
+          code_challenge_method: "S256",
+          code_challenge: base64url(hash),
+          state: stateKey
+        }).toString();
+      });
+    },
+    // Called by /spotify/callback with what Spotify sent back.
+    finish: function (params) {
+      var saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem("quizmass-spotify-pkce") || "null"); } catch (e) {}
+      if (params.get("error")) return Promise.reject(new Error(params.get("error") === "access_denied" ? "You said no to Spotify." : params.get("error")));
+      if (!saved || saved.state !== params.get("state")) return Promise.reject(new Error("That sign-in did not start here. Try again."));
+      return tokenRequest({
+        grant_type: "authorization_code",
+        code: params.get("code"),
+        redirect_uri: redirectUri(),
+        client_id: clientId,
+        code_verifier: saved.verifier
+      }).then(function () {
+        try { sessionStorage.removeItem("quizmass-spotify-pkce"); } catch (e) {}
+        return saved.back || "/host";
+      });
+    },
+    disconnect: function () {
+      pause();
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      if (player) { player.disconnect(); player = null; deviceId = null; }
+    },
+    me: function () { return api("GET", "/me"); },
+    warmUp: function () { return startPlayer(); },
+    resolve: resolve,
+    search: search,
+    playClip: playClip,
+    pause: pause,
+    on: function (fn) { listeners.push(fn); }
+  };
+}());
