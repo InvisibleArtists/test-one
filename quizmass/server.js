@@ -46,11 +46,11 @@ const TITLES = ['Quizmasster', 'Quizmasstress'];
 const GAME_TYPES = [
   { id: 'christmas', name: 'The Full Christmas Special', blurb: 'Every round: music, film, the tunes, plus your own.' },
   { id: 'music', name: 'Music Night', blurb: 'Song clips, lyrics, singers, theme tunes and soundtracks.' },
-  { id: 'film', name: 'Film Night', blurb: 'Quotes, casts, theme tunes and soundtracks.' },
+  { id: 'film', name: 'Film Night', blurb: 'Quotes, casts, clips, theme tunes and soundtracks.' },
   { id: 'own', name: 'Your Own Quiz', blurb: 'Only the questions you have written.' }
 ];
 const LYRIC_ROUNDS = ['first-lines', 'famous-lines'];
-const LISTENING = ['tune', 'song'];
+const LISTENING = ['tune', 'song', 'video'];
 
 function builtInSuits(type, round) {
   if (type === 'christmas') return true;
@@ -62,6 +62,7 @@ function builtInSuits(type, round) {
 function ownSuits(type, round) {
   if (type === 'christmas' || type === 'own') return true;
   if (round.kind === 'song') return type === 'music';
+  if (round.kind === 'video') return type === 'film';
   return round.kind === type;
 }
 const BASE_POINTS = 500;
@@ -186,8 +187,11 @@ function qrSvg(text) {
  * ------------------------------------------------------------------ */
 
 const BANK_LIMITS = { rounds: 20, questions: 60, q: 240, answer: 90, note: 200, name: 40 };
-const OWN_KINDS = ['music', 'film', 'mixed', 'song'];
+const OWN_KINDS = ['music', 'film', 'mixed', 'song', 'video'];
 const SONG_QUESTION = 'What’s that song?';
+const VIDEO_QUESTION = 'Which film is this from?';
+const VIDEO_MAX_SECONDS = 300;
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
 function bankOf(personId) { return store.get('bank:' + personId) || { rounds: [] }; }
 
@@ -220,7 +224,18 @@ function tidyBank(input) {
         if (start > 0) song.start = Math.min(start, 600);
         if (typeof s.uri === 'string' && /^spotify:track:[A-Za-z0-9]{22}$/.test(s.uri)) song.uri = s.uri;
       }
-      const q = clean(item.q, BANK_LIMITS.q) || (song ? SONG_QUESTION : '');
+      let video = null;
+      if (kind === 'video') {
+        const v = item.video || {};
+        if (typeof v.id !== 'string' || !YOUTUBE_ID.test(v.id)) return { error: where + ' needs a YouTube link.' };
+        const start = Math.round(Number(v.start) || 0);
+        const end = Math.round(Number(v.end));
+        if (start < 0 || start > 6 * 3600) return { error: where + ' starts at an odd time.' };
+        if (!Number.isFinite(end) || end <= start) return { error: where + ' must stop after it starts.' };
+        if (end - start > VIDEO_MAX_SECONDS) return { error: where + ' is longer than five minutes. Keep clips short.' };
+        video = { id: v.id, start, end };
+      }
+      const q = clean(item.q, BANK_LIMITS.q) || (song ? SONG_QUESTION : video ? VIDEO_QUESTION : '');
       if (!q) return { error: where + ' has no question.' };
       const a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
       if (a.length < 2 || a.length > 4 || a.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
@@ -230,6 +245,7 @@ function tidyBank(input) {
       const question = { q, a, c };
       if (note) question.note = note;
       if (song) question.song = song;
+      if (video) question.video = video;
       questions.push(question);
     }
     rounds.push({ id, name, kind, questions });
@@ -264,6 +280,35 @@ function setupInfo(person) {
     own: { rounds: bank.rounds.length, questions: bank.rounds.reduce((n, r) => n + r.questions.length, 0) },
     spotify: !!SPOTIFY_CLIENT_ID
   };
+}
+
+/* ------------------------------------------------------------------ *
+ *  YouTube: is a video there, and does its owner let other sites play it?
+ *  YouTube's own oEmbed answers both, with no key needed.
+ * ------------------------------------------------------------------ */
+
+const youtubeChecks = new Map();   // id -> {at, result}
+async function checkYouTube(id) {
+  const cached = youtubeChecks.get(id);
+  if (cached && Date.now() - cached.at < 60 * 60 * 1000) return cached.result;
+  let result;
+  try {
+    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' +
+      encodeURIComponent('https://www.youtube.com/watch?v=' + id), { signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const d = await r.json();
+      result = { ok: true, title: clean(d.title, 200), channel: clean(d.author_name, 100) };
+    } else if (r.status === 401 || r.status === 403) {
+      result = { ok: false, error: 'The video’s owner does not let other sites play it. Try another upload of the same clip.' };
+    } else {
+      result = { ok: false, error: 'YouTube cannot find that video. It may be private or gone.' };
+    }
+  } catch (e) {
+    return { ok: null, error: 'Could not check with YouTube just now. Preview it to be sure.' };
+  }
+  if (youtubeChecks.size > 500) youtubeChecks.clear();
+  youtubeChecks.set(id, { at: Date.now(), result });
+  return result;
 }
 
 /* ------------------------------------------------------------------ *
@@ -424,6 +469,7 @@ function hostView(game) {
       options: question.a,
       tune: question.tune || null,
       song: question.song || null,
+      video: question.video || null,
       lyric: !!round.lyric
     };
     view.deadline = game.askedAt + game.limitMs;
@@ -722,7 +768,7 @@ function serveStatic(req, res, pathname) {
       'Content-Type': MIME[path.extname(full)] || 'application/octet-stream',
       'Content-Length': data.length,
       'Cache-Control': 'no-cache',
-      'Referrer-Policy': 'no-referrer'
+      'Referrer-Policy': 'strict-origin-when-cross-origin'
     });
     res.end(data);
   });
@@ -903,6 +949,13 @@ async function route(req, res) {
       return sendJson(res, 200, checked.bank);
     }
     return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
+  // ---- Is this YouTube video there, and may it play on other sites? -----
+  if (method === 'GET' && pathname === '/api/youtube') {
+    const id = url.searchParams.get('id') || '';
+    if (!YOUTUBE_ID.test(id)) return sendJson(res, 400, { ok: false, error: 'That does not look like a YouTube link.' });
+    return sendJson(res, 200, await checkYouTube(id));
   }
 
   // ---- Secret Santa ------------------------------------------------------

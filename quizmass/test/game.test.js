@@ -414,6 +414,47 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check('a two-answer question gives the phone two buttons', () => assert.strictEqual(ownPhone.latest().optionCount, 2));
   ownHost.close(); ownPhone.close();
 
+  // --- YouTube clips (Autumn's quiz) ------------------------------------------
+  const clipRound = (questions) => ({ rounds: [{ name: 'Film Clips', kind: 'video', questions }] });
+  const answers = { a: ['Home Alone', 'Elf', 'Love Actually', 'The Holiday'], c: 0 };
+  const noLink = await post('/api/bank', clipRound([Object.assign({ video: { id: 'nope', start: 0, end: 5 } }, answers)]), autumn);
+  check('a video clip needs a YouTube link', () => assert.strictEqual(noLink.status, 400));
+  const backwards = await post('/api/bank', clipRound([Object.assign({ video: { id: 'dQw4w9WgXcQ', start: 30, end: 20 } }, answers)]), autumn);
+  check('a clip must stop after it starts', () => assert.strictEqual(backwards.status, 400));
+  const tooLong = await post('/api/bank', clipRound([Object.assign({ video: { id: 'dQw4w9WgXcQ', start: 0, end: 400 } }, answers)]), autumn);
+  check('a clip over five minutes is refused', () => assert.strictEqual(tooLong.status, 400));
+  const clipSaved = await post('/api/bank', clipRound([Object.assign({ video: { id: 'dQw4w9WgXcQ', start: 65.4, end: 72, extra: 'x' } }, answers)]), autumn);
+  check('a good clip saves, with the usual question', () => {
+    assert.strictEqual(clipSaved.status, 200);
+    const q = clipSaved.body.rounds[0].questions[0];
+    assert.strictEqual(q.q, 'Which film is this from?');
+    assert.deepStrictEqual(q.video, { id: 'dQw4w9WgXcQ', start: 65, end: 72 });
+  });
+  const autumnSetup = (await get('/api/setup', autumn)).body;
+  check('a clip round joins film night, not music night', () => {
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 5);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 5);
+  });
+  const clipGame = await post('/api/host', { type: 'own' }, autumn);
+  const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
+  const clipHost = stream(clipGame.body.pin, clipGame.body.token);
+  const clipPhone = stream(clipGame.body.pin, clipPlayer.body.token);
+  await wait(120);
+  await post('/api/action', { pin: clipGame.body.pin, token: clipGame.body.token, action: 'startRound', round: 0 });
+  await wait(150);
+  check('the host screen is told which clip to play', () =>
+    assert.deepStrictEqual(clipHost.latest().question.video, { id: 'dQw4w9WgXcQ', start: 65, end: 72 }));
+  check('a clip question gets the longer clock', () => assert.strictEqual(clipHost.latest().limitMs, 40000));
+  check('the phone is not told the clip', () => {
+    const text = JSON.stringify(clipPhone.latest());
+    assert.ok(!text.includes('dQw4w9WgXcQ') && !text.includes('Home Alone'));
+  });
+  clipHost.close(); clipPhone.close();
+  const badCheck = await get('/api/youtube?id=bad', autumn);
+  check('the YouTube check refuses a bad id', () => assert.strictEqual(badCheck.status, 400));
+  const strangerCheck = await get('/api/youtube?id=dQw4w9WgXcQ');
+  check('only signed-in people can use the YouTube check', () => assert.strictEqual(strangerCheck.status, 401));
+
   // --- Secret Santa ---------------------------------------------------------
   const before = await post('/api/santa/open', {}, sonia);
   check('nothing to open before the draw', () => assert.strictEqual(before.status, 409));

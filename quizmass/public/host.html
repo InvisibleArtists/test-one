@@ -164,7 +164,7 @@
   .savestate { font-size: .85rem; font-weight: 700; color: var(--muted); }
   .savestate.bad { color: var(--rasp-hi); }
   .danger { color: var(--rasp-hi) !important; }
-  .choices.four { grid-template-columns: repeat(4, 1fr); }
+  .choices.four { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
   .signedas { margin-top: 10px; font-weight: 700; color: var(--muted); }
   .signedas b { color: var(--cream); }
 
@@ -186,6 +186,26 @@
   .clipbtn.more { background: var(--orange); box-shadow: 0 6px 0 #8a3f10, 0 0 0 6px rgba(232, 116, 42, .25); }
   .songhint { font-weight: 700; color: var(--muted); text-align: center; min-height: 1.4em; }
   .songhint.bad { color: var(--rasp-hi); }
+  /* ---- video clips from YouTube ---- */
+  .videobox { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+  .vframe {
+    position: relative; width: min(100%, calc(40vh * 16 / 9)); aspect-ratio: 16 / 9;
+    border-radius: 22px / 18px; overflow: hidden; background: #000;
+    box-shadow: 0 0 0 3px var(--mustard), 0 0 0 8px rgba(232, 116, 42, .28);
+  }
+  .vframe .vplayer, .vframe .vplayer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .vcover {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px;
+    background: radial-gradient(circle at 50% 40%, #3b2016, #1a0d08 75%);
+    font-family: var(--font-display); font-size: clamp(1.2rem, 2.4vw, 1.8rem); color: var(--mustard);
+    transition: opacity .25s ease;
+  }
+  .vcover.gone { opacity: 0; pointer-events: none; }
+  .vbtns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  #view-play .vbtns .btn { min-height: 52px; font-size: 1.05rem; }
+  .qtext.withclip { font-size: clamp(1.3rem, 2.6vw, 2rem); }
+  .vfields { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(90px, .8fr) minmax(90px, .8fr); gap: 12px; }
+  .vpreview { width: min(100%, 420px); }
   .spot { display: inline-flex; align-items: center; gap: 8px; }
   .spot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #6b4a38; }
   .spot.on::before { background: #1ed760; box-shadow: 0 0 8px #1ed760; }
@@ -194,6 +214,7 @@
     .options { grid-template-columns: 1fr; }
     .types, .choices.three { grid-template-columns: 1fr; }
     .choices.four { grid-template-columns: 1fr 1fr; }
+    .vfields { grid-template-columns: 1fr 1fr; }
   }
 </style>
 </head>
@@ -286,13 +307,14 @@
             <label for="round-name">Round name</label>
             <input id="round-name" type="text" maxlength="40" placeholder="Family Favourites">
           </div>
-          <div class="field">
+          <div class="field" style="flex:1 1 100%">
             <label>Kind</label>
-            <div class="choices four" id="kind-choices" role="radiogroup" aria-label="Kind of round" style="min-width:min(420px,100%)">
+            <div class="choices four" id="kind-choices" role="radiogroup" aria-label="Kind of round">
               <label class="choice"><input type="radio" name="round-kind" value="music"><span>Music</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="film"><span>Film</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="mixed"><span>Mixed</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="song"><span>Song clips</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="video"><span>Video clips</span></label>
             </div>
           </div>
         </div>
@@ -311,6 +333,19 @@
               <button class="btn-ghost small" id="btn-s-answer" type="button">Use it as an answer</button>
               <span class="muted small" id="s-status" role="status"></span>
             </div>
+          </div>
+          <div class="stack hidden" id="video-fields" style="gap:12px">
+            <p class="muted small">Paste a YouTube link, then pick where the clip starts and stops. It plays on the telly in YouTube’s own player; phones never see it.</p>
+            <div class="vfields">
+              <div class="field"><label for="v-link">YouTube link</label><input id="v-link" type="text" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></div>
+              <div class="field"><label for="v-start">Start at</label><input id="v-start" type="text" inputmode="numeric" maxlength="8" placeholder="1:05" autocomplete="off"></div>
+              <div class="field"><label for="v-end">Stop at</label><input id="v-end" type="text" inputmode="numeric" maxlength="8" placeholder="1:15" autocomplete="off"></div>
+            </div>
+            <div class="row" style="align-items:center;gap:10px">
+              <button class="btn" id="btn-v-test" type="button">Preview the clip</button>
+              <span class="muted small" id="v-status" role="status"></span>
+            </div>
+            <div class="vframe vpreview hidden" id="v-preview-frame"><div class="vplayer" id="v-preview"></div></div>
           </div>
           <div class="field">
             <label for="q-text" id="q-label">Question</label>
@@ -397,6 +432,17 @@
         </div>
         <p class="songhint" id="song-hint">&nbsp;</p>
       </div>
+      <div class="videobox hidden" id="videobox">
+        <div class="vframe" id="vframe">
+          <div class="vplayer" id="vplayer"></div>
+          <div class="vcover" id="vcover">Press play</div>
+        </div>
+        <div class="vbtns">
+          <button class="btn btn-primary" id="btn-vplay" type="button">Play the clip</button>
+          <button class="btn hidden" id="btn-von" type="button">Play on</button>
+        </div>
+        <p class="songhint" id="video-hint">&nbsp;</p>
+      </div>
       <p class="answernote hidden" id="answernote"></p>
       </div>
       <div class="options" id="options"></div>
@@ -429,6 +475,7 @@
 <script src="/tunes.js"></script>
 <script src="/bulbs.js"></script>
 <script src="/spotify.js"></script>
+<script src="/youtube.js"></script>
 <script>
 (function () {
   "use strict";
@@ -535,6 +582,7 @@
     stopClock();
     Tunes.stop();
     QMSpotify.pause();
+    stopVideo();
     lastQuestionKey = "";
     el("big-pin").textContent = state.pin;
     el("join-url").textContent = state.joinHost || location.host;
@@ -576,8 +624,8 @@
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
       var kind = document.createElement("span");
-      kind.className = "pill " + (r.kind === "tune" || r.kind === "song" ? "tune" : r.kind);
-      kind.textContent = r.kind === "tune" ? "Audio" : r.kind === "song" ? "Spotify" : r.kind;
+      kind.className = "pill " + (r.kind === "tune" || r.kind === "song" ? "tune" : r.kind === "video" ? "film" : r.kind);
+      kind.textContent = r.kind === "tune" ? "Audio" : r.kind === "song" ? "Spotify" : r.kind === "video" ? "YouTube" : r.kind;
       meta.appendChild(kind);
       if (r.own) {
         var yours = document.createElement("span");
@@ -622,11 +670,21 @@
 
     var isTune = state.round.kind === "tune";
     var isSong = state.round.kind === "song" && !!q.song;
+    var isVideo = state.round.kind === "video" && !!q.video;
     el("tunebox").classList.toggle("hidden", !isTune);
     el("songbox").classList.toggle("hidden", !isSong);
+    el("videobox").classList.toggle("hidden", !isVideo);
+    el("qtext").classList.toggle("withclip", isVideo);
     if (fresh) {
       QMSpotify.pause();
+      stopVideo();
       if (isSong) songReady(q.song);
+      if (isVideo) videoReady();
+    }
+    if (isVideo) {
+      el("btn-von").classList.toggle("hidden", !revealed);
+      el("btn-vplay").textContent = revealed ? "Play it again" : "Play the clip";
+      if (revealed && !videoBusy) videoHint("Play on to see what happens next.");
     }
     if (isSong) {
       el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed);
@@ -693,6 +751,7 @@
     stopClock();
     Tunes.stop();
     QMSpotify.pause();
+    stopVideo();
     lastQuestionKey = "";
     var final = state.stage === "final";
     el("scores-title").textContent = final ? "Final scores" : "End of the round";
@@ -912,7 +971,8 @@
       item.className = "qitem" + (editingQuestion === i ? " editing" : "");
       add(item, "span", "n", String(i + 1));
       var text = document.createElement("div");
-      add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
+      if (q.video) add(text, "p", "q", "▶ " + q.q + " (YouTube, " + clock(q.video.start) + " to " + clock(q.video.end) + ")");
+      else add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
       add(text, "p", "r", "Answer: " + q.a[q.c]);
       item.appendChild(text);
       var acts = document.createElement("div");
@@ -934,7 +994,7 @@
     });
   }
 
-  function kindName(kind) { return kind === "music" ? "Music" : kind === "film" ? "Film" : kind === "song" ? "Song clips" : "Mixed"; }
+  function kindName(kind) { return { music: "Music", film: "Film", song: "Song clips", video: "Video clips" }[kind] || "Mixed"; }
   function clock(secs) { secs = Math.round(secs || 0); return Math.floor(secs / 60) + ":" + ("0" + (secs % 60)).slice(-2); }
   function parseClock(text) {
     text = String(text || "").trim();
@@ -946,11 +1006,62 @@
 
   // The song fields show for a song-clip round.
   function drawSongMode() {
-    var song = current().kind === "song";
+    var kind = current().kind;
+    var song = kind === "song", video = kind === "video";
     el("song-fields").classList.toggle("hidden", !song);
-    el("q-label").textContent = song ? "Question (optional)" : "Question";
-    el("q-text").placeholder = song ? "What’s that song?" : "Which film do we watch every Christmas Eve?";
+    el("video-fields").classList.toggle("hidden", !video);
+    if (!video) stopPreview();
+    el("q-label").textContent = song || video ? "Question (optional)" : "Question";
+    el("q-text").placeholder = song ? "What’s that song?" : video ? "Which film is this from?" : "Which film do we watch every Christmas Eve?";
   }
+
+  /* ---------- video clips in the editor ---------- */
+  var preview = null;
+  function stopPreview() { if (preview) preview.stop(); }
+  function readVideo() {
+    var link = QMYouTube.parse(el("v-link").value);
+    if (!link) return { error: "Paste a YouTube link." };
+    var start = parseClock(el("v-start").value);
+    var end = parseClock(el("v-end").value);
+    if (isNaN(start)) return { error: "Start at takes seconds, or minutes:seconds, like 1:05." };
+    if (isNaN(end) || !el("v-end").value.trim()) return { error: "Say where the clip stops, like 1:15." };
+    if (end <= start) return { error: "The clip must stop after it starts." };
+    if (end - start > 300) return { error: "Keep the clip under five minutes." };
+    return { video: { id: link.id, start: start, end: end } };
+  }
+  el("v-link").addEventListener("input", function () {
+    var link = QMYouTube.parse(el("v-link").value);
+    el("v-status").textContent = el("v-link").value.trim() && !link ? "That is not a YouTube link." : "";
+    if (link && link.start !== null && !el("v-start").value.trim()) el("v-start").value = clock(link.start);
+  });
+  el("v-link").addEventListener("change", function () {
+    var link = QMYouTube.parse(el("v-link").value);
+    if (link) checkVideo(link.id);
+  });
+  var videoTitles = {};      // id -> the title YouTube shows on screen
+  var giveawayOk = null;     // "id|answer" the host has chosen to keep anyway
+  function checkVideo(id) {
+    el("v-status").textContent = "Checking with YouTube…";
+    return fetch("/api/youtube?id=" + encodeURIComponent(id)).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.ok) videoTitles[id] = d.title;
+      el("v-status").textContent = d.ok ? "Found: " + d.title + (d.channel ? " (" + d.channel + ")" : "") : d.error;
+      return d;
+    }).catch(function () { el("v-status").textContent = ""; return {}; });
+  }
+  el("btn-v-test").addEventListener("click", function () {
+    var read = readVideo();
+    if (read.error) { el("v-status").textContent = read.error; return; }
+    el("v-preview-frame").classList.remove("hidden");
+    if (!preview) {
+      preview = QMYouTube.player(el("v-preview"), function (what, detail) {
+        if (what === "loading") el("v-status").textContent = "Loading…";
+        if (what === "playing") el("v-status").textContent = "Playing the clip…";
+        if (what === "stopped") el("v-status").textContent = "That’s the clip. Happy with it? Fill in the answers.";
+        if (what === "error") el("v-status").textContent = detail;
+      });
+    }
+    preview.play(read.video);
+  });
   var testedUri = null;    // {key, uri}: the track heard with "Hear 2 seconds"
   function songKey() { return (el("s-title").value.trim() + "|" + el("s-artist").value.trim()).toLowerCase(); }
   el("btn-s-test").addEventListener("click", function () {
@@ -992,8 +1103,21 @@
   el("round-name").addEventListener("change", function () { if (current().questions.length) save(); });
   Array.prototype.forEach.call(document.querySelectorAll('input[name="round-kind"]'), function (box) {
     box.addEventListener("change", function () {
+      // Song and video questions carry a clip; the others do not. A round
+      // with questions in it can move between music, film and mixed only.
+      var clip = function (k) { return k === "song" || k === "video"; };
+      var was = current().kind;
+      if (current().questions.length && (clip(was) || clip(box.value)) && was !== box.value) {
+        pickRadio("round-kind", was);
+        el("save-state").classList.add("bad");
+        el("save-state").textContent = clip(box.value)
+          ? "Clip questions need their own round. Add a round for them."
+          : "This round’s questions are clips. Add a new round for other questions.";
+        return;
+      }
       current().kind = box.value;
       drawEditor();
+      resetForm();
       if (current().questions.length) save();
     });
   });
@@ -1044,6 +1168,8 @@
     el("q-text").value = "";
     el("q-note").value = "";
     el("s-title").value = ""; el("s-artist").value = ""; el("s-start").value = ""; el("s-status").textContent = "";
+    el("v-link").value = ""; el("v-start").value = ""; el("v-end").value = ""; el("v-status").textContent = "";
+    el("v-preview-frame").classList.add("hidden"); stopPreview();
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
     pickRadio("q-right", null);
     el("q-error").classList.add("hidden");
@@ -1056,7 +1182,12 @@
   function loadForm(index) {
     var q = current().questions[index];
     editingQuestion = index;
-    el("q-text").value = q.song && q.q === "What’s that song?" ? "" : q.q;
+    el("q-text").value = (q.song && q.q === "What’s that song?") || (q.video && q.q === "Which film is this from?") ? "" : q.q;
+    el("v-link").value = q.video ? "https://youtu.be/" + q.video.id : "";
+    el("v-start").value = q.video ? clock(q.video.start) : "";
+    el("v-end").value = q.video ? clock(q.video.end) : "";
+    el("v-status").textContent = "";
+    if (q.video) checkVideo(q.video.id);
     el("q-note").value = q.note || "";
     el("s-title").value = q.song ? q.song.title : "";
     el("s-artist").value = q.song ? q.song.artist || "" : "";
@@ -1093,6 +1224,24 @@
       if (testedUri && testedUri.key === songKey()) song.uri = testedUri.uri;
       if (!text) text = "What’s that song?";
     }
+    var video = null;
+    if (current().kind === "video") {
+      var read = readVideo();
+      if (read.error) return problem(read.error);
+      video = read.video;
+      // YouTube shows the video's title on screen as the clip starts, so
+      // warn if it names the right answer.
+      var title = (videoTitles[video.id] || "").toLowerCase();
+      var tickedNow = radioValue("q-right");
+      var rightText = tickedNow !== null ? el("ans-" + tickedNow).value.trim() : "";
+      var key = video.id + "|" + rightText.toLowerCase();
+      if (title && rightText.length >= 3 && title.indexOf(rightText.toLowerCase()) >= 0 && giveawayOk !== key) {
+        giveawayOk = key;
+        return problem("Heads up: YouTube shows this video’s title on screen when the clip starts, and it says “" +
+          videoTitles[video.id] + "”, which gives away “" + rightText + "”. Find another upload, or press the button again to keep it.");
+      }
+      if (!text) text = "Which film is this from?";
+    }
     if (!text) return problem("Write the question first.");
     var answers = [], right = null;
     var ticked = radioValue("q-right");
@@ -1106,6 +1255,7 @@
     if (right === null) return problem("Tick the right answer.");
     var question = { q: text, a: answers, c: right };
     if (song) question.song = song;
+    if (video) question.video = video;
     var note = el("q-note").value.trim();
     if (note) question.note = note;
     var round = current();
@@ -1131,6 +1281,47 @@
     if (!Tunes.play(tune)) el("tune-hint").textContent = "This browser would not play audio.";
   });
   Tunes.onChange(function (playing) { el("btn-tune").classList.toggle("playing", playing); });
+
+  /* ---------- video clips ---------- */
+  var telly = null, videoBusy = false;
+  function videoHint(text, bad) {
+    el("video-hint").textContent = text || "\u00a0";
+    el("video-hint").classList.toggle("bad", !!bad);
+  }
+  function tellyPlayer() {
+    if (telly) return telly;
+    telly = QMYouTube.player(el("vplayer"), function (what, detail) {
+      if (what === "loading") { videoBusy = true; videoHint("Loading…"); }
+      if (what === "playing") { videoBusy = true; el("vcover").classList.add("gone"); videoHint("\u00a0"); }
+      if (what === "stopped") {
+        videoBusy = false;
+        el("vcover").classList.remove("gone");
+        el("vcover").textContent = state && state.stage === "reveal" ? "That’s the clip" : "What did you spot?";
+        videoHint(state && state.stage === "reveal" ? "Play it again, or play on." : "Play it again if you like.");
+      }
+      if (what === "error") { videoBusy = false; el("vcover").classList.remove("gone"); videoHint(detail, true); }
+    });
+    return telly;
+  }
+  function videoReady() {
+    el("vcover").textContent = "Press play";
+    el("vcover").classList.remove("gone");
+    videoHint("\u00a0");
+    tellyPlayer().warmUp().catch(function (e) { videoHint(e.message, true); });
+  }
+  function stopVideo() {
+    videoBusy = false;
+    if (telly) telly.stop();
+    el("vcover").classList.remove("gone");
+  }
+  el("btn-vplay").addEventListener("click", function () {
+    if (!state || !state.question || !state.question.video) return;
+    tellyPlayer().play(state.question.video);
+  });
+  el("btn-von").addEventListener("click", function () {
+    if (!state || !state.question || !state.question.video) return;
+    tellyPlayer().playOn(state.question.video, 30);
+  });
 
   /* ---------- song clips ---------- */
   var playingButton = null;

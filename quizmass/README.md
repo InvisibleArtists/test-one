@@ -27,7 +27,8 @@ Anyone holding your link can sign in as you, so keep it to yourself.
 
 ## What you can do
 
-**Write your quiz.** Your own rounds: music, film, mixed, or *song clips*.
+**Write your quiz.** Your own rounds: music, film, mixed, *song clips* or
+*video clips*.
 Only you can see your questions. Nobody else who signs in can open them, and
 players' phones only ever see the letters A to D.
 
@@ -39,7 +40,7 @@ sees your game on their home page and taps to join; the PIN works too.
 |---|---|
 | The Full Christmas Special | Every built-in round, plus your own |
 | Music Night | Song clips, lyrics, singers, the tunes and soundtracks |
-| Film Night | Quotes, casts, the tunes and soundtracks |
+| Film Night | Quotes, casts, the tunes, soundtracks and your video clips |
 | Your Own Quiz | Only the questions you have written |
 
 **Play.** Your phone is the buzzer: four coloured buttons. Faster right
@@ -86,6 +87,28 @@ they like, and *More* after the answer is shown.
   screen.
 
 There is a built-in **What's That Song?** round of eight songs too.
+
+## Video clips (YouTube)
+
+Video-clip rounds play part of a YouTube video on the telly: *Which film is
+this from?*, *What happens next?*, and so on.
+
+- In the editor, choose *Video clips*, paste a YouTube link (any kind: a full
+  link, a youtu.be share link, Shorts, or one with `?t=` in it), and set
+  where the clip starts and stops. *Preview the clip* plays it right there.
+- Quizmass checks with YouTube as you paste: it shows the video's title, or
+  tells you if the video is private, gone, or its owner does not let other
+  sites play it. Official music videos often do not; film clips and trailers
+  usually do. If one will not play, look for another upload of the same clip.
+- On the telly the host taps *Play the clip* as often as they like. After the
+  answer, *Play on* carries on for 30 seconds.
+- **YouTube shows the video's title on screen as the clip starts**, and its
+  rules do not let a site cover the player while it plays. So pick uploads
+  whose titles do not give the answer away. The editor warns you when the
+  title names the right answer.
+- No Spotify or YouTube account is needed. There may sometimes be an advert
+  before a clip, as on any site with YouTube videos in it.
+- Video rounds go in Film Night, the Full Christmas Special and Your Own Quiz.
 
 ## Putting it online (Render, free)
 
@@ -166,8 +189,8 @@ npm test
 ```
 
 Runs a real server and checks signing in, pairing the telly, hosting, joining,
-scoring, that nobody can read anyone else's questions, the song round, and
-500 Secret Santa draws.
+scoring, that nobody can read anyone else's questions, the song and video
+clip rounds, and 500 Secret Santa draws.
 
 ## Layout
 
@@ -182,6 +205,7 @@ public/santa.html    Secret Santa
 public/people.html   everyone's sign-in codes (organiser only)
 public/pair.html     signing the telly in from a phone
 public/spotify.js    Spotify sign-in and the clip player
+public/youtube.js    the YouTube clip player
 test/game.test.js    end-to-end tests
 ../render.yaml       the Render blueprint
 ```
