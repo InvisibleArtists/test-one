@@ -27,8 +27,21 @@ Anyone holding your link can sign in as you, so keep it to yourself.
 
 ## What you can do
 
-**Write your quiz.** Your own rounds: music, film, mixed, *song clips* or
-*video clips*.
+**Write your quiz.** Each round of yours has a way of playing and a subject.
+
+| How it plays | What happens |
+|---|---|
+| Questions | Words on the telly, two to four answers |
+| Song clips | A second or two from Spotify: what's that song? |
+| Next lyric | A line of a song: what comes next? |
+| Video clips | Part of a YouTube or TikTok video |
+| Photos | A photo on the telly: who, or what, is it? |
+| Whose hair? | A close-up of a photo. The first right answer wins |
+
+The subject is music, film, food, nature, history, geography or mixed, and it
+decides which kinds of game the round joins. Stuck for questions? *Suggest
+some questions* offers ready-made ones by subject and genre; say yes or no to
+each (see below).
 Only you can see your questions. Nobody else who signs in can open them, and
 players' phones only ever see the letters A to D.
 
@@ -41,6 +54,7 @@ sees your game on their home page and taps to join; the PIN works too.
 | The Full Christmas Special | Every built-in round, plus your own |
 | Music Night | Song clips, lyrics, singers, the tunes and soundtracks |
 | Film Night | Quotes, casts, the tunes, soundtracks and your video clips |
+| General Knowledge | Food, nature, history and geography, plus your mixed rounds |
 | Your Own Quiz | Only the questions you have written |
 
 **Play.** Your phone is the buzzer: four coloured buttons. Faster right
@@ -88,9 +102,9 @@ they like, and *More* after the answer is shown.
 
 There is a built-in **What's That Song?** round of eight songs too.
 
-## Video clips (YouTube)
+## Video clips (YouTube and TikTok)
 
-Video-clip rounds play part of a YouTube video on the telly: *Which film is
+Video-clip rounds play part of a YouTube or TikTok video on the telly: *Which film is
 this from?*, *What happens next?*, and so on.
 
 - In the editor, choose *Video clips*, paste a YouTube link (any kind: a full
@@ -108,7 +122,64 @@ this from?*, *What happens next?*, and so on.
   title names the right answer.
 - No Spotify or YouTube account is needed. There may sometimes be an advert
   before a clip, as on any site with YouTube videos in it.
-- Video rounds go in Film Night, the Full Christmas Special and Your Own Quiz.
+- A new video round's subject starts as film. Change it to music for a round
+  of music videos and it joins Music Night instead.
+
+**TikTok** works the same way: paste the link, set where the clip starts and
+stops, and it plays in TikTok's own player, in a tall frame. A share link
+from the app (`vm.tiktok.com/...`) is fine: Quizmass asks TikTok which video
+it means. Two things to know:
+
+- TikTok's player is newer and fussier than YouTube's. It was built to
+  TikTok's published instructions, but when it was tried from the build
+  machine TikTok answered "too many requests" and played nothing, so **try a
+  TikTok clip on your own laptop before quiz night**. If it sulks, the same
+  clip is often on YouTube.
+- Private videos, and ones whose makers have turned embedding off, will not
+  play.
+
+## Next lyric
+
+The telly shows a line of a song and four ideas for what comes next.
+
+- In the editor, choose *Next lyric*, type the line up to where the players
+  take over, then the right next line and some wrong ones.
+- To play the song as well, type its title (and artist), where to start and
+  where to stop: just before the line they have to finish. On the telly the
+  host taps *Play the song*; it stops there. After the answer, *Hear what
+  comes next* plays on. This needs Spotify connected, like the song clips.
+- Leave the song blank and it is words only, which needs nothing.
+
+The built-in **Finish the Line** round is words only, and uses old songs that
+are out of copyright (Auld Lang Syne, Daisy Bell, Jingle Bells and friends),
+so their lines can be printed in full. In your own rounds, use any song you
+like.
+
+## Photos, and "Whose hair is this?"
+
+- **Photos.** Choose *Photos*, pick a photo from your phone or laptop, and
+  give the answers. *Drop in a name* fills in the five of you with a tap.
+  Good for baby photos, holiday snaps and album covers.
+- **Whose hair?** The same, but you tap the bit of the photo to zoom in on and
+  set how close. The telly shows only the close-up. **The first right answer
+  wins** all 1,000 points and ends the question on the spot; everyone gets one
+  guess, so a wrong one puts you out. Then the picture pulls back to show the
+  whole photo. It works for eyes, shoes, tattoos and pets just as well.
+
+Photos are shrunk before they are sent (phone photos are huge) and kept with
+your quiz. They show on the telly only. Phones never receive them, and nobody
+else who signs in can open them, not even with the photo's address. A photo
+is cleared out once no question of yours uses it any more.
+
+## Suggested questions
+
+In a *Questions* round, tap *Suggest some questions*, pick a subject and a
+genre (The Eighties, Musicals, Bond and British, Sweet Things, Kings and
+Queens, Capital Cities and so on), and Quizmass offers ready-made questions
+one at a time. *Yes, add it* copies it into your round, where you can edit it
+like any other; *No, next* moves on. There are 138 of them across music, film,
+food, nature, history and geography, in `data/suggestions.js`. Add your own
+there in the same shape.
 
 ## Putting it online (Render, free)
 
@@ -175,6 +246,11 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | Name That Tune | Eight film themes, played live by the host screen |
 | What's That Song? | A second or two from Spotify |
 | Music at the Movies | Where the two halves meet |
+| Finish the Line | Old songs everybody knows: what comes next? |
+| Food for Thought | Eight questions on food and drink |
+| The Natural World | Animals, plants and the sea |
+| Way Back When | History |
+| Around the World | Geography |
 
 The **tune round** synthesises its melodies with the Web Audio API, so it
 needs no Spotify at all. It sounds like a posh music box.
@@ -189,15 +265,18 @@ npm test
 ```
 
 Runs a real server and checks signing in, pairing the telly, hosting, joining,
-scoring, that nobody can read anyone else's questions, the song and video
-clip rounds, and 500 Secret Santa draws.
+scoring, that nobody can read anyone else's questions or open their photos,
+the song, video, lyric, photo and first-answer-wins rounds, the suggested
+questions, and 500 Secret Santa draws.
 
 ## Layout
 
 ```
 server.js            the server: sign-in, quizzes, games, Secret Santa
 store.js             saves to Postgres (online) or a JSON file (laptop)
-data/questions.js    the built-in rounds and the tune melodies
+data/questions.js    the built-in music and film rounds, and the tune melodies
+data/general.js      the built-in lyric, food, nature, history and geography rounds
+data/suggestions.js  the ready-made questions the editor suggests
 public/index.html    home page and sign-in
 public/host.html     host screen: setup, your quiz editor, the game
 public/play.html     the phone buzzer
@@ -206,6 +285,7 @@ public/people.html   everyone's sign-in codes (organiser only)
 public/pair.html     signing the telly in from a phone
 public/spotify.js    Spotify sign-in and the clip player
 public/youtube.js    the YouTube clip player
+public/tiktok.js     the TikTok clip player
 test/game.test.js    end-to-end tests
 ../render.yaml       the Render blueprint
 ```

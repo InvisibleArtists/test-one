@@ -15,7 +15,7 @@ delete process.env.DATABASE_URL;
 process.env.QUIZMASS_PEOPLE = 'Dan,Sonia,Autumn,Isla,Rachel';
 const app = require('../server.js');
 const { server, ready, santaDraw } = app;
-const QUIZ = require('../data/questions.js');
+const QUIZ = app.QUIZ;
 
 let base = '';
 const results = [];
@@ -73,6 +73,32 @@ function stream(pin, token) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Send a photo, the way the editor does: the bytes themselves, not JSON.
+function upload(buffer, who) {
+  return new Promise((resolve, reject) => {
+    const headers = { 'Content-Type': 'image/jpeg', 'Content-Length': buffer.length };
+    if (who) headers.Cookie = who;
+    const req = http.request(base + '/api/image', { method: 'POST', headers }, (res) => {
+      let raw = '';
+      res.on('data', (c) => raw += c);
+      res.on('end', () => resolve({ status: res.statusCode, body: raw ? JSON.parse(raw) : {} }));
+    });
+    req.on('error', reject);
+    req.end(buffer);
+  });
+}
+function fetchBytes(urlPath, who) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(base + urlPath, { method: 'GET', headers: who ? { Cookie: who } : {} }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
 
 (async () => {
   await ready;
@@ -315,8 +341,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- game types and pace --------------------------------------------------
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
-  check('music night has the music rounds and the song clips', () => assert.strictEqual(typeRounds('music'), 5));
+  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 6));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 4));
+  check('general knowledge has food, nature, history and geography', () => assert.strictEqual(typeRounds('general'), 4));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 12));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -382,7 +410,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 5);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 6);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 7);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 4);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
 
@@ -433,7 +462,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
     assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 5);
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 5);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 6);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
   const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
@@ -454,6 +483,196 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check('the YouTube check refuses a bad id', () => assert.strictEqual(badCheck.status, 400));
   const strangerCheck = await get('/api/youtube?id=dQw4w9WgXcQ');
   check('only signed-in people can use the YouTube check', () => assert.strictEqual(strangerCheck.status, 401));
+
+  // --- styles and subjects ------------------------------------------------------
+  check('a round written the old way is read as questions on its subject', () => {
+    assert.strictEqual(saved.body.rounds[0].kind, 'quiz');
+    assert.strictEqual(saved.body.rounds[0].topic, 'film');
+    assert.strictEqual(saved.body.rounds[1].kind, 'song');
+    assert.strictEqual(saved.body.rounds[1].topic, 'music');
+    assert.strictEqual(clipSaved.body.rounds[0].topic, 'film');
+  });
+  const subject = await post('/api/bank', { rounds: [{ name: 'Puddings', kind: 'quiz', topic: 'food', questions: [{ q: 'Custard or cream?', a: ['Custard', 'Cream'], c: 0 }] }] }, rachelAgain);
+  const rachelSetup = (await get('/api/setup', rachelAgain)).body;
+  check('a food round joins general knowledge and nothing else', () => {
+    assert.strictEqual(subject.body.rounds[0].topic, 'food');
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 5);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 6);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 4);
+  });
+  check('setup lists the five names for the answer chips', () =>
+    assert.deepStrictEqual(rachelSetup.names, ['Dan', 'Sonia', 'Autumn', 'Isla', 'Rachel']));
+
+  // --- TikTok clips -----------------------------------------------------------
+  const tiktokRound = (video) => ({ rounds: [{ name: 'TikToks', kind: 'video', topic: 'music', questions: [{ video, a: ['A dance', 'A recipe'], c: 0 }] }] });
+  const badTikTok = await post('/api/bank', tiktokRound({ site: 'tiktok', id: 'dQw4w9WgXcQ', start: 0, end: 10 }), rachelAgain);
+  check('a TikTok clip needs a TikTok video number', () => assert.strictEqual(badTikTok.status, 400));
+  const goodTikTok = await post('/api/bank', tiktokRound({ site: 'tiktok', id: '7234567890123456789', start: 2, end: 14 }), rachelAgain);
+  check('a TikTok clip saves, marked as TikTok', () => {
+    assert.strictEqual(goodTikTok.status, 200);
+    assert.deepStrictEqual(goodTikTok.body.rounds[0].questions[0].video, { id: '7234567890123456789', start: 2, end: 14, site: 'tiktok' });
+    assert.strictEqual(goodTikTok.body.rounds[0].topic, 'music');
+  });
+  const notTikTok = await get('/api/tiktok?url=' + encodeURIComponent('https://example.com/@x/video/7234567890123456789'), rachelAgain);
+  const lookalike = await app.checkTikTok('https://tiktok.com.example.org/@x/video/7234567890123456789');
+  check('the TikTok lookup only ever talks to TikTok', () => {
+    assert.strictEqual(notTikTok.body.ok, false);
+    assert.strictEqual(lookalike.ok, false);
+  });
+  const strangerTikTok = await get('/api/tiktok?url=x');
+  check('only signed-in people can use the TikTok lookup', () => assert.strictEqual(strangerTikTok.status, 401));
+
+  // --- suggested questions ------------------------------------------------------
+  const suggest = await get('/api/suggest', sonia);
+  check('suggestions come by subject and genre, each with a right answer', () => {
+    assert.strictEqual(suggest.status, 200);
+    assert.deepStrictEqual(suggest.body.topics.map((t) => t.id), ['music', 'film', 'food', 'nature', 'history', 'geography']);
+    for (const t of suggest.body.topics) for (const g of t.genres) for (const q of g.questions) {
+      assert.ok(q.q && q.a.length === 4 && q.c >= 0 && q.c < 4, g.id);
+    }
+  });
+  check('every suggestion is one the editor would accept', () => {
+    const all = [].concat(...suggest.body.topics.map((t) => [].concat(...t.genres.map((g) => g.questions))));
+    for (let i = 0; i < all.length; i += 60) {
+      const tidy = app.tidyBank({ rounds: [{ name: 'Check', kind: 'quiz', questions: all.slice(i, i + 60) }] });
+      assert.ok(tidy.bank, tidy.error);
+      assert.deepStrictEqual(tidy.bank.rounds[0].questions, all.slice(i, i + 60));
+    }
+  });
+  const strangerSuggest = await get('/api/suggest');
+  check('only signed-in people get suggestions', () => assert.strictEqual(strangerSuggest.status, 401));
+
+  // --- next lyric, photos and whose hair (Sonia's quiz) -------------------------
+  const lyricRound = (questions) => ({ rounds: [{ name: 'Sing It', kind: 'lyric', questions }] });
+  const nextLines = { a: ['I’m half crazy, all for the love of you', 'It won’t be a stylish marriage'], c: 0 };
+  const noLine = await post('/api/bank', lyricRound([Object.assign({}, nextLines)]), sonia);
+  check('a lyric question needs its line', () => assert.strictEqual(noLine.status, 400));
+  const noStop = await post('/api/bank', lyricRound([Object.assign({ q: 'Daisy, Daisy…', song: { title: 'Daisy Bell', start: 10 } }, nextLines)]), sonia);
+  check('a lyric with a song must say where the song stops', () => assert.strictEqual(noStop.status, 400));
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const notPhoto = await upload(Buffer.from('this is not a photo at all, honestly'), sonia);
+  check('something that is not a picture is refused', () => assert.strictEqual(notPhoto.status, 400));
+  const hugePhoto = await upload(Buffer.concat([png, Buffer.alloc(800 * 1024)]), sonia);
+  check('a photo that is too big is refused', () => assert.strictEqual(hugePhoto.status, 413));
+  const strangerPhoto = await upload(png);
+  check('a stranger cannot add photos', () => assert.strictEqual(strangerPhoto.status, 401));
+  const up = await upload(png, sonia);
+  check('a photo is kept and given an id', () => {
+    assert.strictEqual(up.status, 200);
+    assert.match(up.body.id, /^[a-f0-9]{24}$/);
+  });
+  const photoId = up.body.id;
+  const ownPhoto = await fetchBytes('/api/image/' + photoId, sonia);
+  check('you can see your own photo', () => {
+    assert.strictEqual(ownPhoto.status, 200);
+    assert.strictEqual(ownPhoto.headers['content-type'], 'image/png');
+    assert.ok(ownPhoto.data.equals(png));
+  });
+  const islaPeeks = await fetchBytes('/api/image/' + photoId, isla);
+  const strangerPeeks = await fetchBytes('/api/image/' + photoId);
+  check('nobody else can open your photo', () => {
+    assert.strictEqual(islaPeeks.status, 404);
+    assert.strictEqual(strangerPeeks.status, 401);
+  });
+  const names = { a: ['Dan', 'Sonia', 'Autumn', 'Rachel'] };
+  const borrowed = await post('/api/bank', { rounds: [{ name: 'Not Mine', kind: 'photo', questions: [Object.assign({ image: { id: photoId }, c: 1 }, names)] }] }, isla);
+  const islaAfter = await get('/api/bank', isla);
+  check('you cannot put someone else’s photo in your quiz', () => {
+    assert.strictEqual(borrowed.status, 400);
+    assert.strictEqual(islaAfter.body.rounds[0].name, 'Isla’s Round');
+  });
+  const photoless = await post('/api/bank', { rounds: [{ name: 'Baby Photos', kind: 'photo', questions: [Object.assign({ c: 1 }, names)] }] }, sonia);
+  check('a photo question needs a photo', () => assert.strictEqual(photoless.status, 400));
+
+  const soniaBank = await post('/api/bank', { rounds: [
+    lyricRound([Object.assign({ q: '“Daisy, Daisy, give me your answer, do…”', song: { title: 'Daisy Bell', start: 12, stop: 21 } }, nextLines)]).rounds[0],
+    { name: 'Baby Photos', kind: 'photo', questions: [Object.assign({ image: { id: photoId, x: 0.9, zoom: 6 }, c: 1 }, names)] },
+    { name: 'Whose Hair?', kind: 'hair', questions: [
+      Object.assign({ image: { id: photoId, x: 0.4, y: 0.12, zoom: 20 }, c: 2 }, names),
+      Object.assign({ q: 'And whose fringe is this?', image: { id: photoId }, c: 0 }, names)
+    ] }
+  ] }, sonia);
+  check('lyric, photo and hair rounds save with their own details', () => {
+    assert.strictEqual(soniaBank.status, 200);
+    const [lyric, photo, hair] = soniaBank.body.rounds;
+    assert.deepStrictEqual([lyric.kind, lyric.topic], ['lyric', 'music']);
+    assert.deepStrictEqual(lyric.questions[0].song, { title: 'Daisy Bell', artist: '', start: 12, stop: 21 });
+    assert.strictEqual(photo.questions[0].q, 'Who is this?');
+    assert.deepStrictEqual(photo.questions[0].image, { id: photoId });
+    assert.strictEqual(hair.questions[0].q, 'Whose hair is this?');
+    assert.deepStrictEqual(hair.questions[0].image, { id: photoId, x: 0.4, y: 0.12, zoom: 8 });
+    assert.deepStrictEqual(hair.questions[1].image, { id: photoId, x: 0.5, y: 0.25, zoom: 4 });
+  });
+
+  const hairGame = await post('/api/host', { type: 'own', pace: 'normal' }, sonia);
+  const hairPin = hairGame.body.pin;
+  const pIsla = await post('/api/join', { pin: hairPin }, isla);
+  const pRachel = await post('/api/join', { pin: hairPin }, rachelAgain);
+  const pDan = await post('/api/join', { pin: hairPin }, dan);
+  const hairHost = stream(hairPin, hairGame.body.token);
+  const islaPhone = stream(hairPin, pIsla.body.token);
+  const rachelPhone = stream(hairPin, pRachel.body.token);
+  const danPhone = stream(hairPin, pDan.body.token);
+  await wait(120);
+  await post('/api/action', { pin: hairPin, token: hairGame.body.token, action: 'startRound', round: 0 });
+  await wait(150);
+  check('a lyric question shows the line and tells the telly what to play', () => {
+    const v = hairHost.latest();
+    assert.strictEqual(v.question.quote, true);
+    assert.strictEqual(v.question.song.stop, 21);
+    assert.strictEqual(v.limitMs, 40000);
+    assert.ok(!JSON.stringify(islaPhone.latest()).includes('Daisy'));
+  });
+  await post('/api/action', { pin: hairPin, token: hairGame.body.token, action: 'menu' });
+  await post('/api/action', { pin: hairPin, token: hairGame.body.token, action: 'startRound', round: 2 });
+  await wait(150);
+  check('the telly gets the photo and where to zoom; the phones get neither', () => {
+    const v = hairHost.latest();
+    assert.strictEqual(v.round.firstWins, true);
+    assert.deepStrictEqual(v.question.image, { id: photoId, x: 0.4, y: 0.12, zoom: 8 });
+    const phone = islaPhone.latest();
+    assert.strictEqual(phone.round.firstWins, true);
+    assert.ok(!JSON.stringify(phone).includes(photoId));
+    assert.ok(!JSON.stringify(phone).includes('Autumn'));
+  });
+  await post('/api/action', { pin: hairPin, token: pIsla.body.token, action: 'answer', choice: 0 });
+  await wait(150);
+  check('a wrong guess leaves the question open', () => assert.strictEqual(hairHost.latest().stage, 'question'));
+  const secondGo = await post('/api/action', { pin: hairPin, token: pIsla.body.token, action: 'answer', choice: 2 });
+  check('one guess each', () => assert.strictEqual(secondGo.status, 409));
+  await post('/api/action', { pin: hairPin, token: pRachel.body.token, action: 'answer', choice: 2 });
+  await wait(150);
+  check('the first right answer ends the question and takes the points', () => {
+    const v = hairHost.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.winner, 'Rachel');
+    const r = rachelPhone.latest();
+    assert.strictEqual(r.youWon, true);
+    assert.strictEqual(r.you.last.points, 1000);
+    assert.strictEqual(r.you.score, 1000);
+  });
+  check('everyone else is told who beat them', () => {
+    assert.strictEqual(islaPhone.latest().winner, 'Rachel');
+    assert.strictEqual(islaPhone.latest().correct, false);
+    assert.strictEqual(danPhone.latest().winner, 'Rachel');
+    assert.strictEqual(danPhone.latest().youWon, false);
+    assert.strictEqual(danPhone.latest().you.score, 0);
+  });
+  const tooLate = await post('/api/action', { pin: hairPin, token: pDan.body.token, action: 'answer', choice: 2 });
+  check('a late answer does not count', () => assert.strictEqual(tooLate.status, 409));
+  await post('/api/action', { pin: hairPin, token: hairGame.body.token, action: 'next' });
+  await wait(150);
+  for (const p of [pIsla, pRachel, pDan]) await post('/api/action', { pin: hairPin, token: p.body.token, action: 'answer', choice: 3 });
+  await wait(600);
+  check('if nobody gets it, nobody wins', () => {
+    const v = hairHost.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.winner, null);
+    assert.strictEqual(rachelPhone.latest().you.score, 1000);
+    assert.strictEqual(danPhone.latest().you.score, 0);
+  });
+  hairHost.close(); islaPhone.close(); rachelPhone.close(); danPhone.close();
 
   // --- Secret Santa ---------------------------------------------------------
   const before = await post('/api/santa/open', {}, sonia);

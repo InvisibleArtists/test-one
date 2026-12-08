@@ -7,12 +7,24 @@
 // laptop, or in the tests, it is one JSON file. Either way the rest of the
 // app sees the same thing: a small key-value store, read once into memory
 // at start-up and written through on every change.
+//
+// Photos for the photo rounds are kept apart from that, as "blobs": they are
+// big, and only ever fetched one at a time, so they are not held in memory.
 
 const fs = require('fs');
 const path = require('path');
 
 function fileStore(file) {
   let data = {};
+  const blobDir = file.replace(/\.json$/, '') + '-photos';
+  const blobFiles = () => {
+    let names = [];
+    try { names = fs.readdirSync(blobDir); } catch (e) {}
+    return names.map((n) => {
+      const m = /^([a-z0-9-]+)__([a-f0-9]+)\.(jpg|png|webp)$/.exec(n);
+      return m ? { owner: m[1], id: m[2], type: TYPE[m[3]], full: path.join(blobDir, n) } : null;
+    }).filter(Boolean);
+  };
   return {
     kind: 'file',
     async open() {
@@ -26,9 +38,29 @@ function fileStore(file) {
       fs.writeFileSync(temp, JSON.stringify(data, null, 2) + '\n');
       fs.renameSync(temp, file);
     },
+    async putBlob(id, owner, type, buffer) {
+      fs.mkdirSync(blobDir, { recursive: true });
+      fs.writeFileSync(path.join(blobDir, owner + '__' + id + '.' + EXT[type]), buffer);
+    },
+    async getBlob(id) {
+      const name = blobFiles().find((f) => f.id === id);
+      if (!name) return null;
+      return { owner: name.owner, type: name.type, data: fs.readFileSync(name.full), created: fs.statSync(name.full).mtimeMs };
+    },
+    async listBlobs(owner) {
+      return blobFiles().filter((f) => f.owner === owner)
+        .map((f) => ({ id: f.id, created: fs.statSync(f.full).mtimeMs }));
+    },
+    async deleteBlob(id) {
+      const name = blobFiles().find((f) => f.id === id);
+      if (name) fs.unlinkSync(name.full);
+    },
     async close() {}
   };
 }
+
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const TYPE = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 
 function postgresStore(url) {
   const { Pool } = require('pg');
@@ -48,6 +80,7 @@ function postgresStore(url) {
     kind: 'postgres',
     async open() {
       await pool.query('CREATE TABLE IF NOT EXISTS quizmass_kv (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+      await pool.query('CREATE TABLE IF NOT EXISTS quizmass_blob (id text PRIMARY KEY, owner text NOT NULL, type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
       const rows = await pool.query('SELECT key, value FROM quizmass_kv');
       data = {};
       for (const row of rows.rows) data[row.key] = row.value;
@@ -61,6 +94,20 @@ function postgresStore(url) {
         [key, JSON.stringify(value)]
       );
     },
+    async putBlob(id, owner, type, buffer) {
+      await pool.query('INSERT INTO quizmass_blob (id, owner, type, data) VALUES ($1, $2, $3, $4)', [id, owner, type, buffer]);
+    },
+    async getBlob(id) {
+      const r = await pool.query('SELECT owner, type, data, created_at FROM quizmass_blob WHERE id = $1', [id]);
+      if (!r.rows.length) return null;
+      const row = r.rows[0];
+      return { owner: row.owner, type: row.type, data: row.data, created: new Date(row.created_at).getTime() };
+    },
+    async listBlobs(owner) {
+      const r = await pool.query('SELECT id, created_at FROM quizmass_blob WHERE owner = $1', [owner]);
+      return r.rows.map((row) => ({ id: row.id, created: new Date(row.created_at).getTime() }));
+    },
+    async deleteBlob(id) { await pool.query('DELETE FROM quizmass_blob WHERE id = $1', [id]); },
     async close() { await pool.end(); }
   };
 }

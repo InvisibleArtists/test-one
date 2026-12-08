@@ -202,7 +202,7 @@
     var s = el("stage");
     if (!s.querySelector(".buzzers")) {
       s.textContent = "";
-      s.appendChild(node("p", "sub", "Look at the big screen, then tap your answer."));
+      s.appendChild(node("p", "sub", prompt()));
       var grid = node("div", "buzzers");
       for (var i = 0; i < (state.optionCount || 4); i++) {
         (function (index) {
@@ -236,9 +236,17 @@
     var sub = document.querySelector(".stage .sub");
     if (sub) {
       sub.textContent = pending !== null
-        ? "Locked in: " + LETTERS[pending] + ". Hold tight."
-        : "Look at the big screen, then tap your answer.";
+        ? "Locked in: " + LETTERS[pending] + (firstWins() ? ". One guess each, so that’s yours." : ". Hold tight.")
+        : prompt();
     }
+  }
+
+  // Some rounds go to whoever is right first, not to everyone who is right.
+  function firstWins() { return !!(state && state.round && state.round.firstWins); }
+  function prompt() {
+    return firstWins()
+      ? "First right answer wins, and you get one guess. Look at the big screen."
+      : "Look at the big screen, then tap your answer.";
   }
 
   function renderReveal() {
@@ -248,12 +256,20 @@
     var wrap = node("div", "verdict");
     var mark = node("div", "mark " + (got ? "yes" : "no"), got ? "✓" : "✕");
     wrap.appendChild(mark);
+    if (firstWins()) {
+      var guessed = state.yourChoice !== null && state.yourChoice !== undefined;
+      wrap.appendChild(node("p", "headline", got ? "First!" : (guessed ? "Not that one" : (state.winner ? "Beaten to it" : "Too slow"))));
+      if (got && last) wrap.appendChild(node("p", "gained", "+" + last.points));
+      else wrap.appendChild(node("p", "sub", (state.winner ? state.winner + " got there first. " : "Nobody got it. ") +
+        "The answer was " + LETTERS[state.answer] + "."));
+    } else {
     wrap.appendChild(node("p", "headline", got ? "Correct" : (last && last.missed ? "Too slow" : "Not that one")));
     if (got && last) {
       wrap.appendChild(node("p", "gained", "+" + last.points));
       if (last.streak >= 2) wrap.appendChild(node("p", "streak", last.streak + " in a row"));
     } else {
       wrap.appendChild(node("p", "sub", "The answer was " + LETTERS[state.answer] + "."));
+    }
     }
     s.appendChild(wrap);
     if (state.you && state.you.rank) {

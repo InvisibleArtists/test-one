@@ -19,7 +19,9 @@ const crypto = require('crypto');
 const os = require('os');
 const QRCode = require('qrcode');
 
-const QUIZ = require('./data/questions.js');
+const BASE_QUIZ = require('./data/questions.js');
+const MORE_QUIZ = require('./data/general.js');
+const SUGGESTIONS = require('./data/suggestions.js');
 const { makeStore } = require('./store.js');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -44,26 +46,56 @@ const TITLES = ['Quizmasster', 'Quizmasstress'];
 // The kinds of game a host can choose. Each one is a filter over the built-in
 // rounds and the host's own rounds.
 const GAME_TYPES = [
-  { id: 'christmas', name: 'The Full Christmas Special', blurb: 'Every round: music, film, the tunes, plus your own.' },
+  { id: 'christmas', name: 'The Full Christmas Special', blurb: 'Every round there is, plus your own.' },
   { id: 'music', name: 'Music Night', blurb: 'Song clips, lyrics, singers, theme tunes and soundtracks.' },
   { id: 'film', name: 'Film Night', blurb: 'Quotes, casts, clips, theme tunes and soundtracks.' },
+  { id: 'general', name: 'General Knowledge', blurb: 'Food, nature, history and geography.' },
   { id: 'own', name: 'Your Own Quiz', blurb: 'Only the questions you have written.' }
 ];
-const LYRIC_ROUNDS = ['first-lines', 'famous-lines'];
-const LISTENING = ['tune', 'song', 'video'];
 
-function builtInSuits(type, round) {
-  if (type === 'christmas') return true;
-  if (type === 'own') return false;
-  if (round.kind === 'tune' || round.id === 'music-at-the-movies') return true;
-  if (round.kind === 'song') return type === 'music';
-  return round.kind === type;
+// A round has a style (how it plays) and a subject (what it is about).
+//   quiz   words on the telly, four answers
+//   song   a clip from Spotify
+//   video  a clip from YouTube or TikTok
+//   lyric  a line of a song: what comes next?
+//   photo  a photo: who or what is it?
+//   hair   a close-up of a photo, and the first right answer wins
+//   tune   the built-in piano round
+const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair'];
+const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed'];
+const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
+const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
+const LISTENING = ['tune', 'song', 'video', 'lyric'];
+const FIRST_WINS = ['hair'];
+
+// Rounds written before styles and subjects were separate called a words
+// round "music", "film" or "mixed". Read those as what they meant.
+function shapeOf(round) {
+  let kind = round.kind, topic = round.topic;
+  if (TOPICS.includes(kind)) { if (!TOPICS.includes(topic)) topic = kind; kind = 'quiz'; }
+  if (kind !== 'tune' && !STYLES.includes(kind)) kind = 'quiz';
+  if (!TOPICS.includes(topic)) {
+    topic = kind === 'song' || kind === 'lyric' ? 'music' : kind === 'video' || kind === 'tune' ? 'film' : 'mixed';
+  }
+  return { kind, topic };
 }
-function ownSuits(type, round) {
-  if (type === 'christmas' || type === 'own') return true;
-  if (round.kind === 'song') return type === 'music';
-  if (round.kind === 'video') return type === 'film';
-  return round.kind === type;
+
+const QUIZ = {
+  tunes: BASE_QUIZ.tunes,
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds).map((r) => {
+    const round = Object.assign({}, r, shapeOf(r));
+    // The piano tunes and the soundtrack round belong to both nights.
+    if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
+    return round;
+  })
+};
+
+function suits(type, round, own) {
+  if (type === 'own') return !!own;
+  if (type === 'christmas') return true;
+  if (round.also && round.also.includes(type)) return true;
+  if (type === 'general') return GENERAL_TOPICS.includes(round.topic);
+  return round.topic === type;
 }
 const BASE_POINTS = 500;
 const SPEED_POINTS = 500;
@@ -187,13 +219,30 @@ function qrSvg(text) {
  * ------------------------------------------------------------------ */
 
 const BANK_LIMITS = { rounds: 20, questions: 60, q: 240, answer: 90, note: 200, name: 40 };
-const OWN_KINDS = ['music', 'film', 'mixed', 'song', 'video'];
 const SONG_QUESTION = 'What’s that song?';
 const VIDEO_QUESTION = 'Which film is this from?';
+const PHOTO_QUESTION = 'Who is this?';
+const HAIR_QUESTION = 'Whose hair is this?';
 const VIDEO_MAX_SECONDS = 300;
+const LYRIC_MAX_SECONDS = 60;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+const TIKTOK_ID = /^\d{8,25}$/;
+const IMAGE_ID = /^[a-f0-9]{24}$/;
+const IMAGE_MAX_BYTES = 700 * 1024;
+const IMAGES_EACH = 150;
 
-function bankOf(personId) { return store.get('bank:' + personId) || { rounds: [] }; }
+function bankOf(personId) {
+  const bank = store.get('bank:' + personId) || { rounds: [] };
+  bank.rounds = bank.rounds.map((r) => Object.assign(r, shapeOf(r)));
+  return bank;
+}
+
+// Every photo a bank shows.
+function imagesIn(bank) {
+  const ids = new Set();
+  for (const r of bank.rounds) for (const q of r.questions) if (q.image) ids.add(q.image.id);
+  return ids;
+}
 
 // Checks and trims a bank sent by the editor. Returns {bank} or {error}.
 function tidyBank(input) {
@@ -207,7 +256,9 @@ function tidyBank(input) {
     if (!id || seen.has(id)) id = 'my-' + crypto.randomBytes(4).toString('hex');
     seen.add(id);
     const name = clean(raw.name, BANK_LIMITS.name) || 'My round';
-    const kind = OWN_KINDS.includes(raw.kind) ? raw.kind : 'mixed';
+    const shape = shapeOf(raw);
+    const kind = shape.kind === 'tune' ? 'quiz' : shape.kind;
+    const topic = shape.topic;
     const list = Array.isArray(raw.questions) ? raw.questions : [];
     if (list.length > BANK_LIMITS.questions) return { error: '“' + name + '” has more than ' + BANK_LIMITS.questions + ' questions.' };
     const questions = [];
@@ -215,7 +266,9 @@ function tidyBank(input) {
       const item = list[i] || {};
       const where = '“' + name + '” question ' + (i + 1);
       let song = null;
-      if (kind === 'song') {
+      // A song round must name its song. A lyric round may, to play the
+      // lead-in from Spotify, and then says where the lead-in stops.
+      if (kind === 'song' || (kind === 'lyric' && item.song && clean(item.song.title, 120))) {
         const s = item.song || {};
         const title = clean(s.title, 120);
         if (!title) return { error: where + ' needs the song’s title, so Spotify can find it.' };
@@ -223,20 +276,44 @@ function tidyBank(input) {
         const start = Math.round(Number(s.start) || 0);
         if (start > 0) song.start = Math.min(start, 600);
         if (typeof s.uri === 'string' && /^spotify:track:[A-Za-z0-9]{22}$/.test(s.uri)) song.uri = s.uri;
+        if (kind === 'lyric') {
+          const stop = Math.round(Number(s.stop));
+          if (!Number.isFinite(stop) || stop <= (song.start || 0)) return { error: where + ' needs to say where the song stops, after it starts.' };
+          if (stop - (song.start || 0) > LYRIC_MAX_SECONDS) return { error: where + ' plays for more than a minute. Start it nearer the line.' };
+          song.stop = stop;
+        }
       }
       let video = null;
       if (kind === 'video') {
         const v = item.video || {};
-        if (typeof v.id !== 'string' || !YOUTUBE_ID.test(v.id)) return { error: where + ' needs a YouTube link.' };
+        const site = v.site === 'tiktok' ? 'tiktok' : 'youtube';
+        if (typeof v.id !== 'string' || !(site === 'tiktok' ? TIKTOK_ID : YOUTUBE_ID).test(v.id)) {
+          return { error: where + ' needs a YouTube or TikTok link.' };
+        }
         const start = Math.round(Number(v.start) || 0);
         const end = Math.round(Number(v.end));
         if (start < 0 || start > 6 * 3600) return { error: where + ' starts at an odd time.' };
         if (!Number.isFinite(end) || end <= start) return { error: where + ' must stop after it starts.' };
         if (end - start > VIDEO_MAX_SECONDS) return { error: where + ' is longer than five minutes. Keep clips short.' };
         video = { id: v.id, start, end };
+        if (site === 'tiktok') video.site = 'tiktok';
       }
-      const q = clean(item.q, BANK_LIMITS.q) || (song ? SONG_QUESTION : video ? VIDEO_QUESTION : '');
-      if (!q) return { error: where + ' has no question.' };
+      let image = null;
+      if (kind === 'photo' || kind === 'hair') {
+        const im = item.image || {};
+        if (typeof im.id !== 'string' || !IMAGE_ID.test(im.id)) return { error: where + ' needs a photo.' };
+        image = { id: im.id };
+        if (kind === 'hair') {
+          const unit = (n) => Math.round(Math.min(1, Math.max(0, Number(n))) * 1000) / 1000;
+          const x = Number(im.x), y = Number(im.y), zoom = Number(im.zoom);
+          image.x = Number.isFinite(x) ? unit(x) : 0.5;
+          image.y = Number.isFinite(y) ? unit(y) : 0.25;
+          image.zoom = Number.isFinite(zoom) ? Math.round(Math.min(8, Math.max(1.5, zoom)) * 10) / 10 : 4;
+        }
+      }
+      const q = clean(item.q, BANK_LIMITS.q) ||
+        (kind === 'song' ? SONG_QUESTION : video ? VIDEO_QUESTION : kind === 'hair' ? HAIR_QUESTION : image ? PHOTO_QUESTION : '');
+      if (!q) return { error: where + (kind === 'lyric' ? ' has no line.' : ' has no question.') };
       const a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
       if (a.length < 2 || a.length > 4 || a.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
       const c = Number(item.c);
@@ -246,9 +323,10 @@ function tidyBank(input) {
       if (note) question.note = note;
       if (song) question.song = song;
       if (video) question.video = video;
+      if (image) question.image = image;
       questions.push(question);
     }
-    rounds.push({ id, name, kind, questions });
+    rounds.push({ id, name, kind, topic, questions });
   }
   return { bank: { rounds } };
 }
@@ -257,12 +335,12 @@ function tidyBank(input) {
 // mid-game cannot pull a question out from under the players.
 function roundsFor(type, personId) {
   const own = bankOf(personId).rounds
-    .filter((r) => r.questions.length && ownSuits(type, r))
-    .map((r) => ({ id: r.id, name: r.name, kind: r.kind, own: true,
+    .filter((r) => r.questions.length && suits(type, r, true))
+    .map((r) => ({ id: r.id, name: r.name, kind: r.kind, topic: r.topic, own: true,
       blurb: r.questions.length === 1 ? 'One question of your own.' : r.questions.length + ' questions of your own.',
       questions: JSON.parse(JSON.stringify(r.questions)) }));
-  const builtIn = QUIZ.rounds.filter((r) => builtInSuits(type, r))
-    .map((r) => Object.assign({}, r, { lyric: LYRIC_ROUNDS.includes(r.id) }));
+  const builtIn = QUIZ.rounds.filter((r) => suits(type, r, false))
+    .map((r) => Object.assign({}, r, { quote: QUOTE_ROUNDS.includes(r.id) }));
   return builtIn.concat(own);
 }
 
@@ -278,6 +356,7 @@ function setupInfo(person) {
         questions: rounds.reduce((n, r) => n + r.questions.length, 0) };
     }),
     own: { rounds: bank.rounds.length, questions: bank.rounds.reduce((n, r) => n + r.questions.length, 0) },
+    names: people().map((p) => p.name),
     spotify: !!SPOTIFY_CLIENT_ID
   };
 }
@@ -369,6 +448,59 @@ function santaView(person) {
  * ------------------------------------------------------------------ */
 
 // Checks what the host chose on the setup screen. Returns {config} or {error}.
+/* ------------------------------------------------------------------ *
+ *  TikTok: turn a pasted link into a video id. Share links from the app
+ *  are short ones (vm.tiktok.com/...) that only say which video they mean
+ *  when followed, so the server follows them, and only ever to TikTok.
+ * ------------------------------------------------------------------ */
+
+function tiktokHost(hostname) {
+  return hostname === 'tiktok.com' || hostname.endsWith('.tiktok.com');
+}
+function tiktokIdIn(link) {
+  const m = link.pathname.match(/\/(?:video|photo|v|embed(?:\/v\d)?|player\/v1)\/(\d{8,25})(?:[/.]|$)/);
+  return m ? m[1] : null;
+}
+const tiktokChecks = new Map();   // id -> {at, result}
+async function checkTikTok(text) {
+  const bad = { ok: false, error: 'That does not look like a TikTok link.' };
+  text = clean(text, 400);
+  if (TIKTOK_ID.test(text)) text = 'https://www.tiktok.com/@_/video/' + text;
+  let link;
+  try { link = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text); } catch (e) { return bad; }
+  if (link.protocol !== 'https:' || !tiktokHost(link.hostname)) return bad;
+  let id = tiktokIdIn(link);
+  try {
+    for (let hop = 0; !id && hop < 4; hop++) {
+      const r = await fetch(link, { redirect: 'manual', signal: AbortSignal.timeout(6000) });
+      const next = r.headers.get('location');
+      if (r.status < 300 || r.status >= 400 || !next) break;
+      link = new URL(next, link);
+      if (link.protocol !== 'https:' || !tiktokHost(link.hostname)) return bad;
+      id = tiktokIdIn(link);
+    }
+  } catch (e) {
+    return { ok: false, error: 'Could not reach TikTok to look that link up. Try the full link from a browser.' };
+  }
+  if (!id) return { ok: false, error: 'TikTok did not say which video that is. Try the full link, the one with /video/ in it.' };
+  const cached = tiktokChecks.get(id);
+  if (cached && Date.now() - cached.at < 60 * 60 * 1000) return cached.result;
+  const result = { ok: true, id, title: '', author: '' };
+  try {
+    const user = (link.pathname.match(/^\/(@[^/]+)\//) || [])[1] || '@_';
+    const r = await fetch('https://www.tiktok.com/oembed?url=' +
+      encodeURIComponent('https://www.tiktok.com/' + user + '/video/' + id), { signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const d = await r.json();
+      result.title = clean(d.title, 200);
+      result.author = clean(d.author_name, 100);
+    }
+  } catch (e) { /* the id is enough to play it */ }
+  tiktokChecks.set(id, { at: Date.now(), result });
+  if (tiktokChecks.size > 500) tiktokChecks.delete(tiktokChecks.keys().next().value);
+  return result;
+}
+
 function hostConfig(person, body) {
   const title = TITLES.includes(body.title) ? body.title : person.title || TITLES[0];
   const type = GAME_TYPES.some((t) => t.id === body.type) ? body.type : 'christmas';
@@ -400,6 +532,7 @@ function createGame(config, joinHost) {
     askedAt: 0,
     limitMs: 0,
     answers: new Map(),        // playerToken -> {choice, at}
+    winner: null,              // first-wins rounds: the token that got it
     timer: null,
     playedRounds: []
   };
@@ -454,13 +587,14 @@ function hostView(game) {
     playerCount: game.players.size,
     players: leaderboard(game),
     rounds: game.rounds.map((r, i) => ({
-      index: i, id: r.id, name: r.name, kind: r.kind, blurb: r.blurb, own: !!r.own,
+      index: i, id: r.id, name: r.name, kind: r.kind, topic: r.topic, blurb: r.blurb, own: !!r.own,
       questions: r.questions.length, played: game.playedRounds.includes(r.id)
     })),
     answered: game.answers.size
   };
   if (round) {
-    view.round = { index: game.roundIndex, name: round.name, kind: round.kind, blurb: round.blurb };
+    view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
+      firstWins: FIRST_WINS.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
@@ -470,7 +604,8 @@ function hostView(game) {
       tune: question.tune || null,
       song: question.song || null,
       video: question.video || null,
-      lyric: !!round.lyric
+      image: question.image || null,
+      quote: !!round.quote || round.kind === 'lyric'
     };
     view.deadline = game.askedAt + game.limitMs;
     view.limitMs = game.limitMs;
@@ -478,6 +613,10 @@ function hostView(game) {
       view.answer = question.c;
       view.note = question.note || '';
       view.tally = tally(game, question);
+      if (FIRST_WINS.includes(round.kind)) {
+        const winner = game.winner && game.players.get(game.winner);
+        view.winner = winner ? winner.name : null;
+      }
     }
   }
   return view;
@@ -507,7 +646,7 @@ function playerView(game, playerToken) {
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
   };
   if (round) {
-    view.round = { name: round.name, kind: round.kind };
+    view.round = { name: round.name, kind: round.kind, firstWins: FIRST_WINS.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
@@ -520,6 +659,11 @@ function playerView(game, playerToken) {
     if (game.stage === 'reveal') {
       view.answer = question.c;
       view.correct = !!mineAnswer && mineAnswer.choice === question.c;
+      if (round && FIRST_WINS.includes(round.kind)) {
+        const winner = game.winner && game.players.get(game.winner);
+        view.winner = winner ? winner.name : null;
+        view.youWon = game.winner === playerToken;
+      }
     }
   }
   return view;
@@ -558,6 +702,7 @@ function askQuestion(game) {
   if (!round) return;
   game.stage = 'question';
   game.answers = new Map();
+  game.winner = null;
   game.limitMs = limitFor(game, round);
   game.askedAt = Date.now();
   for (const p of game.players.values()) p.last = null;
@@ -569,11 +714,23 @@ function revealAnswer(game) {
   clearTimer(game);
   const question = currentQuestion(game);
   if (!question || game.stage !== 'question') return;
+  const firstWins = FIRST_WINS.includes((currentRound(game) || {}).kind);
 
   for (const [playerToken, answer] of game.answers) {
     const player = game.players.get(playerToken);
     if (!player) continue;
-    if (answer.choice === question.c) {
+    if (firstWins) {
+      // One guess each, and only the first right one scores: the lot.
+      if (playerToken === game.winner) {
+        const points = BASE_POINTS + SPEED_POINTS;
+        player.score += points;
+        player.streak += 1;
+        player.last = { correct: true, points, streak: player.streak, first: true };
+      } else {
+        player.streak = 0;
+        player.last = { correct: false, points: 0, streak: 0 };
+      }
+    } else if (answer.choice === question.c) {
       const elapsed = Math.max(0, answer.at - game.askedAt);
       const remaining = Math.max(0, 1 - elapsed / game.limitMs);
       const points = BASE_POINTS + Math.round(SPEED_POINTS * remaining);
@@ -681,6 +838,13 @@ function playerAnswer(game, playerToken, body) {
   if (at > game.askedAt + game.limitMs + 1500) return { error: 'Time is up.' };
   game.answers.set(playerToken, { choice, at });
 
+  // First right answer wins: that ends the question on the spot.
+  if (FIRST_WINS.includes((currentRound(game) || {}).kind) && choice === question.c) {
+    game.winner = playerToken;
+    revealAnswer(game);
+    return { ok: true, choice };
+  }
+
   // Everyone in: go straight to the reveal rather than waiting out the clock.
   if (game.answers.size >= game.players.size && game.players.size > 0) {
     setTimeout(() => revealAnswer(game), 350);
@@ -734,6 +898,31 @@ function readBody(req, limit) {
     });
     req.on('error', reject);
   });
+}
+
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0, tooBig = false;
+    req.on('data', (chunk) => {
+      if (tooBig) return;
+      size += chunk.length;
+      if (size > limit) { tooBig = true; chunks.length = 0; return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => tooBig ? reject(new Error('too large')) : resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+// What kind of picture is this, going by its first bytes rather than by
+// what the upload claims to be.
+function imageType(buf) {
+  if (buf.length < 16) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a) return 'image/png';
+  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
 }
 
 // A POST must come from a Quizmass page, not from some other site that
@@ -945,10 +1134,55 @@ async function route(req, res) {
       catch (e) { return sendJson(res, 400, { error: 'Could not read those questions.' }); }
       const checked = tidyBank(input);
       if (checked.error) return sendJson(res, 400, { error: checked.error });
+      // Photos must be your own uploads. Ones no question shows any more
+      // are thrown away, once they are old enough not to be mid-upload.
+      const used = imagesIn(checked.bank);
+      const mine = await store.listBlobs(me.id);
+      for (const id of used) {
+        if (!mine.some((b) => b.id === id)) return sendJson(res, 400, { error: 'One of those photos has gone. Add it again.' });
+      }
       await store.set('bank:' + me.id, checked.bank);
+      for (const blob of mine) {
+        if (!used.has(blob.id) && Date.now() - blob.created > 60 * 60 * 1000) await store.deleteBlob(blob.id);
+      }
       return sendJson(res, 200, checked.bank);
     }
     return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
+  // ---- Photos for the photo rounds: yours alone -------------------------
+  if (method === 'POST' && pathname === '/api/image') {
+    let data;
+    try { data = await readRaw(req, IMAGE_MAX_BYTES); }
+    catch (e) { return sendJson(res, 413, { error: 'That photo is too big to keep.' }); }
+    const type = imageType(data);
+    if (!type) return sendJson(res, 400, { error: 'That is not a photo Quizmass can show. Use a JPEG or PNG.' });
+    if ((await store.listBlobs(me.id)).length >= IMAGES_EACH) {
+      return sendJson(res, 409, { error: 'You have ' + IMAGES_EACH + ' photos saved. Delete some photo questions first.' });
+    }
+    const id = crypto.randomBytes(12).toString('hex');
+    await store.putBlob(id, me.id, type, data);
+    return sendJson(res, 200, { id });
+  }
+  const imageMatch = pathname.match(/^\/api\/image\/([a-f0-9]{24})$/);
+  if (method === 'GET' && imageMatch) {
+    const blob = await store.getBlob(imageMatch[1]);
+    if (!blob || blob.owner !== me.id) return sendJson(res, 404, { error: 'No such photo.' });
+    res.writeHead(200, {
+      'Content-Type': blob.type,
+      'Content-Length': blob.data.length,
+      'Cache-Control': 'private, max-age=86400',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(blob.data);
+  }
+
+  // ---- Ready-made questions to say yes or no to --------------------------
+  if (method === 'GET' && pathname === '/api/suggest') return sendJson(res, 200, SUGGESTIONS);
+
+  // ---- A TikTok link: which video is it? ---------------------------------
+  if (method === 'GET' && pathname === '/api/tiktok') {
+    return sendJson(res, 200, await checkTikTok(url.searchParams.get('url') || ''));
   }
 
   // ---- Is this YouTube video there, and may it play on other sites? -----
@@ -1151,4 +1385,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, ready, store, games, createGame, hostConfig, QUIZ, tidyBank, roundsFor, santaDraw, people, ensurePeople };
+module.exports = { server, ready, store, games, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
