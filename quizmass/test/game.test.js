@@ -375,10 +375,10 @@ function fetchBytes(urlPath, who) {
   // --- game types and pace --------------------------------------------------
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
-  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 6));
+  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 8));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 4));
   check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 7));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 15));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 17));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -444,7 +444,7 @@ function fetchBytes(urlPath, who) {
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 5);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 7);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 9);
     assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 7);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
@@ -496,7 +496,7 @@ function fetchBytes(urlPath, who) {
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
     assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 5);
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 6);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 8);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
   const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
@@ -531,7 +531,7 @@ function fetchBytes(urlPath, who) {
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 8);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 6);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 8);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 4);
   });
   check('setup lists the five names for the answer chips', () =>
@@ -1027,6 +1027,188 @@ function fetchBytes(urlPath, who) {
   const realBuzz = await post('/api/action', { pin: realGame.body.pin, token: realSeat, action: 'buzz' });
   check('on a real-buzzers night the phones do not buzz', () => assert.strictEqual(realBuzz.status, 409));
 
+  telly.close(); remote.close();
+  for (const id of Object.keys(phones)) phones[id].close();
+  })();
+
+  // --- beat the intro and the slow reveal ----------------------------------
+  await (async () => {
+  const photoId = (await upload(png, isla)).body.id;
+  const bank = { rounds: [
+    { name: 'Name That Tune', kind: 'intro', questions: [
+      { song: { title: 'Last Christmas', artist: 'Wham!' } },
+      { song: { title: 'Stay Another Day', artist: 'East 17' }, a: ['Stay Another Day'], note: 'Christmas number one in 1994.' }] },
+    { name: 'Who Is It?', kind: 'reveal', questions: [
+      { q: 'Who is this?', a: ['Grandad'], image: { id: photoId } },
+      { q: 'Where is this?', a: ['Cornwall'], image: { id: photoId, fx: 'zoom', x: 0.3, y: 0.4, zoom: 5 } }] }
+  ] };
+  const saved = await post('/api/bank', bank, isla);
+  const kept = (await get('/api/bank', isla)).body;
+  check('an intro is answered by its song, and a slow reveal keeps how it starts', () => {
+    assert.strictEqual(saved.status, 200);
+    assert.strictEqual(kept.rounds[0].topic, 'music');
+    assert.strictEqual(kept.rounds[0].questions[0].q, 'Beat the intro');
+    assert.deepStrictEqual(kept.rounds[0].questions[0].a, ['Last Christmas by Wham!']);
+    assert.deepStrictEqual(kept.rounds[0].questions[1].a, ['Stay Another Day']);
+    assert.deepStrictEqual(kept.rounds[1].questions[0].image, { id: photoId });
+    assert.deepStrictEqual(kept.rounds[1].questions[1].image, { id: photoId, fx: 'zoom', x: 0.3, y: 0.4, zoom: 5 });
+  });
+  const noSong = await post('/api/bank', { rounds: [{ name: 'x', kind: 'intro', questions: [{ q: 'What is it?', a: ['A song'] }] }] }, isla);
+  const noPhoto = await post('/api/bank', { rounds: [{ name: 'x', kind: 'reveal', questions: [{ q: 'Who?', a: ['Me'] }] }] }, isla);
+  const noAnswer = await post('/api/bank', { rounds: [{ name: 'x', kind: 'reveal', questions: [{ q: 'Who?', image: { id: photoId } }] }] }, isla);
+  check('an intro with no song, and a slow reveal with no photo or no answer, are refused', () => {
+    assert.strictEqual(noSong.status, 400);
+    assert.strictEqual(noPhoto.status, 400);
+    assert.strictEqual(noAnswer.status, 400);
+  });
+  check('the built-in carols all have a tune to play', () => {
+    const carols = QUIZ.rounds.find((r) => r.id === 'beat-the-intro-carols');
+    assert.strictEqual(carols.kind, 'intro');
+    assert.strictEqual(carols.questions.length, 10);
+    for (const q of carols.questions) assert.ok(QUIZ.tunes[q.tune].notes.length >= 12, q.tune);
+  });
+
+  const g = await post('/api/host', { type: 'own', buzzers: 'phone' }, isla);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seats = {};
+  for (const [id, cookie] of [['dan', dan], ['sonia', sonia], ['autumn', autumn]]) seats[id] = (await post('/api/join', { pin }, cookie)).body.token;
+  const rTok = (await post('/api/remote', { pin }, isla)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok);
+  const phones = {};
+  for (const id of Object.keys(seats)) phones[id] = stream(pin, seats[id]);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const cues = () => telly.others.filter((e) => e.event === 'cue').map((e) => e.data.cue);
+  await wait(120);
+
+  await act(rTok, { action: 'startRound', round: 0 });
+  await wait(100);
+  check('an intro goes up unplayed, worth a thousand, and the phones are told nothing', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.kind, 'intro');
+    assert.strictEqual(v.round.hosted, true);
+    assert.strictEqual(v.deadline, null);
+    assert.strictEqual(v.intro.step, -1);
+    assert.deepStrictEqual(v.intro.steps.map((x) => x.points), [1000, 800, 600, 400, 200]);
+    assert.ok(!JSON.stringify(phones.dan.latest()).includes('Christmas'));
+    assert.strictEqual(remote.latest().secret.answerText, 'Last Christmas by Wham!');
+  });
+  const early = await act(seats.dan, { action: 'buzz' });
+  const notReveal = await act(rTok, { action: 'hold', on: true });
+  check('nobody can buzz before it has played, and there is no picture to hold', () => {
+    assert.strictEqual(early.status, 409);
+    assert.strictEqual(notReveal.status, 409);
+  });
+  await act(rTok, { action: 'clip' });
+  await act(rTok, { action: 'clip' });
+  await wait(80);
+  check('the first play is one second, and playing it again costs nothing', () => {
+    assert.deepStrictEqual(cues(), ['intro:0', 'intro:0']);
+    assert.strictEqual(telly.latest().intro.step, 0);
+    assert.strictEqual(phones.dan.latest().intro.worth, 1000);
+    assert.strictEqual(remote.others.length, 0);
+  });
+  await act(rTok, { action: 'clip', more: true });
+  await act(seats.dan, { action: 'buzz' });
+  const whileBuzzed = await act(rTok, { action: 'clip', more: true });
+  await act(rTok, { action: 'judge', right: false });
+  await act(rTok, { action: 'clip', more: true });
+  await wait(80);
+  check('more of the song is worth less, and it waits while someone is answering', () => {
+    assert.strictEqual(whileBuzzed.status, 409);
+    assert.deepStrictEqual(cues().slice(2), ['intro:1', 'intro:2']);
+    assert.strictEqual(telly.latest().intro.worth, 600);
+    assert.strictEqual(phones.dan.latest().buzz.youOut, true);
+  });
+  await act(seats.sonia, { action: 'buzz' });
+  await act(rTok, { action: 'judge', right: true });
+  await wait(80);
+  check('getting it from four seconds scores six hundred', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(telly.latest().winner, 'Sonia');
+    assert.strictEqual(telly.latest().answerText, 'Last Christmas by Wham!');
+    assert.strictEqual(phones.sonia.latest().you.score, 600);
+    assert.strictEqual(phones.sonia.latest().youWon, true);
+    assert.strictEqual(phones.dan.latest().answerText, 'Last Christmas by Wham!');
+    assert.strictEqual(phones.dan.latest().you.score, 0);
+  });
+  await act(rTok, { action: 'next' });
+  for (let i = 0; i < 5; i++) await act(rTok, { action: 'clip', more: i > 0 });
+  const tooFar = await act(rTok, { action: 'clip', more: true });
+  await wait(80);
+  check('the song stops growing at fifteen seconds', () => {
+    assert.strictEqual(telly.latest().intro.step, 4);
+    assert.strictEqual(telly.latest().intro.worth, 200);
+    assert.strictEqual(tooFar.status, 409);
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  check('nobody getting it scores nothing', () => {
+    assert.strictEqual(telly.latest().winner, null);
+    assert.strictEqual(phones.sonia.latest().you.score, 600);
+  });
+  await act(rTok, { action: 'next' });
+
+  // The slow reveal. The test winds the clock on instead of waiting.
+  await act(rTok, { action: 'startRound', round: 1 });
+  await wait(100);
+  const game = app.games.get(pin);
+  check('a slow reveal starts hidden and worth a thousand', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.kind, 'reveal');
+    assert.deepStrictEqual(v.question.image, { id: photoId });
+    assert.strictEqual(v.reveal.ms, 35000);
+    assert.strictEqual(v.reveal.running, true);
+    assert.strictEqual(v.reveal.worth, 1000);
+    assert.ok(!JSON.stringify(v).includes('Grandad'));
+    assert.strictEqual(remote.latest().secret.answerText, 'Grandad');
+  });
+  game.rv.since = Date.now() - 17500;
+  await act(seats.dan, { action: 'buzz' });
+  await wait(80);
+  const half = telly.latest().reveal;
+  check('a buzz stops the picture where it is, half way and worth 650', () => {
+    assert.strictEqual(half.running, false);
+    assert.ok(half.done >= 17500 && half.done < 18500, String(half.done));
+    assert.strictEqual(half.worth, 650);
+  });
+  const heldWhileBuzzed = await act(rTok, { action: 'hold', on: false });
+  await act(rTok, { action: 'judge', right: false });
+  await wait(80);
+  check('a wrong answer sets it clearing again', () => {
+    assert.strictEqual(heldWhileBuzzed.status, 409);
+    assert.strictEqual(telly.latest().reveal.running, true);
+    assert.deepStrictEqual(telly.latest().buzz.out.length, 1);
+  });
+  await act(rTok, { action: 'hold', on: true });
+  await wait(80);
+  const held = telly.latest().reveal;
+  await act(rTok, { action: 'hold', on: false });
+  await wait(80);
+  check('the host can hold the picture and let it carry on', () => {
+    assert.strictEqual(held.running, false);
+    assert.strictEqual(telly.latest().reveal.running, true);
+  });
+  game.rv.done = 30000; game.rv.since = Date.now();
+  await act(seats.autumn, { action: 'buzz' });
+  await act(rTok, { action: 'judge', right: true });
+  await wait(80);
+  check('a late right answer scores what the picture was worth by then', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(telly.latest().winner, 'Autumn');
+    assert.strictEqual(phones.autumn.latest().you.score, 400);
+    assert.strictEqual(phones.autumn.latest().answerText, 'Grandad');
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  game.rv.since = Date.now() - 60000;
+  await act(seats.dan, { action: 'buzz' });
+  await act(rTok, { action: 'judge', right: true });
+  await wait(80);
+  check('a close-up reveal sends where to start, and a clear picture is still worth 300', () => {
+    assert.deepStrictEqual(telly.latest().question.image, { id: photoId, fx: 'zoom', x: 0.3, y: 0.4, zoom: 5 });
+    assert.strictEqual(telly.latest().reveal.done, 35000);
+    assert.strictEqual(phones.dan.latest().you.score, 300);
+  });
   telly.close(); remote.close();
   for (const id of Object.keys(phones)) phones[id].close();
   })();

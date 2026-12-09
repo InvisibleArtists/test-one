@@ -88,6 +88,21 @@
   .qbody.media .options { grid-template-columns: 1fr; align-content: center; }
   .qbody.media .timer { grid-column: 1 / -1; }
 
+  /* A slow reveal has no answers to stand beside it, so the words do and the
+     picture gets the room. */
+  .qbody.media.solo { grid-template-columns: minmax(0, 1fr); --media-h: clamp(170px, calc(100vh - 372px), 66vh); }
+  .qbody.media.solo .screen {
+    display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: 1fr repeat(6, auto) 1fr;
+    column-gap: clamp(16px, 2.4vw, 34px); row-gap: 12px; justify-items: center; align-items: center;
+  }
+  .qbody.media.solo .photobox { grid-column: 1; grid-row: 1 / -1; }
+  .qbody.media.solo .qtext { grid-column: 2; grid-row: 2; font-size: clamp(1.5rem, 3vw, 2.4rem); }
+  .qbody.media.solo .firstline { grid-column: 2; grid-row: 3; }
+  .qbody.media.solo .buzzline { grid-column: 2; grid-row: 4; }
+  .qbody.media.solo .worth { grid-column: 2; grid-row: 5; }
+  .qbody.media.solo .bigans { grid-column: 2; grid-row: 6; }
+  .qbody.media.solo .answernote { grid-column: 2; grid-row: 7; }
+
   .tunebox { display: flex; flex-direction: column; align-items: center; gap: 14px; }
   .playbtn {
     width: clamp(96px, 14vw, 136px); height: clamp(96px, 14vw, 136px); border-radius: 50%;
@@ -239,7 +254,22 @@
     position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
     transition: transform 1.5s cubic-bezier(.2, .7, .2, 1);
   }
+  .pframe img { transition: transform 1.5s cubic-bezier(.2, .7, .2, 1), filter 1.2s ease; }
   .pframe img.snap { transition: none; }
+  /* ---- beat the intro, and the slow reveal ---- */
+  .introbox { display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 1.8vh, 16px); width: 100%; }
+  .steps { display: flex; gap: clamp(6px, 1vw, 12px); flex-wrap: wrap; justify-content: center; }
+  .step { min-width: clamp(78px, 10vw, 132px); padding: clamp(8px, 1.4vh, 14px) 10px; border-radius: 16px; border: 3px solid var(--line); background: var(--panel); text-align: center; color: var(--muted); }
+  .step b { display: block; font-family: var(--font-display); font-weight: 400; font-size: clamp(1.4rem, 3vw, 2.4rem); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .step small { font-weight: 800; font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; }
+  .step.done { opacity: .4; }
+  .step.now { border-color: var(--mustard); color: var(--bulb); background: #3a2414; box-shadow: 0 0 0 5px rgba(232, 116, 42, .28); }
+  .steps.playing .step.now { animation: stepglow .6s ease-in-out infinite alternate; }
+  @keyframes stepglow { from { box-shadow: 0 0 0 5px rgba(232, 116, 42, .28); } to { box-shadow: 0 0 0 9px rgba(255, 215, 122, .5), 0 0 34px rgba(255, 215, 122, .5); } }
+  .worth { font-weight: 800; color: var(--muted); text-align: center; font-size: clamp(1rem, 1.8vw, 1.3rem); }
+  .worth b { font-family: var(--font-display); font-weight: 400; font-size: 1.9em; color: var(--bulb); margin-left: .3em; font-variant-numeric: tabular-nums; }
+  .clearbar { width: min(100%, 460px); height: 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+  .clearbar i { display: block; height: 100%; width: 0; background: var(--teal-hi); }
   .firstline { font-weight: 800; color: var(--muted); text-align: center; }
   .firstline.won { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.4rem, 3vw, 2.2rem); color: var(--bulb); }
   .pedit { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
@@ -351,6 +381,7 @@
   @media (max-width: 820px) {
     .lobby, .setup, .editor { grid-template-columns: 1fr; }
     .qbody.media { display: flex; --media-h: 40vh; }
+    .qbody.media.solo .screen { display: flex; }
     .options { grid-template-columns: 1fr; }
     .types, .choices.three { grid-template-columns: 1fr; }
     .choices.four { grid-template-columns: 1fr 1fr; }
@@ -469,6 +500,8 @@
               <label class="choice"><input type="radio" name="round-kind" value="hair"><span>Whose hair?</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="buzz"><span>Buzzers</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="survey"><span>Top answers</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="intro"><span>Beat the intro</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="reveal"><span>Slow reveal</span></label>
             </div>
           </div>
           <div class="field" style="flex:1 1 100%">
@@ -533,6 +566,13 @@
             <div class="row" style="align-items:center;gap:12px">
               <label class="btn filebtn"><span id="p-pick">Choose a photo</span><input id="p-file" type="file" accept="image/*" aria-label="Choose a photo"></label>
               <span class="muted small" id="p-status" role="status"></span>
+            </div>
+            <div class="field hidden" id="p-fx-field">
+              <label>How it starts</label>
+              <div class="choices four" role="radiogroup" aria-label="How the photo starts">
+                <label class="choice"><input type="radio" name="p-fx" value="blur" checked><span>Blurred</span></label>
+                <label class="choice"><input type="radio" name="p-fx" value="zoom"><span>Close up</span></label>
+              </div>
             </div>
             <div class="pedit hidden" id="p-edit">
               <div class="pframe" id="p-full"><img id="p-img" alt="The photo you chose"><span class="pmark hidden" id="p-mark"></span></div>
@@ -664,11 +704,17 @@
         </div>
         <p class="songhint" id="lyric-hint">&nbsp;</p>
       </div>
+      <div class="introbox hidden" id="introbox">
+        <div class="steps" id="intro-steps"></div>
+        <p class="songhint" id="intro-hint">&nbsp;</p>
+      </div>
       <div class="photobox hidden" id="photobox">
         <div class="pframe" id="pframe"><img id="pimg" class="snap" alt=""></div>
+        <div class="clearbar hidden" id="clearbar" aria-hidden="true"><i id="clearbar-fill"></i></div>
       </div>
       <p class="firstline hidden" id="firstline"></p>
       <p class="buzzline hidden" id="buzzline" aria-live="polite"></p>
+      <p class="worth hidden" id="worth">Worth<b id="worth-n">1000</b></p>
       <p class="bigans hidden" id="bigans"></p>
       <p class="answernote hidden" id="answernote"></p>
       </div>
@@ -739,7 +785,7 @@
   "use strict";
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
-  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers" };
+  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -807,6 +853,8 @@
 
   function cue(what) {
     var named = { tune: "btn-tune", vplay: "btn-vplay", von: "btn-von", lplay: "btn-lplay", lon: "btn-lon" };
+    var intro = /^intro:(\d+)$/.exec(what);
+    if (intro) return playIntro(Number(intro[1]));
     var clip = /^song:(\d+)$/.exec(what);
     var target = clip ? el("cliprow").querySelector('[data-ms="' + clip[1] + '"]') : named[what] ? el(named[what]) : null;
     // Only a button that is on show right now.
@@ -823,6 +871,7 @@
 
   /* ---------- rendering ---------- */
   function show(which) {
+    if (which !== "play") stopClearing();
     ["setup", "editor", "lobby", "play", "survey", "scores"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
@@ -866,7 +915,7 @@
       x: sv ? sv.x : 0,
       strikes: sv ? sv.strikes : 0,
       phase: sv ? sv.phase : "",
-      won: sv && sv.awarded ? sv.awarded.team || "nobody" : (live && st.stage === "reveal" && st.round.kind === "buzz" && st.winner) || null
+      won: sv && sv.awarded ? sv.awarded.team || "nobody" : (live && st.stage === "reveal" && st.round.hosted && st.round.kind !== "survey" && st.winner) || null
     };
   }
   function noises(was, now) {
@@ -963,7 +1012,7 @@
       add(card, "span", "t", r.name);
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
-      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams" }[r.kind];
+      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal" }[r.kind];
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
       if (r.own) {
@@ -1014,26 +1063,36 @@
     var isSong = kind === "song" && !!q.song;
     var isVideo = kind === "video" && !!q.video;
     var isLyric = kind === "lyric" && !!q.song;
-    var isPhoto = (kind === "photo" || kind === "hair") && !!q.image;
+    var isIntro = kind === "intro", isReveal = kind === "reveal";
+    var isPhoto = (kind === "photo" || kind === "hair" || isReveal) && !!q.image;
     var firstWins = !!state.round.firstWins;
-    var isBuzz = kind === "buzz";
+    var isBuzz = kind === "buzz" || isIntro || isReveal;
     var b = state.buzz || { buzzed: null, out: [] };
     el("answered-n").parentNode.classList.toggle("hidden", isBuzz);
     el("options").classList.toggle("hidden", isBuzz);
     el("buzzline").classList.toggle("hidden", !isBuzz);
     el("bigans").classList.toggle("hidden", !(isBuzz && revealed));
-    el("buzzrow").classList.toggle("hidden", !isBuzz || revealed);
+    el("buzzrow").classList.toggle("hidden", !isBuzz || (revealed && !isIntro));
+    el("introbox").classList.toggle("hidden", !isIntro);
+    el("worth").classList.toggle("hidden", !(isIntro || isReveal) || revealed);
+    el("clearbar").classList.toggle("hidden", !isReveal || revealed);
+    // The music stops the moment somebody has the floor.
+    var floor = b.buzzed ? b.buzzed.id : null;
+    if (isIntro && floor && floor !== lastFloor) { Tunes.stop(); QMSpotify.pause(); }
+    lastFloor = floor;
     if (isBuzz) {
       var outNames = state.players.filter(function (p) { return b.out.indexOf(p.id) >= 0; }).map(function (p) { return p.name; });
       var loud = revealed ? !!state.winner : !!b.buzzed;
       var words = revealed ? (state.winner ? state.winner + " got it!" : "Nobody got it")
         : b.buzzed ? b.buzzed.name + "!"
-        : "Fingers on buzzers" + (outNames.length ? ". Out of this one: " + outNames.join(", ") : "");
+        : (isIntro && state.intro.step < 0 ? "Fingers on buzzers. Here it comes"
+          : isReveal ? "Buzz when you know who, or what, it is" : "Fingers on buzzers") +
+          (outNames.length ? ". Out of this one: " + outNames.join(", ") : "");
       // Only restart the pop when the words change.
       if (el("buzzline").textContent !== words) el("buzzline").textContent = words;
       el("buzzline").classList.toggle("loud", loud);
       el("bigans").textContent = revealed ? state.answerText : "";
-      drawBuzzRow(b);
+      drawBuzzRow(b, kind, revealed);
     }
     el("tunebox").classList.toggle("hidden", !isTune);
     el("songbox").classList.toggle("hidden", !isSong);
@@ -1042,13 +1101,21 @@
     el("photobox").classList.toggle("hidden", !isPhoto);
     el("qtext").classList.toggle("withclip", isVideo || isPhoto);
     el("qtext").parentNode.parentNode.classList.toggle("media", isVideo || isPhoto);
+    el("qtext").parentNode.parentNode.classList.toggle("solo", isReveal && isPhoto);
     if (fresh) {
       QMSpotify.pause();
       stopVideo();
       if (isSong || isLyric) songReady(q.song, isLyric);
       if (isVideo) videoReady(q.video);
       if (isPhoto) photoReady(q.image, kind === "hair");
+      if (isIntro) introReady(q);
     }
+    if (isIntro) {
+      drawIntro(q, revealed);
+      el("worth-n").textContent = state.intro.worth;
+      if (revealed && /^(Listen…|Know it\? Buzz in\.)$/.test(el("intro-hint").textContent)) songHint("");
+    }
+    if (isReveal && isPhoto) clearing(q.image, revealed); else stopClearing();
     // The close-up pulls back to the whole photo once the answer is out.
     if (isPhoto && revealed) el("pimg").style.transform = "scale(1)";
     el("firstline").classList.toggle("hidden", !firstWins);
@@ -1119,9 +1186,27 @@
     btn.addEventListener("click", function () { act(payload); });
     return btn;
   }
-  function drawBuzzRow(b) {
+  function drawBuzzRow(b, kind, revealed) {
     var row = el("buzzrow");
     row.textContent = "";
+    if (kind === "intro" && revealed) {
+      var on = add(row, "button", "btn", "▶ Play more of it");
+      on.type = "button";
+      on.addEventListener("click", function () { playIntro(99); });
+      return;
+    }
+    if (kind === "intro" && !b.buzzed) {
+      var it = state.intro, next = it.steps[it.step + 1];
+      if (it.step < 0) handButton(row, "▶ Play the first " + introLabel(state.question, 0, it.steps[0].ms), "yes", { action: "clip" });
+      else {
+        handButton(row, "▶ Again", "", { action: "clip" });
+        if (next) handButton(row, "▶ More (worth " + next.points + ")", "", { action: "clip", more: true });
+      }
+    }
+    if (kind === "reveal" && !b.buzzed) {
+      var rv = state.reveal;
+      if (rv.done < rv.ms) handButton(row, rv.running ? "Hold it there" : "Carry on", "", { action: "hold", on: rv.running });
+    }
     if (b.buzzed) {
       add(row, "span", "lbl", b.buzzed.name + ":");
       handButton(row, "✓ Right", "yes", { action: "judge", right: true });
@@ -1535,33 +1620,38 @@
   }
 
   // Each way of playing has its own fields in the question form.
-  var ASKS = { song: "What’s that song?", video: "Which film is this from?", photo: "Who is this?", hair: "Whose hair is this?" };
+  var ASKS = { song: "What’s that song?", video: "Which film is this from?", photo: "Who is this?", hair: "Whose hair is this?", intro: "Beat the intro", reveal: "Who is this?" };
   function drawMode() {
     var kind = current().kind;
     var song = kind === "song", video = kind === "video", lyric = kind === "lyric";
-    var hair = kind === "hair", photo = kind === "photo" || hair;
-    el("song-fields").classList.toggle("hidden", !(song || lyric));
+    var intro = kind === "intro", reveal = kind === "reveal";
+    var closeUp = reveal && radioValue("p-fx") === "zoom";
+    var hair = kind === "hair", photo = kind === "photo" || hair || reveal;
+    el("song-fields").classList.toggle("hidden", !(song || lyric || intro));
     el("s-stop-field").classList.toggle("hidden", !lyric);
     el("btn-s-answer").classList.toggle("hidden", !song);
     el("btn-s-test").textContent = lyric ? "Hear it" : "Hear 2 seconds";
     el("s-help").textContent = lyric
       ? "Optional: to play the song up to the line, type it here and say where to start and stop. Leave it blank to just show the words."
+      : intro ? "Type the song, and where its intro starts if that is not the very beginning. The telly plays 1 second, then 2, 4, 8 and 15. The less they hear, the more it is worth. The song is the answer."
       : "Type the song and Quizmass finds it on Spotify when you play. The phones never see it.";
     el("video-fields").classList.toggle("hidden", !video);
     if (!video) stopPreview();
     el("photo-fields").classList.toggle("hidden", !photo);
-    el("p-zoomside").classList.toggle("hidden", !hair);
-    el("p-mark").classList.toggle("hidden", !hair);
-    el("p-full").classList.toggle("aim", hair);
+    el("p-fx-field").classList.toggle("hidden", !reveal);
+    el("p-zoomside").classList.toggle("hidden", !(hair || closeUp));
+    el("p-mark").classList.toggle("hidden", !(hair || closeUp));
+    el("p-full").classList.toggle("aim", hair || closeUp);
     el("photo-help").textContent = hair
       ? "Choose a photo, then tap the hair and set the zoom. The telly shows only the close-up, and the first right answer wins. Then it pulls back to the whole photo."
+      : reveal ? "Choose a photo. On the telly it starts as a blur, or very close up, and slowly clears. First to buzz with the right answer wins, and the sooner they get it the more it is worth."
       : "Choose a photo. It shows on the telly only: phones never see it, and nobody else can open it.";
     el("name-chips").classList.toggle("hidden", !photo);
     el("suggest-row").classList.toggle("hidden", kind !== "quiz");
-    var buzz = kind === "buzz", survey = kind === "survey";
+    var buzz = kind === "buzz" || reveal, survey = kind === "survey";
     el("buzz-fields").classList.toggle("hidden", !buzz);
     el("survey-fields").classList.toggle("hidden", !survey);
-    el("answers-field").classList.toggle("hidden", buzz || survey);
+    el("answers-field").classList.toggle("hidden", buzz || survey || intro);
     el("q-label").textContent = lyric ? "The line, up to where they take over" : ASKS[kind] ? "Question (optional)" : "Question";
     el("q-text").placeholder = lyric ? "“Daisy, Daisy, give me your answer, do…”"
       : survey ? "Name something Dad says every Christmas"
@@ -1615,8 +1705,12 @@
     el("p-zimg").style.transform = "scale(" + photo.zoom + ")";
     el("p-zoom").value = photo.zoom;
   }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="p-fx"]'), function (box) {
+    box.addEventListener("change", function () { drawMode(); placeZoom(); });
+  });
   el("p-full").addEventListener("click", function (ev) {
-    if (current().kind !== "hair" || !photo) return;
+    var aiming = current().kind === "hair" || (current().kind === "reveal" && radioValue("p-fx") === "zoom");
+    if (!aiming || !photo) return;
     var box = el("p-full").getBoundingClientRect();
     var unit = function (n) { return Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000; };
     photo.x = unit((ev.clientX - box.left) / box.width);
@@ -1888,7 +1982,7 @@
       }
       round.kind = box.value;
       // Until the host says otherwise, songs are music and clips are film.
-      if (!round.topicPicked) round.topic = { song: "music", lyric: "music", video: "film" }[box.value] || round.topic;
+      if (!round.topicPicked) round.topic = { song: "music", lyric: "music", intro: "music", video: "film" }[box.value] || round.topic;
       closeSuggest();
       drawEditor();
       resetForm();
@@ -2007,7 +2101,7 @@
     el("q-text").value = "";
     el("q-note").value = "";
     el("s-title").value = ""; el("s-artist").value = ""; el("s-start").value = ""; el("s-stop").value = ""; el("s-status").textContent = "";
-    photo = null; el("p-status").textContent = ""; drawPhoto();
+    photo = null; el("p-status").textContent = ""; pickRadio("p-fx", "blur"); drawPhoto();
     el("v-link").value = ""; el("v-start").value = ""; el("v-end").value = ""; el("v-status").textContent = "";
     el("v-preview-frame").classList.add("hidden"); stopPreview();
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
@@ -2027,6 +2121,7 @@
     el("q-text").value = q.q === ASKS[current().kind] ? "" : q.q;
     photo = q.image ? { id: q.image.id, x: q.image.x == null ? 0.5 : q.image.x, y: q.image.y == null ? 0.25 : q.image.y, zoom: q.image.zoom || 4 } : null;
     el("p-status").textContent = "";
+    pickRadio("p-fx", q.image && q.image.fx === "zoom" ? "zoom" : "blur");
     drawPhoto();
     el("v-link").value = !q.video ? "" : q.video.site === "tiktok" ? "https://www.tiktok.com/@_/video/" + q.video.id : "https://youtu.be/" + q.video.id;
     el("v-start").value = q.video ? clock(q.video.start) : "";
@@ -2041,12 +2136,13 @@
     el("s-status").textContent = "";
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     var kind = current().kind;
-    for (var i = 0; i < 4; i++) el("ans-" + i).value = (kind !== "buzz" && q.a && q.a[i]) || "";
+    var spoken = kind === "buzz" || kind === "intro" || kind === "reveal";
+    for (var i = 0; i < 4; i++) el("ans-" + i).value = (!spoken && q.a && q.a[i]) || "";
     for (var k = 0; k < 8; k++) {
       el("bt-" + k).value = q.board && q.board[k] ? q.board[k].t : "";
       el("bp-" + k).value = q.board && q.board[k] ? q.board[k].p : "";
     }
-    el("b-answer").value = kind === "buzz" && q.a ? q.a[0] : "";
+    el("b-answer").value = spoken && q.a ? q.a[0] : "";
     pickRadio("q-right", q.board ? null : String(q.c));
     el("q-error").classList.add("hidden");
     el("qform-title").textContent = (kind === "survey" ? "Edit board " : "Edit question ") + (index + 1);
@@ -2068,7 +2164,7 @@
     var kind = current().kind;
     var song = null;
     if (kind === "lyric" && !text) return problem("Type the line they have to finish.");
-    if (kind === "song" || (kind === "lyric" && el("s-title").value.trim())) {
+    if (kind === "song" || kind === "intro" || (kind === "lyric" && el("s-title").value.trim())) {
       var title = el("s-title").value.trim();
       if (!title) return problem("Type the song’s title, so Spotify can find it.");
       var start = parseClock(el("s-start").value);
@@ -2082,13 +2178,15 @@
         if (stop - start > 60) return problem("That plays for more than a minute. Start it nearer the line.");
         song.stop = stop;
       }
-      if (!text) text = ASKS.song;
+      if (!text) text = ASKS[kind] || ASKS.song;
     }
     var image = null;
-    if (kind === "photo" || kind === "hair") {
+    if (kind === "photo" || kind === "hair" || kind === "reveal") {
       if (uploading) return problem("The photo is still being saved. Try again in a moment.");
       if (!photo || !photo.id) return problem("Choose a photo first.");
-      image = kind === "hair" ? { id: photo.id, x: photo.x, y: photo.y, zoom: photo.zoom } : { id: photo.id };
+      var closeUp = kind === "reveal" && radioValue("p-fx") === "zoom";
+      image = kind === "hair" || closeUp ? { id: photo.id, x: photo.x, y: photo.y, zoom: photo.zoom } : { id: photo.id };
+      if (closeUp) image.fx = "zoom";
       if (!text) text = ASKS[kind];
     }
     var video = null;
@@ -2116,10 +2214,12 @@
       if (boardRows.error) return problem(boardRows.error);
       boardRows.rows.sort(function (x, y) { return y.p - x.p; });
       question = { q: text, board: boardRows.rows };
-    } else if (kind === "buzz") {
+    } else if (kind === "buzz" || kind === "reveal") {
       var said = el("b-answer").value.trim();
       if (!said) return problem("Type the answer, so you can judge what is shouted out.");
       question = { q: text, a: [said], c: 0 };
+    } else if (kind === "intro") {
+      question = { q: text, a: [song.title + (song.artist ? " by " + song.artist : "")], c: 0 };
     } else {
     var answers = [], right = null;
     var ticked = radioValue("q-right");
@@ -2160,7 +2260,12 @@
     if (!tune) { el("tune-hint").textContent = "That tune did not load. Hum it yourself."; return; }
     if (!Tunes.play(tune)) el("tune-hint").textContent = "This browser would not play audio.";
   });
-  Tunes.onChange(function (playing) { el("btn-tune").classList.toggle("playing", playing); });
+  Tunes.onChange(function (playing) {
+    el("btn-tune").classList.toggle("playing", playing);
+    if (!state || !state.round || state.round.kind !== "intro") return;
+    el("intro-steps").classList.toggle("playing", playing);
+    if (!playing && state.stage === "question" && el("intro-hint").textContent === "Listen…") songHint("Know it? Buzz in.");
+  });
 
   /* ---------- video clips ---------- */
   var tellies = {}, videoBusy = false;
@@ -2218,6 +2323,7 @@
     var img = el("pimg"), frame = el("pframe");
     img.classList.add("snap");
     img.style.visibility = "hidden";
+    img.style.filter = "";
     img.style.transformOrigin = closeUp ? (image.x * 100) + "% " + (image.y * 100) + "%" : "50% 50%";
     img.style.transform = closeUp ? "scale(" + image.zoom + ")" : "scale(1)";
     var src = "/api/image/" + image.id;
@@ -2232,12 +2338,113 @@
     if (img.getAttribute("src") === src && img.complete) shown(); else img.src = src;
   }
 
+  /* ---------- beat the intro ---------- */
+  var lastFloor = null;
+  // On the piano an intro grows by notes; from Spotify, by seconds.
+  var INTRO_NOTES = [3, 5, 8, 12, 0];
+  function introLabel(q, i, ms) {
+    if (q.tune) return INTRO_NOTES[i] ? INTRO_NOTES[i] + " notes" : "All of it";
+    return (ms / 1000) + (ms === 1000 ? " second" : " seconds");
+  }
+  function introReady(q) {
+    el("intro-steps").textContent = "";
+    el("intro-steps").classList.remove("playing");
+    if (q.tune) return songHint("A few notes at a time. The fewer you need, the more it is worth.");
+    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizmass. Hum it instead.", true);
+    if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the song.", true);
+    songHint("One second first. The less you hear, the more it is worth.");
+    QMSpotify.resolve(q.song).catch(function (e) { songHint(e.message, true); });
+  }
+  function drawIntro(q, revealed) {
+    var box = el("intro-steps"), it = state.intro;
+    it.steps.forEach(function (step, i) {
+      var chip = box.children[i];
+      if (!chip) {
+        chip = add(box, "div", "step", "");
+        add(chip, "b", "", String(step.points));
+        add(chip, "small", "", introLabel(q, i, step.ms));
+      }
+      chip.className = "step" + (i < it.step ? " done" : i === Math.max(0, it.step) && !revealed ? " now" : "");
+    });
+  }
+  // Play as much as step says: a cue from the remote, or a button here.
+  function playIntro(step) {
+    if (!state || !state.question || !state.round || state.round.kind !== "intro") return;
+    var q = state.question;
+    Tunes.stop();
+    if (q.tune) {
+      var tune = tunes[q.tune];
+      if (!tune) return songHint("That tune has gone missing.", true);
+      var n = INTRO_NOTES[step] || tune.notes.length;
+      if (Tunes.play({ tempo: tune.tempo, notes: tune.notes.slice(0, n) })) songHint("Listen…");
+      else songHint("This browser would not play audio.", true);
+      return;
+    }
+    if (!q.song) return;
+    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizmass. Hum it instead.", true);
+    if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the song.", true);
+    var ms = state.intro.steps[step] ? state.intro.steps[step].ms : 20000;
+    if (playingButton) playingButton.classList.remove("playing");
+    playingButton = el("intro-steps");
+    QMSpotify.playClip(q.song, ms).catch(function () {});
+  }
+
+  /* ---------- the slow reveal ---------- */
+  // The server says how far the picture has cleared and whether it is still
+  // going; between its messages the telly carries on by its own clock.
+  var clearState = null, clearFrame = null;
+  function clearing(image, revealed) {
+    var img = el("pimg");
+    if (revealed) {
+      stopClearing();
+      img.classList.remove("snap");
+      img.style.filter = "blur(0px)";
+      img.style.transform = "scale(1)";
+      return;
+    }
+    clearState = { rv: state.reveal, at: performance.now(), image: image };
+    clearPaint();
+    if (!clearFrame) clearFrame = requestAnimationFrame(clearTick);
+  }
+  function clearPaint() {
+    var c = clearState;
+    if (!c) return;
+    var done = c.rv.done + (c.rv.running ? performance.now() - c.at : 0);
+    var p = Math.min(1, Math.max(0, done / c.rv.ms)), left = 1 - p;
+    var img = el("pimg");
+    img.classList.add("snap");
+    if (c.image.fx === "zoom") {
+      img.style.transformOrigin = ((c.image.x == null ? 0.5 : c.image.x) * 100) + "% " + ((c.image.y == null ? 0.25 : c.image.y) * 100) + "%";
+      img.style.transform = "scale(" + (1 + ((c.image.zoom || 4) - 1) * Math.pow(left, 1.4)).toFixed(3) + ")";
+      img.style.filter = "none";
+    } else {
+      // Blur in proportion to the frame, so it is as hard on a big telly as a small one.
+      var most = Math.max(16, el("pframe").clientWidth * 0.09);
+      img.style.transformOrigin = "50% 50%";
+      img.style.transform = "scale(" + (1 + 0.08 * left).toFixed(3) + ")";
+      img.style.filter = "blur(" + (most * Math.pow(left, 1.25)).toFixed(1) + "px)";
+    }
+    el("clearbar-fill").style.width = (p * 100).toFixed(1) + "%";
+    el("worth-n").textContent = Math.round((c.rv.floor + (c.rv.top - c.rv.floor) * left) / 50) * 50;
+  }
+  function clearTick() {
+    clearFrame = null;
+    if (!clearState) return;
+    clearPaint();
+    clearFrame = requestAnimationFrame(clearTick);
+  }
+  function stopClearing() {
+    clearState = null;
+    if (clearFrame) cancelAnimationFrame(clearFrame);
+    clearFrame = null;
+  }
+
   /* ---------- song clips ---------- */
   var playingButton = null;
   // The song-clip round and the next-lyric round each have a line for this;
   // only one of them is ever on show.
   function songHint(text, bad) {
-    ["song-hint", "lyric-hint"].forEach(function (id) {
+    ["song-hint", "lyric-hint", "intro-hint"].forEach(function (id) {
       el(id).textContent = text || "\u00a0";
       el(id).classList.toggle("bad", !!bad);
     });
@@ -2278,7 +2485,10 @@
     if (what === "stopped") {
       if (playingButton) playingButton.classList.remove("playing");
       playingButton = null;
-      if (state && state.stage === "question") songHint(state.round && state.round.kind === "lyric" ? "So what comes next?" : "Again? Try a longer clip.");
+      if (state && state.stage === "question") {
+        var doing = state.round && state.round.kind;
+        songHint(doing === "lyric" ? "So what comes next?" : doing === "intro" ? "Know it? Buzz in." : "Again? Try a longer clip.");
+      }
     }
     if (what === "error") {
       if (playingButton) playingButton.classList.remove("playing");

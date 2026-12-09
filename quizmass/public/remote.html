@@ -98,7 +98,7 @@
   "use strict";
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
-  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers" };
+  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -184,10 +184,12 @@
     if (state.stage === "question" || state.stage === "reveal") {
       el("where").textContent = state.round.name;
       var kind = state.round.kind;
+      stopWorth();
       if (kind === "survey") board(main);
-      else if (kind === "buzz") buzzer(main);
+      else if (kind === "buzz" || kind === "intro" || kind === "reveal") buzzer(main);
       else question(main);
     } else {
+      stopWorth();
       el("where").textContent = state.stage === "lobby" ? "Between rounds" : state.stage === "final" ? "Final scores" : "End of the round";
       between(main);
     }
@@ -252,17 +254,58 @@
   }
 
   /* ----- on the buzzers ----- */
+  // Beat the intro: how much of the song each step plays.
+  var INTRO_NOTES = [3, 5, 8, 12, 0];
+  function introLabel(i) {
+    var step = state.intro.steps[i];
+    if (state.question.tune) return INTRO_NOTES[i] ? INTRO_NOTES[i] + " notes" : "all of it";
+    return (step.ms / 1000) + (step.ms === 1000 ? " second" : " seconds");
+  }
+  function introControls(main) {
+    var it = state.intro, next = it.steps[it.step + 1];
+    if (it.step < 0) {
+      main.appendChild(doing({ action: "clip" }, "btn-primary big", "▶ Play the first " + introLabel(0)));
+      main.appendChild(node("p", "muted small", "Worth " + it.steps[0].points + " to whoever gets it from that."));
+      return;
+    }
+    main.appendChild(node("p", "floor", "Played " + introLabel(it.step) + " · worth " + it.worth));
+    var row = node("div", "grid2");
+    row.appendChild(doing({ action: "clip" }, "big", "▶ Again"));
+    if (next) row.appendChild(doing({ action: "clip", more: true }, "big", "▶ More: " + introLabel(it.step + 1)));
+    main.appendChild(row);
+    if (next) main.appendChild(node("p", "muted small", "More drops it to " + next.points + " points."));
+  }
+  // Slow reveal: the worth falls while the picture clears, so keep it ticking here too.
+  var worthTimer = null;
+  function stopWorth() { if (worthTimer) clearInterval(worthTimer); worthTimer = null; }
+  function revealControls(main) {
+    var rv = state.reveal, at = Date.now();
+    var line = node("p", "floor", "");
+    function paint() {
+      var done = Math.min(rv.ms, rv.done + (rv.running ? Date.now() - at : 0));
+      var left = 1 - done / rv.ms;
+      var worth = Math.round((rv.floor + (rv.top - rv.floor) * left) / 50) * 50;
+      line.textContent = (done >= rv.ms ? "Fully clear" : rv.running ? "Clearing" : "Held") + " · worth " + worth;
+    }
+    paint();
+    main.appendChild(line);
+    if (rv.running) worthTimer = setInterval(paint, 500);
+    if (rv.done < rv.ms) main.appendChild(doing({ action: "hold", on: rv.running }, "big", rv.running ? "Hold it there" : "Carry on"));
+  }
+
   function buzzer(main) {
     var revealed = state.stage === "reveal", secret = state.secret || {}, b = state.buzz || { out: [] };
+    var kind = state.round.kind, intro = state.intro, rv = state.reveal;
     var card = node("div", "panel");
-    card.appendChild(progress("Question"));
+    card.appendChild(progress(kind === "intro" ? "Song" : kind === "reveal" ? "Picture" : "Question"));
     card.appendChild(node("p", "qtext", state.question.text));
     main.appendChild(card);
     main.appendChild(secretBox("The answer (only you can see this)", secret.answerText, secret.note));
 
     if (revealed) {
       main.appendChild(node("p", "floor", state.winner ? state.winner + " got it" : "Nobody got it"));
-      main.appendChild(doing({ action: "next" }, "btn-primary big", nextLabel("question")));
+      if (kind === "intro") main.appendChild(cue("▶ Play more of it", "intro:99", "btn"));
+      main.appendChild(doing({ action: "next" }, "btn-primary big", nextLabel(kind === "intro" ? "song" : kind === "reveal" ? "picture" : "question")));
       main.appendChild(endRound());
       return;
     }
@@ -273,7 +316,11 @@
       verdict.appendChild(doing({ action: "judge", right: false }, "btn-no big", "✕ Wrong"));
       main.appendChild(verdict);
       main.appendChild(doing({ action: "clearBuzz" }, "btn-ghost small", "It was not " + b.buzzed.name + ": go back"));
+    } else if (kind === "intro" && intro.step < 0) {
+      introControls(main);
     } else {
+      if (kind === "intro") introControls(main);
+      if (kind === "reveal") revealControls(main);
       main.appendChild(node("p", "eyebrow", state.buzzers === "phone" ? "Waiting for a buzz, or tap who shouted first" : "Who buzzed first?"));
       var people = node("div", "grid2");
       state.players.slice().sort(function (x, y) { return x.name.localeCompare(y.name); }).forEach(function (p) {

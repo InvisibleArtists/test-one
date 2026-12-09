@@ -207,8 +207,9 @@
 
     var kind = state.round && state.round.kind;
     if (state.stage === "lobby") return renderWaiting();
-    if (state.stage === "question") return kind === "survey" ? renderBoard() : kind === "buzz" ? renderBuzz() : renderQuestion();
-    if (state.stage === "reveal") return kind === "survey" ? renderBoardResult() : kind === "buzz" ? renderBuzzResult() : renderReveal();
+    var buzzed = kind === "buzz" || kind === "intro" || kind === "reveal";
+    if (state.stage === "question") return kind === "survey" ? renderBoard() : buzzed ? renderBuzz() : renderQuestion();
+    if (state.stage === "reveal") return kind === "survey" ? renderBoardResult() : buzzed ? renderBuzzResult() : renderReveal();
     return renderBreak();
   }
 
@@ -314,12 +315,21 @@
     }
   }
   function renderBuzz() {
-    var s = clearStage();
+    var s = clearStage(), kind = state.round.kind;
     if (state.buzz && state.buzz.youOut) {
       s.appendChild(node("p", "headline", "You’re out of this one"));
-      s.appendChild(node("p", "sub", "That was not it. You are back in for the next question."));
+      s.appendChild(node("p", "sub", "That was not it. You are back in for the next one."));
+    } else if (kind === "intro" && state.intro.step < 0) {
+      s.appendChild(node("p", "headline", "Get ready to listen"));
+      s.appendChild(node("p", "sub", "The song starts with one tiny clip. The less you need to hear, the more you score."));
     } else {
-      floor(s, state.buzzers === "phone" ? "Look at the big screen. Buzz when you know it, then say it out loud." : "Look at the big screen. Hit your buzzer and shout the answer.");
+      var phone = state.buzzers === "phone";
+      var idle = kind === "intro"
+        ? "Worth " + state.intro.worth + " right now. " + (phone ? "Buzz when you know the song, then say it out loud." : "Hit your buzzer and shout the song.")
+        : kind === "reveal"
+        ? "Watch the big screen. The sooner you get it, the more it is worth. " + (phone ? "Buzz, then say it out loud." : "Hit your buzzer and shout it.")
+        : phone ? "Look at the big screen. Buzz when you know it, then say it out loud." : "Look at the big screen. Hit your buzzer and shout the answer.";
+      floor(s, idle);
     }
     el("foot").textContent = state.round.name + " · " + state.progress.n + " of " + state.progress.total;
   }

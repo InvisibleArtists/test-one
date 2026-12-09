@@ -64,7 +64,9 @@ const GAME_TYPES = [
 //   tune   the built-in piano round
 //   buzz   on the buzzers: shout the answer, and the host says who was first
 //   survey a board of top answers, played in two teams
-const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey'];
+//   intro  beat the intro: a song a little at a time, worth less the more you hear
+//   reveal a photo that starts out blurred or close up and slowly clears
+const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal'];
 const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed'];
 const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
 const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
@@ -72,7 +74,17 @@ const LISTENING = ['tune', 'song', 'video', 'lyric'];
 const FIRST_WINS = ['hair'];
 // Rounds the host runs by hand, from the remote on their phone: no clock,
 // no letters to tap, and the answers are said out loud.
-const HOSTED = ['buzz', 'survey'];
+const HOSTED = ['buzz', 'survey', 'intro', 'reveal'];
+// Of those, the ones with a single answer that is buzzed for and said out
+// loud, and the host says right or wrong.
+const BUZZED = ['buzz', 'intro', 'reveal'];
+// Beat the intro: how much of the song each go plays, and what it is worth.
+const INTRO_STEPS = [
+  { ms: 1000, points: 1000 }, { ms: 2000, points: 800 }, { ms: 4000, points: 600 },
+  { ms: 8000, points: 400 }, { ms: 15000, points: 200 }
+];
+// Slow reveal: worth this while it is a blur, falling to this once it is clear.
+const REVEAL_TOP = 1000, REVEAL_FLOOR = 300;
 const TEAM_NAMES = { a: 'Holly', b: 'Ivy' };
 const SURVEY_SCALE = 10;        // a board's points, times this, for each of the winning team
 const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and crosses
@@ -84,13 +96,13 @@ function shapeOf(round) {
   if (TOPICS.includes(kind)) { if (!TOPICS.includes(topic)) topic = kind; kind = 'quiz'; }
   if (kind !== 'tune' && !STYLES.includes(kind)) kind = 'quiz';
   if (!TOPICS.includes(topic)) {
-    topic = kind === 'song' || kind === 'lyric' ? 'music' : kind === 'video' || kind === 'tune' ? 'film' : 'mixed';
+    topic = kind === 'song' || kind === 'lyric' || kind === 'intro' ? 'music' : kind === 'video' || kind === 'tune' ? 'film' : 'mixed';
   }
   return { kind, topic };
 }
 
 const QUIZ = {
-  tunes: BASE_QUIZ.tunes,
+  tunes: Object.assign({}, BASE_QUIZ.tunes, HOSTED_QUIZ.tunes),
   rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
@@ -237,6 +249,7 @@ const SONG_QUESTION = 'What’s that song?';
 const VIDEO_QUESTION = 'Which film is this from?';
 const PHOTO_QUESTION = 'Who is this?';
 const HAIR_QUESTION = 'Whose hair is this?';
+const INTRO_QUESTION = 'Beat the intro';
 const VIDEO_MAX_SECONDS = 300;
 const LYRIC_MAX_SECONDS = 60;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -282,7 +295,7 @@ function tidyBank(input) {
       let song = null;
       // A song round must name its song. A lyric round may, to play the
       // lead-in from Spotify, and then says where the lead-in stops.
-      if (kind === 'song' || (kind === 'lyric' && item.song && clean(item.song.title, 120))) {
+      if (kind === 'song' || kind === 'intro' || (kind === 'lyric' && item.song && clean(item.song.title, 120))) {
         const s = item.song || {};
         const title = clean(s.title, 120);
         if (!title) return { error: where + ' needs the song’s title, so Spotify can find it.' };
@@ -313,11 +326,13 @@ function tidyBank(input) {
         if (site === 'tiktok') video.site = 'tiktok';
       }
       let image = null;
-      if (kind === 'photo' || kind === 'hair') {
+      if (kind === 'photo' || kind === 'hair' || kind === 'reveal') {
         const im = item.image || {};
         if (typeof im.id !== 'string' || !IMAGE_ID.test(im.id)) return { error: where + ' needs a photo.' };
         image = { id: im.id };
-        if (kind === 'hair') {
+        // A slow reveal starts as a blur unless it is told to start close up.
+        if (kind === 'reveal' && im.fx === 'zoom') image.fx = 'zoom';
+        if (kind === 'hair' || image.fx === 'zoom') {
           const unit = (n) => Math.round(Math.min(1, Math.max(0, Number(n))) * 1000) / 1000;
           const x = Number(im.x), y = Number(im.y), zoom = Number(im.zoom);
           image.x = Number.isFinite(x) ? unit(x) : 0.5;
@@ -345,11 +360,15 @@ function tidyBank(input) {
         continue;
       }
       const q = clean(item.q, BANK_LIMITS.q) ||
-        (kind === 'song' ? SONG_QUESTION : video ? VIDEO_QUESTION : kind === 'hair' ? HAIR_QUESTION : image ? PHOTO_QUESTION : '');
+        (kind === 'song' ? SONG_QUESTION : kind === 'intro' ? INTRO_QUESTION : video ? VIDEO_QUESTION : kind === 'hair' ? HAIR_QUESTION : image ? PHOTO_QUESTION : '');
       if (!q) return { error: where + (kind === 'lyric' ? ' has no line.' : ' has no question.') };
-      const a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
+      let a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
       let c = Number(item.c);
-      if (kind === 'buzz') {
+      // The answer to an intro is its song, unless the host wrote another.
+      if (kind === 'intro' && !(a.length === 1 && a[0])) {
+        a = [clean(song.title + (song.artist ? ' by ' + song.artist : ''), BANK_LIMITS.answer)];
+      }
+      if (BUZZED.includes(kind)) {
         // Shouted out, so there is just the one answer: the right one.
         if (a.length !== 1 || !a[0]) return { error: where + ' needs its answer.' };
         c = 0;
@@ -595,6 +614,8 @@ function createGame(config, joinHost) {
     buzzed: null,              // buzzer rounds: the token that has the floor
     lockedOut: new Set(),      // buzzer rounds: tokens that got this one wrong
     sv: null,                  // top-answers board in play, see newSurvey
+    intro: null,               // beat the intro: {step}, how much has been played
+    rv: null,                  // slow reveal: {ms, done, since}, how clear the picture is
     svTotals: { a: 0, b: 0 },  // what each team has banked this round
     ttt: { boards: [], waiting: null, wins: new Map() },   // noughts and crosses
     timer: null,
@@ -716,9 +737,11 @@ function hostView(game) {
       };
     }
     if (round.kind === 'survey') view.survey = surveyView(game, question, false);
+    if (round.kind === 'intro') view.intro = introView(game);
+    if (round.kind === 'reveal') view.reveal = revealView(game);
     if (game.stage === 'reveal') {
       view.note = question.note || '';
-      if (round.kind === 'buzz') {
+      if (BUZZED.includes(round.kind)) {
         view.answerText = question.a[0];
         view.winner = nameOf(game, game.winner);
       } else if (round.kind !== 'survey') {
@@ -797,8 +820,9 @@ function playerView(game, playerToken) {
         teams: { a: { name: TEAM_NAMES.a, total: game.svTotals.a }, b: { name: TEAM_NAMES.b, total: game.svTotals.b } }
       };
     }
+    if (round.kind === 'intro') view.intro = { step: game.intro.step, worth: introView(game).worth };
     if (game.stage === 'reveal') {
-      if (round.kind === 'buzz') {
+      if (BUZZED.includes(round.kind)) {
         // Said out loud and up on the telly by now, so the phone may know.
         view.answerText = question.a[0];
         view.winner = nameOf(game, game.winner);
@@ -954,6 +978,46 @@ function broadcast(game) {
  *  Game flow
  * ------------------------------------------------------------------ */
 
+// Slow reveal: how long the picture takes to clear, how far it has got, and
+// what it is worth right now. The clock stops while someone is answering.
+function revealMs(game) {
+  return ((PACES[game.pace] || PACES.normal).tune - 5) * 1000;
+}
+function revealDone(game) {
+  const rv = game.rv;
+  if (!rv) return 0;
+  return Math.min(rv.ms, rv.done + (rv.since ? Math.max(0, Date.now() - rv.since) : 0));
+}
+function revealWorth(game) {
+  const rv = game.rv;
+  if (!rv) return REVEAL_TOP;
+  const left = 1 - revealDone(game) / rv.ms;
+  return Math.round((REVEAL_FLOOR + (REVEAL_TOP - REVEAL_FLOOR) * left) / 50) * 50;
+}
+function revealPause(game) {
+  if (!game.rv) return;
+  game.rv.done = revealDone(game);
+  game.rv.since = null;
+}
+function revealResume(game) {
+  if (game.rv && !game.rv.since && game.rv.done < game.rv.ms) game.rv.since = Date.now();
+}
+function revealView(game) {
+  const rv = game.rv;
+  const done = revealDone(game);
+  return { ms: rv.ms, done, running: !!rv.since && done < rv.ms, worth: revealWorth(game), top: REVEAL_TOP, floor: REVEAL_FLOOR };
+}
+function introView(game) {
+  const step = game.intro ? game.intro.step : -1;
+  return { step, steps: INTRO_STEPS, worth: INTRO_STEPS[Math.max(0, step)].points };
+}
+// What a right answer is worth on the buzzers, this second.
+function buzzWorth(game, kind) {
+  if (kind === 'intro') return INTRO_STEPS[Math.max(0, game.intro ? game.intro.step : 0)].points;
+  if (kind === 'reveal') return revealWorth(game);
+  return BASE_POINTS + SPEED_POINTS;
+}
+
 function clearTimer(game) {
   if (game.timer) { clearTimeout(game.timer); game.timer = null; }
 }
@@ -968,12 +1032,18 @@ function askQuestion(game) {
   game.buzzed = null;
   game.lockedOut = new Set();
   game.sv = null;
+  game.intro = null;
+  game.rv = null;
   game.askedAt = Date.now();
   for (const p of game.players.values()) p.last = null;
   if (HOSTED.includes(round.kind)) {
     // The host runs these: there is no clock to run out.
     game.limitMs = 0;
     if (round.kind === 'survey') game.sv = newSurvey(game, currentQuestion(game));
+    // Nothing has been played yet; the first go is the shortest.
+    if (round.kind === 'intro') game.intro = { step: -1 };
+    // The picture starts clearing a moment after it goes up.
+    if (round.kind === 'reveal') game.rv = { ms: revealMs(game), done: 0, since: Date.now() + 1500 };
   } else {
     game.limitMs = limitFor(game, round);
     game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
@@ -1083,12 +1153,14 @@ function revealAnswer(game) {
   const kind = (currentRound(game) || {}).kind;
   // A board put away early: nobody takes the points.
   if (kind === 'survey') return surveyDone(game, null);
-  if (kind === 'buzz') {
+  if (BUZZED.includes(kind)) {
     // Whoever the host said was right takes the lot. A wrong answer only
     // costs you your streak and the rest of that question.
+    revealPause(game);
+    const worth = buzzWorth(game, kind);
     for (const [playerToken, player] of game.players) {
       if (playerToken === game.winner) {
-        const points = BASE_POINTS + SPEED_POINTS;
+        const points = worth;
         player.score += points;
         player.streak += 1;
         player.last = { correct: true, points, streak: player.streak, first: true };
@@ -1183,16 +1255,43 @@ function hostAction(game, body) {
       if (!entry) return { error: 'No such player.' };
       if (game.lockedOut.has(entry[0])) return { error: entry[1].name + ' is out of this one.' };
       game.buzzed = entry[0];
+      revealPause(game);
       broadcast(game);
       return { ok: true };
     }
     case 'clearBuzz':
       game.buzzed = null;
+      revealResume(game);
       broadcast(game);
       return { ok: true };
+    // ---- beat the intro: play this much, or a little more
+    case 'clip': {
+      const round = currentRound(game);
+      if (game.stage !== 'question' || !round || round.kind !== 'intro') return { error: 'There is no intro to play.' };
+      if (game.buzzed) return { error: 'Say right or wrong first.' };
+      const last = INTRO_STEPS.length - 1;
+      if (game.intro.step < 0) game.intro.step = 0;
+      else if (body.more === true) {
+        if (game.intro.step >= last) return { error: 'That is as much as it plays.' };
+        game.intro.step += 1;
+      }
+      for (const client of game.clients) if (client.role === 'host') sseSend(client.res, 'cue', { cue: 'intro:' + game.intro.step });
+      broadcast(game);
+      return { ok: true, step: game.intro.step };
+    }
+    // ---- slow reveal: hold the picture where it is, or let it carry on
+    case 'hold': {
+      const round = currentRound(game);
+      if (game.stage !== 'question' || !round || round.kind !== 'reveal') return { error: 'There is no picture to hold.' };
+      if (body.on === true) revealPause(game);
+      else if (!game.buzzed) revealResume(game);
+      else return { error: 'Say right or wrong first.' };
+      broadcast(game);
+      return { ok: true };
+    }
     case 'judge': {
       const round = currentRound(game);
-      if (game.stage !== 'question' || !round || round.kind !== 'buzz') return { error: 'There is nothing to judge.' };
+      if (game.stage !== 'question' || !round || !BUZZED.includes(round.kind)) return { error: 'There is nothing to judge.' };
       if (!game.buzzed || !game.players.has(game.buzzed)) return { error: 'Say who buzzed first.' };
       if (body.right === true) {
         game.winner = game.buzzed;
@@ -1200,6 +1299,7 @@ function hostAction(game, body) {
       } else {
         game.lockedOut.add(game.buzzed);
         game.buzzed = null;
+        revealResume(game);
         broadcast(game);
       }
       return { ok: true };
@@ -1283,7 +1383,9 @@ function playerBuzz(game, playerToken) {
   if (round.kind === 'survey' && game.sv.phase !== 'faceoff') return { error: 'Only the face-off is on the buzzers.' };
   if (game.lockedOut.has(playerToken)) return { error: 'You are out of this one.' };
   if (game.buzzed) return { error: 'Beaten to it.' };
+  if (round.kind === 'intro' && game.intro.step < 0) return { error: 'It has not played yet.' };
   game.buzzed = playerToken;
+  revealPause(game);
   broadcast(game);
   return { ok: true };
 }

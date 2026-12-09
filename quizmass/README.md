@@ -44,6 +44,8 @@ Anyone holding your link can sign in as you, so keep it to yourself.
 | Whose hair? | A close-up of a photo. The first right answer wins |
 | Buzzers | First to buzz says the answer out loud. The host judges |
 | Top answers | Two teams guess the most popular answers on a board |
+| Beat the intro | A song a second at a time. The less you hear, the more you score |
+| Slow reveal | A photo that starts blurred or close up and slowly clears |
 
 The subject is music, film, food, nature, history, geography or mixed, and it
 decides which kinds of game the round joins. Stuck for questions? *Suggest
@@ -126,6 +128,43 @@ When you open the doors, say which buzzers you are using:
   it knows.
 - **Phones.** Everyone gets a big BUZZ button, and the first tap wins. The
   telly makes the noise.
+
+## Beat the intro
+
+Choose *Beat the intro* and type each song's title and artist. On the night
+the host plays the first second, then more if nobody knows it. It is on the
+buzzers, so the answer is said out loud and a wrong guess locks you out.
+
+| How much has played | Worth |
+|---|---|
+| 1 second | 1000 |
+| 2 seconds | 800 |
+| 4 seconds | 600 |
+| 8 seconds | 400 |
+| 15 seconds | 200 |
+
+The host has *Again*, which replays the same amount and costs nothing, and
+*More*, which plays the next amount. Neither works while someone is
+answering. After the answer, *Play more of it* lets everyone hear the song.
+
+Your own songs play from Spotify, the same as *Song clips*. The built-in
+*Beat the Intro: Carols* needs no Spotify: the telly plays each carol on its
+own piano, three notes first, then five, eight, twelve and the whole tune.
+
+## Slow reveal
+
+Choose *Slow reveal* and add a photo and its answer. On the telly the photo
+starts hidden and clears over about half a minute. It is on the buzzers.
+
+- **Blurred** starts as a smear of colour and sharpens.
+- **Close up** starts zoomed in on the spot you tap in the editor and pulls
+  back to the whole photo.
+
+It is worth 1000 at the start and falls to 300 by the time the picture is
+clear. The picture stops while someone is answering and carries on after a
+wrong answer. The host can also *Hold it there* and *Carry on*.
+
+There is no built-in slow reveal round: it is for your own photos.
 
 ## Top answers (two teams)
 
@@ -330,6 +369,8 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | Fingers on Buzzers | Ten Christmas questions for the buzzers |
 | Quick on the Buzzer | Ten general knowledge questions for the buzzers |
 | Name Something Christmassy | Six top-answers boards for two teams |
+| Beat the Intro: Carols | Ten carols on the telly's own piano, a few notes at a time |
+| Beat the Intro: Christmas Hits | Ten Christmas songs from Spotify, a second at a time |
 
 The **tune round** synthesises its melodies with the Web Audio API, so it
 needs no Spotify at all. It sounds like a posh music box.
@@ -348,8 +389,8 @@ npm test
 Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
-top answers with its strikes and steals, the host remote, noughts and
-crosses, the suggested questions, and 500 Secret Santa draws.
+top answers with its strikes and steals, beat the intro, the slow reveal, the
+host remote, noughts and crosses, the suggested questions, and 500 Secret Santa draws.
 
 ## Layout
 
@@ -358,7 +399,7 @@ server.js            the server: sign-in, quizzes, games, Secret Santa
 store.js             saves to Postgres (online) or a JSON file (laptop)
 data/questions.js    the built-in music and film rounds, and the tune melodies
 data/general.js      the built-in lyric, food, nature, history and geography rounds
-data/hosted.js       the built-in buzzer rounds and top-answers boards
+data/hosted.js       the built-in buzzer rounds, top-answers boards, intros and carols
 data/suggestions.js  the ready-made questions the editor suggests
 public/index.html    home page and sign-in
 public/host.html     host screen: setup, your quiz editor, the game
