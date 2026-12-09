@@ -152,7 +152,11 @@
     var hour = new Date().getHours();
     el("hello").textContent = (hour < 12 ? "Morning, " : hour < 18 ? "Afternoon, " : "Evening, ") + me.name;
     el("people-tile").classList.toggle("hidden", !me.organiser);
-    if (data.santa.drawn && !data.santa.opened) {
+    if (data.santa.drawn && (data.santa.youIn === false || (me.organiser && data.santa.stale))) {
+      el("santa-note").textContent = me.organiser
+        ? "Someone is missing from the draw. Start it again."
+        : "The names were drawn before you were added.";
+    } else if (data.santa.drawn && !data.santa.opened) {
       el("santa-flag").classList.remove("hidden");
       el("santa-note").textContent = "The names are drawn. Yours is waiting.";
     } else if (data.santa.opened) {

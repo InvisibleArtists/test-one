@@ -1,6 +1,6 @@
 'use strict';
 
-// Where Quizmass keeps what must outlive a restart: the five people and
+// Where Quizmass keeps what must outlive a restart: the people and
 // their sign-in links, everyone's own quiz rounds, and the Secret Santa draw.
 //
 // Online (Render) it is a Postgres database named by DATABASE_URL. On a

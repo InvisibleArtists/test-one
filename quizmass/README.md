@@ -1,7 +1,7 @@
 # Quizmass
 
-A Kahoot-style music and film quiz for Christmas, for the five of us: Dan,
-Sonia, Autumn, Isla and Rachel. Each of us writes our own quiz, takes a turn
+A Kahoot-style music and film quiz for Christmas, for the six of us: Dan,
+Sonia, Autumn, Isla, Rachel and Orlando. Each of us writes our own quiz, takes a turn
 as the Quizmasster (or Quizmasstress) on the telly, and plays the others'
 quizzes on our phones. It also runs the family Secret Santa, once.
 
@@ -65,6 +65,11 @@ apart (couples), then draws the names. Each person opens Secret Santa on their
 own phone and unwraps their match. Nobody sees anyone else's, Dan included; he
 only sees who has opened theirs. Nobody gets themselves, and nobody simply
 swaps with the person buying for them.
+
+If someone is added after the names are drawn, they are told the draw was made
+without them, and Dan's Secret Santa page says who is missing. Dan taps *Start
+the draw again* and draws once more; anyone who had already opened theirs gets
+a new name, so do it before people start shopping.
 
 ## On the night: one telly, one laptop
 
@@ -158,7 +163,7 @@ like.
 ## Photos, and "Whose hair is this?"
 
 - **Photos.** Choose *Photos*, pick a photo from your phone or laptop, and
-  give the answers. *Drop in a name* fills in the five of you with a tap.
+  give the answers. *Drop in a name* fills in any of you with a tap.
   Good for baby photos, holiday snaps and album covers.
 - **Whose hair?** The same, but you tap the bit of the photo to zoom in on and
   set how close. The telly shows only the close-up. **The first right answer
@@ -229,7 +234,7 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 
 | Setting | What it does |
 |---|---|
-| `QUIZMASS_PEOPLE` | The people, comma separated. The first is the organiser. Default `Dan,Sonia,Autumn,Isla,Rachel`. Renaming someone gives them a new code. |
+| `QUIZMASS_PEOPLE` | The people, comma separated. The first is the organiser. Default `Dan,Sonia,Autumn,Isla,Rachel,Orlando`. Add a name and that person appears in *Everyone's codes* with a code of their own; everyone else keeps theirs. Renaming someone gives them a new code. |
 | `DATABASE_URL` | Postgres to keep everything in. Without it, a JSON file. |
 | `SPOTIFY_CLIENT_ID` | Turns on the song clips. |
 | `QUIZMASS_DATA` | Where the JSON file goes, when there is no database. |

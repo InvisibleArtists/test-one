@@ -2,7 +2,7 @@
   "name": "quizmass",
   "version": "1.0.0",
   "private": true,
-  "description": "A Kahoot-style music and film Christmas quiz for five people: everyone writes and hosts their own quiz, plays on their phone, and gets their Secret Santa.",
+  "description": "A Kahoot-style music and film Christmas quiz for the family: everyone writes and hosts their own quiz, plays on their phone, and gets their Secret Santa.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

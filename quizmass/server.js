@@ -3,7 +3,7 @@
 
 // Quizmass server.
 //
-// Five people (set in QUIZMASS_PEOPLE) each sign in by scanning their own QR
+// Six people (set in QUIZMASS_PEOPLE) each sign in by scanning their own QR
 // code, write their own quiz rounds, host a game on the telly and play on
 // their phones. It also runs the family Secret Santa draw, once.
 //
@@ -30,9 +30,9 @@ const SPOTIFY_CLIENT_ID = (process.env.SPOTIFY_CLIENT_ID || '').trim();
 const COOKIE = 'qm';
 const COOKIE_DAYS = 150;
 
-// The five of you. The first name is the organiser, who can see everyone's
+// The six of you. The first name is the organiser, who can see everyone's
 // sign-in QR codes and runs the Secret Santa draw.
-const PEOPLE_NAMES = (process.env.QUIZMASS_PEOPLE || 'Dan,Sonia,Autumn,Isla,Rachel')
+const PEOPLE_NAMES = (process.env.QUIZMASS_PEOPLE || 'Dan,Sonia,Autumn,Isla,Rachel,Orlando')
   .split(',').map((s) => s.trim().slice(0, 20)).filter(Boolean).slice(0, 12);
 
 // How long each question stays open. Listening rounds need longer.
@@ -136,7 +136,7 @@ function clean(str, max) {
 }
 
 /* ------------------------------------------------------------------ *
- *  The five people and signing in
+ *  The people and signing in
  * ------------------------------------------------------------------ */
 
 function slug(name) {
@@ -391,7 +391,7 @@ async function checkYouTube(id) {
 }
 
 /* ------------------------------------------------------------------ *
- *  Secret Santa: drawn once, among the five
+ *  Secret Santa: drawn once, among all of you
  * ------------------------------------------------------------------ */
 
 function santa() {
@@ -426,19 +426,36 @@ function santaDraw(ids, pairs) {
   return (ids.length > 3 && attempt(true)) || attempt(false);
 }
 
+// Who the draw has left out: anyone added since the names were drawn, and
+// anyone whose match has since been taken off the list. Either way the
+// draw needs doing again.
+function santaLeftOut(s) {
+  if (!s.matches) return [];
+  return people().filter((p) => !personById(s.matches[p.id]));
+}
+function santaStale(s) {
+  if (!s.matches) return false;
+  return santaLeftOut(s).length > 0 || Object.keys(s.matches).some((id) => !personById(id));
+}
+
 function santaView(person) {
   const s = santa();
+  const stale = santaStale(s);
   const view = {
     you: publicPerson(person),
     people: people().map((p) => ({ id: p.id, name: p.name })),
     budget: s.budget, date: s.date, note: s.note,
     drawn: !!s.matches,
+    // False when the names were drawn before you were added.
+    youIn: !s.matches || !!personById(s.matches[person.id]),
+    stale,
     youOpened: !!s.opened[person.id]
   };
   if (person.organiser) {
     // The organiser sees who has opened theirs, never who got who.
     view.pairs = s.pairs;
     view.opened = Object.keys(s.opened).filter((id) => s.opened[id]);
+    view.leftOut = santaLeftOut(s).map((p) => p.name);
   }
   return view;
 }
@@ -1059,7 +1076,7 @@ async function route(req, res) {
       signedIn: true,
       you: publicPerson(me),
       games: liveGames(),
-      santa: { drawn: !!s.matches, opened: !!s.opened[me.id] },
+      santa: { drawn: !!s.matches, opened: !!s.opened[me.id], youIn: !s.matches || !!personById(s.matches[me.id]), stale: santaStale(s) },
       spotify: !!SPOTIFY_CLIENT_ID
     });
   }
@@ -1084,7 +1101,7 @@ async function route(req, res) {
     return sendJson(res, 403, { error: 'Not in this game.' });
   }
 
-  // Everything below is for the five of you only.
+  // Everything below is for the people named in QUIZMASS_PEOPLE only.
   if (!me) return sendJson(res, 401, { error: 'Scan your own QR code to sign in first.' });
 
   if (method === 'POST' && pathname === '/api/me/title') {
@@ -1202,7 +1219,7 @@ async function route(req, res) {
     if (what === 'open') {
       if (!s.matches) return sendJson(res, 409, { error: 'The names have not been drawn yet.' });
       const receiver = personById(s.matches[me.id]);
-      if (!receiver) return sendJson(res, 409, { error: 'You are not in this draw.' });
+      if (!receiver) return sendJson(res, 409, { error: 'The names were drawn without you. Ask ' + people()[0].name + ' to start the draw again.' });
       if (!s.opened[me.id]) { s.opened[me.id] = Date.now(); await store.set('santa', s); }
       return sendJson(res, 200, { name: receiver.name, budget: s.budget, date: s.date, note: s.note });
     }

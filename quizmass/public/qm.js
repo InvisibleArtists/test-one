@@ -17,6 +17,10 @@
         return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; });
       });
     },
+    // "Ann", "Ann and Bob", "Ann, Bob and Cy"
+    list: function (names) {
+      return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+    },
     possessive: function (name) { return name + (/s$/i.test(name) ? "’" : "’s"); }
   };
 }());

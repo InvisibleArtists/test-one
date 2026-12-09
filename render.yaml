@@ -16,7 +16,7 @@ services:
           name: quizmass-db
           property: connectionString
       - key: QUIZMASS_PEOPLE
-        value: Dan,Sonia,Autumn,Isla,Rachel
+        value: Dan,Sonia,Autumn,Isla,Rachel,Orlando
       - key: SPOTIFY_CLIENT_ID
         sync: false
 

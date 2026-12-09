@@ -122,7 +122,8 @@
       <button class="btn btn-primary" id="draw" type="button">Draw the names</button>
     </div>
     <div class="stack hidden" id="drawn">
-      <p>The names are drawn. Each of you opens Secret Santa on your own phone to see yours.</p>
+      <p id="drawn-text">The names are drawn. Each of you opens Secret Santa on your own phone to see yours.</p>
+      <p class="notice hidden" id="left-out"></p>
       <div><p class="eyebrow" style="margin-bottom:8px">Opened so far</p><div class="who" id="opened"></div></div>
       <div class="row" style="justify-content:space-between;align-items:center">
         <button class="btn" id="share" type="button">Tell everyone on WhatsApp</button>
@@ -156,6 +157,11 @@
         ? "Set it up below, then draw the names. You get one too."
         : "The names have not been drawn yet. " + nameOf(organiser.id) + " will draw them, then come back here.";
       el("gift").classList.add("hidden"); el("unwrap").classList.add("hidden"); el("match").classList.add("hidden");
+    } else if (!v.youIn) {
+      el("mine-text").textContent = me.organiser
+        ? "The names were drawn before everyone was added. Start the draw again below."
+        : "The names were drawn before you were added. " + nameOf(organiser.id) + " needs to start the draw again, then come back here.";
+      el("gift").classList.add("hidden"); el("unwrap").classList.add("hidden"); el("match").classList.add("hidden");
     } else {
       el("mine-text").textContent = v.youOpened ? "Need a reminder? It’s still in here." : "Your name is in here. Make sure nobody is looking.";
       if (el("match").classList.contains("hidden")) {
@@ -177,6 +183,12 @@
       });
       drawPairs();
     } else {
+      var out = v.leftOut || [];
+      el("left-out").classList.toggle("hidden", !v.stale);
+      el("left-out").textContent = !v.stale ? "" : out.length
+        ? QM.list(out) + (out.length === 1 ? " is" : " are") + " not in this draw. Start the draw again to include everyone. Anyone who has already opened theirs will get a new name."
+        : "Someone in this draw is no longer on the list. Start the draw again.";
+      el("share").classList.toggle("hidden", !!v.stale);
       var box = el("opened"); box.textContent = "";
       v.people.forEach(function (p) { box.appendChild(node("span", v.opened.indexOf(p.id) >= 0 ? "done" : "", p.name)); });
     }

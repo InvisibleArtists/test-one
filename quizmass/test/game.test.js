@@ -718,10 +718,50 @@ function fetchBytes(urlPath, who) {
   const strangerSanta = await get('/api/santa');
   check('a stranger sees no Secret Santa at all', () => assert.strictEqual(strangerSanta.status, 401));
 
+  // Someone joins after the names are drawn (Rachel's boyfriend, say).
+  check('a complete draw is not flagged', () => {
+    assert.strictEqual(view.body.stale, false);
+    assert.deepStrictEqual(view.body.leftOut, []);
+    assert.strictEqual(soniaView.body.youIn, true);
+  });
+  const six = app.people().concat([{ id: 'orlando', name: 'Orlando', token: 'o'.repeat(32), title: 'Quizmasster', organiser: false }]);
+  await app.store.set('people', six);
+  const orlando = cookieFrom(await get('/in/' + 'o'.repeat(32)));
+  const orlandoView = await get('/api/santa', orlando);
+  check('a latecomer is told the draw was made without them', () => {
+    assert.strictEqual(orlandoView.body.drawn, true);
+    assert.strictEqual(orlandoView.body.youIn, false);
+    assert.strictEqual(orlandoView.body.leftOut, undefined);
+  });
+  const orlandoOpens = await post('/api/santa/open', {}, orlando);
+  check('and has nothing to open', () => assert.strictEqual(orlandoOpens.status, 409));
+  const danSees = await get('/api/santa', dan);
+  check('Dan is told who the draw left out', () => {
+    assert.strictEqual(danSees.body.stale, true);
+    assert.deepStrictEqual(danSees.body.leftOut, ['Orlando']);
+  });
+  const homeFlag = await get('/api/me', orlando);
+  check('the home page knows too', () => assert.strictEqual(homeFlag.body.santa.youIn, false));
+
   const noConfirm = await post('/api/santa/reset', {}, dan);
   check('starting again needs confirming', () => assert.strictEqual(noConfirm.status, 400));
   const reset = await post('/api/santa/reset', { confirm: 'start again' }, dan);
   check('Dan can start the draw again', () => assert.strictEqual(reset.body.drawn, false));
+  await post('/api/santa/settings', { budget: '£20', pairs: [['rachel', 'orlando']] }, dan);
+  const redrawn = await post('/api/santa/draw', {}, dan);
+  const gotSix = {};
+  for (const [id, cookie] of [['dan', dan], ['sonia', sonia], ['autumn', autumn], ['isla', isla], ['rachel', rachelAgain], ['orlando', orlando]]) {
+    gotSix[id] = (await post('/api/santa/open', {}, cookie)).body.name;
+  }
+  check('the new draw has all six, each buying for someone else', () => {
+    assert.strictEqual(redrawn.body.stale, false);
+    assert.strictEqual(new Set(Object.values(gotSix)).size, 6);
+    assert.ok(Object.keys(gotSix).every((id) => gotSix[id] && gotSix[id].toLowerCase() !== id));
+  });
+  check('Rachel and Orlando are kept apart', () => {
+    assert.notStrictEqual(gotSix.rachel, 'Orlando');
+    assert.notStrictEqual(gotSix.orlando, 'Rachel');
+  });
 
   // The draw itself, many times over.
   const ids = ['dan', 'sonia', 'autumn', 'isla', 'rachel'];
