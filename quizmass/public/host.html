@@ -24,6 +24,9 @@
   /* ---- lobby ---- */
   .lobby { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 22px; align-items: start; }
   .bigpin { font-family: var(--font-display); font-size: clamp(3.4rem, 12vw, 7rem); color: var(--cream); letter-spacing: .1em; line-height: 1.05; text-shadow: 4px 4px 0 var(--orange), 8px 8px 0 var(--rasp); }
+  .joinrow { display: flex; align-items: center; gap: clamp(14px, 2vw, 24px); flex-wrap: wrap; }
+  .joinqr { width: clamp(130px, 13vw, 190px); aspect-ratio: 1; border-radius: 16px; background: var(--cream); padding: 7px; display: block; flex: none; }
+  .joinrow .bigpin { font-size: clamp(3rem, 7.6vw, 5.4rem); }
   .joinurl { font-weight: 800; font-size: clamp(1.3rem, 3.2vw, 2rem); word-break: break-all; color: var(--bulb); }
   .playerwall { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; min-height: 48px; }
   .who {
@@ -404,6 +407,7 @@
         <span class="badge"><span class="lbl">Game PIN</span><span class="val tnum" id="hdr-pin">----</span></span>
       </div>
       <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
+      <button class="btn-ghost small phonebtn" id="btn-phone" type="button" onclick="QM.phone(&quot;/&quot;)">On my phone</button>
       <a class="btn-ghost small" id="btn-home" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
     </div>
   </header>
@@ -627,12 +631,17 @@
   <section id="view-lobby" class="hidden" style="display:flex;flex-direction:column;gap:20px;flex:1">
     <div class="lobby">
       <div class="card">
-        <p class="eyebrow">On your phone, open</p>
-        <p class="joinurl" id="join-url" style="margin-top:8px">&nbsp;</p>
-        <p class="eyebrow" style="margin-top:20px">and tap the game, or enter the PIN</p>
-        <p class="bigpin tnum" id="big-pin">----</p>
-        <p class="muted small" style="margin-top:10px" id="lobby-hint">Everyone signed in sees this game on their home page.</p>
-        <p class="muted small" style="margin-top:8px"><b style="color:var(--cream)" id="remote-who">Host:</b> open Quizmass on your own phone and tap <b style="color:var(--cream)">Host remote</b>. It shows you the answers and runs the game from the sofa.</p>
+        <div class="joinrow">
+          <img class="joinqr" id="join-qr" alt="Scan this to join the game">
+          <div>
+            <p class="eyebrow">Scan with your phone to join</p>
+            <p class="eyebrow" style="margin-top:14px">or enter the PIN</p>
+            <p class="bigpin tnum" id="big-pin">----</p>
+          </div>
+        </div>
+        <p class="muted small" style="margin-top:12px">No camera? Open <b style="color:var(--bulb);word-break:break-all" id="join-url">&nbsp;</b></p>
+        <p class="muted small" style="margin-top:6px" id="lobby-hint">Everyone signed in sees this game on their home page.</p>
+        <p class="muted small" style="margin-top:8px"><b style="color:var(--cream)" id="remote-who">Host:</b> scan it too. Your own phone becomes the <b style="color:var(--cream)">host remote</b>: it shows you the answers and runs the game from the sofa.</p>
       </div>
       <div class="card">
         <div class="spread">
@@ -641,7 +650,7 @@
             <h2 style="font-size:1.4rem;margin-top:4px"><span class="tnum" id="lobby-count">0</span> <span id="lobby-noun">players</span></h2>
           </div>
         </div>
-        <div class="playerwall" id="player-wall"><span class="empty">Nobody yet. Read out the PIN.</span></div>
+        <div class="playerwall" id="player-wall"><span class="empty">Nobody yet. Scan the code to join.</span></div>
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
@@ -773,6 +782,7 @@
 
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
+<script src="/qm.js"></script>
 <script src="/tunes.js"></script>
 <script src="/bulbs.js"></script>
 <script src="/spotify.js"></script>
@@ -892,6 +902,7 @@
     el("hdr-players").textContent = state.playerCount;
     el("btn-menu").classList.toggle("hidden", state.stage === "lobby");
     el("btn-home").classList.toggle("hidden", state.stage !== "lobby");
+    el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
 
     var before = heard;
     heard = hearing(state);
@@ -972,6 +983,10 @@
     stopVideo();
     lastQuestionKey = "";
     el("big-pin").textContent = state.pin;
+    if (el("join-qr").dataset.pin !== state.pin) {
+      el("join-qr").dataset.pin = state.pin;
+      el("join-qr").src = "/api/game/" + state.pin + "/qr";
+    }
     el("join-url").textContent = state.joinHost || location.host;
     el("lobby-hint").textContent = /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(state.joinHost || "")
       ? "Everyone needs to be on the same wifi as this machine."
@@ -987,7 +1002,7 @@
     if (!state.players.length) {
       var empty = document.createElement("span");
       empty.className = "empty";
-      empty.textContent = "Nobody yet. Read out the PIN.";
+      empty.textContent = "Nobody yet. Scan the code to join.";
       wall.appendChild(empty);
     }
     state.players.forEach(function (p) {
@@ -1382,6 +1397,7 @@
     el("btn-open").disabled = false;
     el("btn-menu").classList.add("hidden");
     el("btn-home").classList.remove("hidden");
+    el("btn-phone").classList.remove("hidden");
     el("host-name").textContent = me.name;
     pickRadio("host-title", choices.title || me.title);
     choices.title = radioValue("host-title");
@@ -1493,6 +1509,7 @@
   function openEditor() {
     rememberChoices();
     el("btn-home").classList.remove("hidden");
+    el("btn-phone").classList.remove("hidden");
     fetch("/api/bank").then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
         if (!r.ok) { fail(r.d.error); return; }

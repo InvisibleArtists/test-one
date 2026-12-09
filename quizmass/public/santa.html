@@ -55,7 +55,10 @@
 <div class="wrap">
   <div class="bar">
     <div class="wordmark"><h1>Quizmass</h1></div>
-    <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
+    <span style="display:inline-flex;gap:6px;align-items:center">
+      <button class="btn-ghost small phonebtn" type="button" onclick="QM.phone(&quot;/santa&quot;)">Open on my phone</button>
+      <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
+    </span>
   </div>
   <p class="title">Secret Santa</p>
   <p class="notice hidden" id="error"></p>

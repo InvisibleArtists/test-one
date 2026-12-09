@@ -74,8 +74,8 @@
       <p class="muted small" id="who-has-codes">Everyone has their own code. Ask the organiser if you have lost yours.</p>
     </div>
     <div class="card stack center" id="pair-card">
-      <h2>On the telly or a laptop?</h2>
-      <p class="muted">Scan this with a phone that is already signed in, and say yes.</p>
+      <h2 id="pair-title">On the telly or a laptop?</h2>
+      <p class="muted" id="pair-text">Scan this with a phone that is already signed in, and say yes.</p>
       <img class="qr" id="pair-qr" alt="Sign-in code for this screen">
       <p class="small muted" id="pair-state">Getting a code&hellip;</p>
     </div>
@@ -102,6 +102,7 @@
     </div>
 
     <div class="foot">
+      <button class="btn phonebtn" id="btn-phone" type="button">Open on my phone</button>
       <button class="btn-ghost small" id="btn-out" type="button">Sign out of this device</button>
     </div>
   </section>
@@ -118,9 +119,10 @@
     el("notice").textContent = text || "";
     el("notice").classList.toggle("hidden", !text);
   }
+  if (params.get("link") === "expired") notice("That code had run out. On the other screen, tap Open on my phone again and scan the new code.");
   if (params.get("link") === "old") notice("That sign-in code has been replaced with a new one. Ask the organiser for yours.");
   if (params.get("gone")) notice(params.get("gone"));
-  if (params.has("welcome")) notice("You’re in. Next: open Everyone’s codes below and send each person theirs. On a laptop? Scan your own code there with your phone, and your phone is signed in too.");
+  if (params.has("welcome")) notice("You’re in. Next: open Everyone’s codes below and send each person theirs. On a laptop? Tap Open on my phone at the bottom and scan the code: your phone is signed in too.");
   if (params.has("link") || params.has("gone") || params.has("welcome")) history.replaceState(null, "", "/");
 
   QM.api("GET", "/api/me").then(function (r) {
@@ -137,7 +139,8 @@
       // Nobody can hand out codes until the organiser is in, so let them in here.
       el("first-run").classList.remove("hidden");
       el("sign-in-card").classList.add("hidden");
-      el("pair-card").classList.add("hidden");
+      el("pair-title").textContent = "Or scan this with your phone";
+      el("pair-text").textContent = "On a laptop or the telly? Point your phone’s camera at this. It sets your phone up as " + who + ", then signs this screen in as well.";
       el("first-text").textContent = "Nobody has signed in to this Quizmass yet. If you are " + who + ", tap below and you are signed in. Then you can give everyone else their code.";
       el("btn-claim").textContent = "I’m " + who + ": set it up";
       el("btn-claim").addEventListener("click", function () {
@@ -148,7 +151,6 @@
           if (r.ok) location.replace("/?welcome"); else failed(r.d.error || "That did not work.");
         }).catch(function () { failed("Could not reach Quizmass. Try again in a moment."); });
       });
-      return;
     }
     newPair();
   }
@@ -179,6 +181,7 @@
     var hour = new Date().getHours();
     el("hello").textContent = (hour < 12 ? "Morning, " : hour < 18 ? "Afternoon, " : "Evening, ") + me.name;
     el("people-tile").classList.toggle("hidden", !me.organiser);
+    el("btn-phone").addEventListener("click", function () { QM.phone("/", me.name); });
     if (data.santa.drawn && (data.santa.youIn === false || (me.organiser && data.santa.stale))) {
       el("santa-note").textContent = me.organiser
         ? "Someone is missing from the draw. Start it again."

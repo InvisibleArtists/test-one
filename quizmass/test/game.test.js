@@ -1213,6 +1213,68 @@ function fetchBytes(urlPath, who) {
   for (const id of Object.keys(phones)) phones[id].close();
   })();
 
+  // --- open on my phone: a short-lived code from a signed-in screen ----------
+  await (async () => {
+  const nobody = await post('/api/handoff', { to: '/santa' });
+  check('a stranger cannot make a code', () => assert.strictEqual(nobody.status, 401));
+  const made = await post('/api/handoff', { to: '/santa' }, sonia);
+  check('a signed-in screen gets a code that lasts a few minutes', () => {
+    assert.strictEqual(made.status, 200);
+    assert.match(made.body.code, /^[A-Za-z0-9_-]{8,20}$/);
+    assert.strictEqual(made.body.expiresIn, 180000);
+  });
+  const qr = await get('/api/handoff/' + made.body.code + '/qr', sonia);
+  const notMine = await get('/api/handoff/' + made.body.code + '/qr', autumn);
+  check('only that person is shown its QR code', () => {
+    assert.strictEqual(qr.status, 200);
+    assert.ok(qr.raw.includes('<svg'));
+    assert.strictEqual(notMine.status, 404);
+  });
+  const scanned = await get('/go/' + made.body.code);
+  const phone = cookieFrom(scanned);
+  const phoneMe = await get('/api/me', phone);
+  check('the phone that scans it is signed in as them, on the same page', () => {
+    assert.strictEqual(scanned.status, 303);
+    assert.strictEqual(scanned.headers.location, '/santa');
+    assert.strictEqual(phoneMe.body.you.name, 'Sonia');
+  });
+  const elsewhere = await post('/api/handoff', { to: 'https://example.com/' }, sonia);
+  const game = await post('/api/handoff', { to: '/play?pin=1234' }, sonia);
+  check('a code only ever leads to one of Quizmass’s own pages', () => {
+    assert.strictEqual((app.handoffs.get(elsewhere.body.code) || {}).to, '/');
+    assert.strictEqual((app.handoffs.get(game.body.code) || {}).to, '/play?pin=1234');
+  });
+  // The telly's lobby has a code to scan, straight into the game.
+  const lobby = await post('/api/host', { type: 'christmas' }, isla);
+  const lobbyQr = await get('/api/game/' + lobby.body.pin + '/qr');
+  const noGameQr = await get('/api/game/0000/qr');
+  const playerScan = await get('/join/' + lobby.body.pin, sonia);
+  const hostScan = await get('/join/' + lobby.body.pin, isla);
+  const strangerScan = await get('/join/' + lobby.body.pin);
+  const goneScan = await get('/join/0000', sonia);
+  check('scanning the lobby takes a player to the game and the host to the remote', () => {
+    assert.strictEqual(lobbyQr.status, 200);
+    assert.ok(lobbyQr.raw.includes('<svg'));
+    assert.strictEqual(noGameQr.status, 404);
+    assert.strictEqual(playerScan.headers.location, '/play?pin=' + lobby.body.pin);
+    assert.strictEqual(hostScan.headers.location, '/remote?pin=' + lobby.body.pin);
+  });
+  check('a phone that is not signed in, or a game that has gone, is told so', () => {
+    assert.ok(decodeURIComponent(strangerScan.headers.location).includes('Sign this phone in first'));
+    assert.strictEqual(strangerScan.headers['set-cookie'], undefined);
+    assert.ok(decodeURIComponent(goneScan.headers.location).includes('That game has ended.'));
+  });
+
+  app.handoffs.get(made.body.code).created -= 181000;
+  const late = await get('/go/' + made.body.code);
+  const madeUp = await get('/go/abcdefgh1234');
+  check('an old or made-up code signs nobody in', () => {
+    assert.strictEqual(late.headers.location, '/?link=expired');
+    assert.strictEqual(late.headers['set-cookie'], undefined);
+    assert.strictEqual(madeUp.headers.location, '/?link=expired');
+  });
+  })();
+
   // --- Secret Santa ---------------------------------------------------------
   const before = await post('/api/santa/open', {}, sonia);
   check('nothing to open before the draw', () => assert.strictEqual(before.status, 409));

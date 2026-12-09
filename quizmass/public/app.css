@@ -177,3 +177,11 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
   display: inline-block; padding: 5px 14px; border-radius: 999px; font-weight: 800; font-size: .8rem;
   letter-spacing: .12em; text-transform: uppercase; color: var(--ink); background: var(--team, var(--mustard));
 }
+
+/* ---- "Open on my phone": a QR code over the page ---- */
+.sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgba(12, 6, 4, .78); overflow: auto; }
+.sheetcard { display: flex; flex-direction: column; gap: 12px; width: min(100%, 420px); text-align: center; }
+.sheetcard h2 { font-size: 1.6rem; }
+.sheetqr { width: min(280px, 72vw); aspect-ratio: 1; margin: 0 auto; border-radius: 18px; background: var(--cream); padding: 8px; display: block; }
+/* A phone has no use for a code to open itself. */
+@media (max-width: 700px) and (pointer: coarse) { .phonebtn { display: none !important; } }

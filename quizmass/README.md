@@ -19,14 +19,24 @@ months, or until you sign out).
   his screen.
 - **Lost phone, or a code sent to the wrong person?** Dan taps *Make a new
   code* for that person. The old one stops working straight away.
-- **Setting up for the very first time?** Open Quizmass on Dan's phone.
-  Until Dan has signed in once, the home page has a button, *I'm Dan: set it
-  up*, which signs that phone in as him. It works once. After that, everyone
-  signs in with their own code. (Dan's link is also printed in the server's
-  log when it starts, as a way back in if he ever loses his phone.)
+- **Setting up for the very first time?** Open Quizmass on a laptop and scan
+  the QR code on the home page with Dan's phone. The phone offers *I'm Dan:
+  set up this phone*, then signs the laptop in as well. The same button is on
+  the home page itself, if you would rather tap than scan. It works once.
+  After that, everyone signs in with their own code. (Dan's link is also
+  printed in the server's log when it starts, as a way back in if he ever
+  loses his phone.)
 - **The telly or a laptop** shows its own QR code on the home page. Scan it
   with a phone that is already signed in, say yes, and the big screen is
   signed in as you.
+- **Signed in on a laptop, and want it on your phone?** Tap *Open on my
+  phone*. It is on the home page, Secret Santa, Everyone's codes and the host
+  screen. Scan the code and your phone is signed in as you, on the same page.
+  The code only lasts three minutes, so a photo of the screen is no use
+  later.
+- **Joining a game?** The telly's lobby shows a QR code. Scan it and you are
+  in the game. The host scans the same code and their phone becomes the host
+  remote.
 
 Anyone holding your link can sign in as you, so keep it to yourself.
 
@@ -94,10 +104,10 @@ any laptop or phone. To play, you are all in one room:
 - **Changing hosts:** on the host setup page, tap *Not you? Switch host*. The
   telly shows its sign-in code; the next host scans it with their phone and
   says yes. Their own questions are then ready to play.
-- **Everyone else** just opens Quizmass on their phone, on wifi or mobile
-  data, and taps the game.
-- **The host's own phone is the remote.** Whoever is hosting opens Quizmass
-  on their phone and taps their game, which says *Host remote*. See below.
+- **Everyone else** scans the code on the telly, or opens Quizmass on their
+  phone and taps the game.
+- **The host's own phone is the remote.** Whoever is hosting scans the code
+  on the telly too, or taps their game, which says *Host remote*. See below.
 
 ## The host remote
 
@@ -390,7 +400,8 @@ Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
 top answers with its strikes and steals, beat the intro, the slow reveal, the
-host remote, noughts and crosses, the suggested questions, and 500 Secret Santa draws.
+host remote, noughts and crosses, the codes for opening Quizmass on your phone
+and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
 ## Layout
 

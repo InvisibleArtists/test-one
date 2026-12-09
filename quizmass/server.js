@@ -236,6 +236,21 @@ function tidyPairings() {
   for (const [code, p] of pairings) if (now - p.created > PAIR_MS) pairings.delete(code);
 }
 
+// "Open on my phone": a screen that is signed in shows a QR code, and the
+// phone that scans it is signed in as the same person, on the same page.
+// The code only lasts a few minutes, so a photo of the screen is no use later.
+const handoffs = new Map();   // code -> {created, personId, to}
+const HANDOFF_MS = 3 * 60 * 1000;
+function tidyHandoffs() {
+  const now = Date.now();
+  for (const [code, h] of handoffs) if (now - h.created > HANDOFF_MS) handoffs.delete(code);
+}
+// Only ever send a phone to one of Quizmass's own pages.
+function handoffTarget(to) {
+  if (['/santa', '/people', '/host?write'].includes(to)) return to;
+  return typeof to === 'string' && /^\/play\?pin=\d{4}$/.test(to) ? to : '/';
+}
+
 function qrSvg(text) {
   return QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2a1610', light: '#fbe9c8' } });
 }
@@ -1562,6 +1577,35 @@ async function route(req, res) {
     return redirect(res, '/', { 'Set-Cookie': signInCookie(req, person) });
   }
 
+  // Scanned from a screen that is already signed in: this phone joins it.
+  const go = pathname.match(/^\/go\/([A-Za-z0-9_-]{8,20})$/);
+  if (method === 'GET' && go) {
+    tidyHandoffs();
+    const handoff = handoffs.get(go[1]);
+    const person = handoff && personById(handoff.personId);
+    if (!person) return redirect(res, '/?link=expired');
+    return redirect(res, handoff.to, { 'Set-Cookie': signInCookie(req, person) });
+  }
+
+  // Scanned from the telly's lobby: straight into that game. The host's own
+  // phone becomes the remote, and a phone nobody has signed in is told how.
+  const joinGame = pathname.match(/^\/join\/(\d{4})$/);
+  if (method === 'GET' && joinGame) {
+    const game = games.get(joinGame[1]);
+    const who = whoIs(req);
+    if (!game) return redirect(res, '/?gone=' + encodeURIComponent('That game has ended.'));
+    if (!who) {
+      const organiser = (people()[0] || {}).name || 'the organiser';
+      return redirect(res, '/?gone=' + encodeURIComponent('Sign this phone in first, then scan the telly again. Ask ' + organiser + ' for your code.'));
+    }
+    return redirect(res, (game.host.id === who.id ? '/remote?pin=' : '/play?pin=') + game.pin);
+  }
+  const joinQr = pathname.match(/^\/api\/game\/(\d{4})\/qr$/);
+  if (method === 'GET' && joinQr) {
+    if (!games.has(joinQr[1])) return sendJson(res, 404, { error: 'That game has ended.' });
+    return sendSvg(res, await qrSvg(originOf(req) + '/join/' + joinQr[1]));
+  }
+
   if (method === 'GET' && pathname === '/api/events') return handleEvents(req, res, url);
 
   // The melodies for the tune round. Only the host screen asks for these;
@@ -1675,6 +1719,24 @@ async function route(req, res) {
 
   // Everything below is for the people named in QUIZMASS_PEOPLE only.
   if (!me) return sendJson(res, 401, { error: 'Scan your own QR code to sign in first.' });
+
+  // ---- Open on my phone: a short-lived code for this person ------------
+  if (method === 'POST' && pathname === '/api/handoff') {
+    const body = await readBody(req).catch(() => ({}));
+    tidyHandoffs();
+    if (handoffs.size > 200) return sendJson(res, 429, { error: 'Too many codes waiting. Try again in a minute.' });
+    let code;
+    do { code = crypto.randomBytes(9).toString('base64url'); } while (handoffs.has(code));
+    handoffs.set(code, { created: Date.now(), personId: me.id, to: handoffTarget(body.to) });
+    return sendJson(res, 200, { code, expiresIn: HANDOFF_MS });
+  }
+  const handoffQr = pathname.match(/^\/api\/handoff\/([A-Za-z0-9_-]{8,20})\/qr$/);
+  if (method === 'GET' && handoffQr) {
+    tidyHandoffs();
+    const handoff = handoffs.get(handoffQr[1]);
+    if (!handoff || handoff.personId !== me.id) return sendJson(res, 404, { error: 'That code has run out.' });
+    return sendSvg(res, await qrSvg(originOf(req) + '/go/' + handoffQr[1]));
+  }
 
   if (method === 'POST' && pathname === '/api/me/title') {
     const body = await readBody(req).catch(() => ({}));
@@ -1984,4 +2046,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, ready, store, games, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { server, ready, store, games, handoffs, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
