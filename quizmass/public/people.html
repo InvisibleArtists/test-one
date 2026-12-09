@@ -44,6 +44,12 @@
   </div>
   <p class="notice hidden" id="error"></p>
   <div class="grid" id="grid"></div>
+  <div class="card hidden" id="pin-card" style="display:flex;flex-direction:column;gap:12px;max-width:460px">
+    <p class="eyebrow">Your PIN</p>
+    <p class="muted">Your PIN signs you in as the organiser on any phone or laptop. Change it here if someone else has seen it.</p>
+    <div id="pin-form"></div>
+    <p class="status" id="pin-status" role="status"></p>
+  </div>
 </div>
 <script src="/qm.js"></script>
 <script>
@@ -60,6 +66,16 @@
     if (!me.organiser) { fail("Only the organiser can see everyone’s codes."); return; }
     return QM.api("GET", "/api/people").then(function (p) {
       if (!p.ok) return fail(p.d.error || "Could not load everyone.");
+      el("pin-card").classList.remove("hidden");
+      var form = QM.pinForm("New PIN", "Change my PIN", true, function (pin, bad) {
+        QM.api("POST", "/api/me/pin", { pin: pin }).then(function (r) {
+          if (!r.ok) return bad(r.d.error || "That did not work.");
+          form.reset();
+          form.querySelector("button").disabled = false;
+          el("pin-status").textContent = "PIN changed. The old one no longer works.";
+        }).catch(function () { bad("Could not reach Quizmass."); });
+      });
+      el("pin-form").appendChild(form);
       p.d.people.forEach(draw);
     });
   }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });

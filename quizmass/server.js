@@ -192,10 +192,26 @@ async function ensurePeople() {
   if (JSON.stringify(list) !== JSON.stringify(before)) await store.set('people', list);
 }
 
-// Until the organiser has signed in once, there is nobody to hand out the
-// codes. So the first visitor may set the site up as the organiser, on the
-// page itself, with no log to dig a link out of. It works once.
-function firstRun() { return !store.get('claimed'); }
+// Until the organiser has a PIN, there is nobody to hand out the codes. So
+// the first visitor may set the site up as the organiser, on the page itself,
+// by choosing that PIN. From then on the PIN is the organiser's own way in on
+// any phone or laptop: no code to find, and no dead end if the setting up was
+// done in the wrong browser.
+function organiserPin() { const p = store.get('pin'); return p && p.salt && p.hash ? p : null; }
+function firstRun() { return !organiserPin(); }
+function validPin(pin) { return typeof pin === 'string' && /^\d{4,8}$/.test(pin); }
+function pinHash(pin, salt) { return crypto.scryptSync(pin, salt, 32).toString('hex'); }
+async function setPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  await store.set('pin', { salt, hash: pinHash(pin, salt) });
+}
+function pinMatches(pin) {
+  const p = organiserPin();
+  return !!p && validPin(pin) && safeEqual(pinHash(pin, p.salt), p.hash);
+}
+// A PIN is short, so wrong guesses are counted: five and it locks for ten
+// minutes, then twice as long each time it happens again, up to four hours.
+const pinTries = { wrong: 0, locks: 0, until: 0 };
 
 function publicPerson(p) {
   return { id: p.id, name: p.name, title: p.title, organiser: !!p.organiser };
@@ -1573,7 +1589,6 @@ async function route(req, res) {
   if (method === 'GET' && signIn) {
     const person = personByToken(signIn[1]);
     if (!person) return redirect(res, '/?link=old');
-    if (person.organiser && firstRun()) await store.set('claimed', true);
     return redirect(res, '/', { 'Set-Cookie': signInCookie(req, person) });
   }
 
@@ -1671,18 +1686,40 @@ async function route(req, res) {
       you: publicPerson(me),
       games: liveGames(),
       santa: { drawn: !!s.matches, opened: !!s.opened[me.id], youIn: !s.matches || !!personById(s.matches[me.id]), stale: santaStale(s) },
-      spotify: !!SPOTIFY_CLIENT_ID
+      spotify: !!SPOTIFY_CLIENT_ID,
+      needsPin: !!me.organiser && firstRun()
     });
   }
 
-  // The very first sign-in: whoever opens Quizmass before the organiser has
-  // ever signed in sets it up as the organiser. After that, only codes work.
+  // The very first sign-in: until the organiser has a PIN, whoever opens
+  // Quizmass may set it up as the organiser by choosing one.
   if (method === 'POST' && pathname === '/api/claim') {
     const organiser = people()[0];
+    const body = await readBody(req).catch(() => ({}));
     if (!firstRun() || !organiser) {
-      return sendJson(res, 403, { error: 'Quizmass is already set up. Ask ' + (organiser ? organiser.name : 'the organiser') + ' for your code.' });
+      return sendJson(res, 403, { error: 'Quizmass is already set up. If you are ' + (organiser ? organiser.name : 'the organiser') + ', sign in with your PIN.' });
     }
-    await store.set('claimed', true);
+    if (!validPin(body.pin)) return sendJson(res, 400, { error: 'Choose a PIN of 4 to 8 digits.' });
+    await setPin(body.pin);
+    return sendJson(res, 200, { ok: true, you: publicPerson(organiser) }, { 'Set-Cookie': signInCookie(req, organiser) });
+  }
+  // The organiser's way back in, on any phone or laptop.
+  if (method === 'POST' && pathname === '/api/organiser/signin') {
+    const organiser = people()[0];
+    const body = await readBody(req).catch(() => ({}));
+    if (firstRun() || !organiser) return sendJson(res, 409, { error: 'Quizmass has not been set up yet.' });
+    const wait = pinTries.until - Date.now();
+    if (wait > 0) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in ' + Math.ceil(wait / 60000) + (wait <= 60000 ? ' minute.' : ' minutes.') });
+    if (!pinMatches(body.pin)) {
+      pinTries.wrong += 1;
+      if (pinTries.wrong >= 5) {
+        pinTries.wrong = 0;
+        pinTries.until = Date.now() + Math.min(4 * 60, 10 * Math.pow(2, pinTries.locks)) * 60000;
+        pinTries.locks += 1;
+      }
+      return sendJson(res, 401, { error: 'That is not the PIN.' });
+    }
+    pinTries.wrong = 0; pinTries.locks = 0; pinTries.until = 0;
     return sendJson(res, 200, { ok: true, you: publicPerson(organiser) }, { 'Set-Cookie': signInCookie(req, organiser) });
   }
 
@@ -1736,6 +1773,16 @@ async function route(req, res) {
     const handoff = handoffs.get(handoffQr[1]);
     if (!handoff || handoff.personId !== me.id) return sendJson(res, 404, { error: 'That code has run out.' });
     return sendSvg(res, await qrSvg(originOf(req) + '/go/' + handoffQr[1]));
+  }
+
+  // The organiser choosing, or changing, their own PIN.
+  if (method === 'POST' && pathname === '/api/me/pin') {
+    if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' has a PIN.' });
+    const body = await readBody(req).catch(() => ({}));
+    if (!validPin(body.pin)) return sendJson(res, 400, { error: 'Choose a PIN of 4 to 8 digits.' });
+    await setPin(body.pin);
+    pinTries.wrong = 0; pinTries.locks = 0; pinTries.until = 0;
+    return sendJson(res, 200, { ok: true });
   }
 
   if (method === 'POST' && pathname === '/api/me/title') {
@@ -2046,4 +2093,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, ready, store, games, handoffs, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { server, ready, store, games, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

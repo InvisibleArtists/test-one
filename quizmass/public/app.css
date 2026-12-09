@@ -90,12 +90,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--bulb); outl
   box-shadow: 0 0 0 5px rgba(232, 116, 42, .28);
 }
 
-input[type="text"], input[type="tel"] {
+input[type="text"], input[type="tel"], input[type="password"] {
   font: inherit; font-weight: 700; color: var(--cream);
   background: var(--night); border: 2px solid var(--line); border-radius: var(--r);
   min-height: 54px; padding: 0 16px; width: 100%;
 }
-input[type="text"]:focus, input[type="tel"]:focus { border-color: var(--mustard); }
+input[type="text"]:focus, input[type="tel"]:focus, input[type="password"]:focus { border-color: var(--mustard); }
 input.pin {
   font-family: var(--font-display); font-size: 2.3rem; font-weight: 400;
   letter-spacing: .3em; text-indent: .3em; text-align: center; min-height: 78px;
@@ -185,3 +185,9 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 .sheetqr { width: min(280px, 72vw); aspect-ratio: 1; margin: 0 auto; border-radius: 18px; background: var(--cream); padding: 8px; display: block; }
 /* A phone has no use for a code to open itself. */
 @media (max-width: 700px) and (pointer: coarse) { .phonebtn { display: none !important; } }
+
+/* ---- the organiser's PIN ---- */
+.pinform { display: flex; flex-direction: column; gap: 12px; }
+.pinform .field { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.pinform input { font-size: 1.5rem; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+.pinform input::placeholder { letter-spacing: 0; font-size: 1rem; }

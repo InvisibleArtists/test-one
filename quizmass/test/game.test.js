@@ -146,7 +146,16 @@ function fetchBytes(urlPath, who) {
     assert.ok(cookieFrom(soniaEarly).startsWith('qm='));
     assert.strictEqual(stillOpen.body.firstRun, true);
   });
-  const claim = await post('/api/claim', {});
+  const noPin = await post('/api/claim', {});
+  const shortPin = await post('/api/claim', { pin: '12' });
+  const earlyPin = await post('/api/organiser/signin', { pin: '2468' });
+  check('setting up means choosing a PIN of four to eight digits', () => {
+    assert.strictEqual(noPin.status, 400);
+    assert.strictEqual(shortPin.status, 400);
+    assert.strictEqual(noPin.headers['set-cookie'], undefined);
+    assert.strictEqual(earlyPin.status, 409);
+  });
+  const claim = await post('/api/claim', { pin: '2468' });
   const claimed = await get('/api/me', cookieFrom(claim));
   check('the first to set it up is signed in as the organiser', () => {
     assert.strictEqual(claim.status, 200);
@@ -155,13 +164,45 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(claimed.body.you.organiser, true);
     assert.ok(!JSON.stringify(claim.body).includes(everyone[0].token));
   });
-  const claimAgain = await post('/api/claim', {});
+  const claimAgain = await post('/api/claim', { pin: '1111' });
   const afterClaim = await get('/api/me');
   check('setting up works once only', () => {
     assert.strictEqual(claimAgain.status, 403);
     assert.strictEqual(claimAgain.headers['set-cookie'], undefined);
-    assert.ok(/Ask Dan/.test(claimAgain.body.error));
+    assert.ok(/sign in with your PIN/.test(claimAgain.body.error));
     assert.strictEqual(afterClaim.body.firstRun, false);
+  });
+  // The organiser's PIN is their way back in, on any phone or laptop.
+  const wrongPin = await post('/api/organiser/signin', { pin: '1111' });
+  const rightPin = await post('/api/organiser/signin', { pin: '2468' });
+  const byPin = await get('/api/me', cookieFrom(rightPin));
+  check('the PIN signs the organiser in anywhere, and a wrong one does not', () => {
+    assert.strictEqual(wrongPin.status, 401);
+    assert.strictEqual(wrongPin.headers['set-cookie'], undefined);
+    assert.strictEqual(rightPin.status, 200);
+    assert.strictEqual(byPin.body.you.name, 'Dan');
+    assert.strictEqual(byPin.body.needsPin, false);
+    assert.ok(!JSON.stringify(rightPin.body).includes(everyone[0].token));
+  });
+  const pinElsewhere = await request('POST', '/api/organiser/signin', { pin: '2468' }, null, { Origin: 'https://example.com' });
+  check('another site cannot try the PIN', () => assert.strictEqual(pinElsewhere.status, 403));
+  for (let i = 0; i < 5; i++) await post('/api/organiser/signin', { pin: '0000' });
+  const locked = await post('/api/organiser/signin', { pin: '2468' });
+  check('five wrong PINs lock it for ten minutes, even for the right one', () => {
+    assert.strictEqual(locked.status, 429);
+    assert.ok(/10 minutes/.test(locked.body.error), locked.body.error);
+    assert.strictEqual(locked.headers['set-cookie'], undefined);
+  });
+  app.pinTries.until = 0; app.pinTries.locks = 0;
+  const soniaPin = await post('/api/me/pin', { pin: '9999' }, cookieFrom(soniaEarly));
+  const newPin = await post('/api/me/pin', { pin: '13579' }, cookieFrom(claim));
+  const oldPin = await post('/api/organiser/signin', { pin: '2468' });
+  const changedPin = await post('/api/organiser/signin', { pin: '13579' });
+  check('only the organiser can change the PIN, and the old one stops working', () => {
+    assert.strictEqual(soniaPin.status, 403);
+    assert.strictEqual(newPin.status, 200);
+    assert.strictEqual(oldPin.status, 401);
+    assert.strictEqual(changedPin.status, 200);
   });
 
   const cookies = {};

@@ -20,12 +20,17 @@ months, or until you sign out).
 - **Lost phone, or a code sent to the wrong person?** Dan taps *Make a new
   code* for that person. The old one stops working straight away.
 - **Setting up for the very first time?** Open Quizmass on a laptop and scan
-  the QR code on the home page with Dan's phone. The phone offers *I'm Dan:
-  set up this phone*, then signs the laptop in as well. The same button is on
-  the home page itself, if you would rather tap than scan. It works once.
-  After that, everyone signs in with their own code. (Dan's link is also
-  printed in the server's log when it starts, as a way back in if he ever
-  loses his phone.)
+  the QR code on the home page with Dan's phone. The phone asks Dan to choose
+  a PIN of four to eight digits, signs him in, then signs the laptop in as
+  well. The same box is on the home page itself, if you would rather type
+  than scan.
+- **Dan's PIN is his way in anywhere.** On a phone or laptop that is not
+  signed in, the home page and the page a scanned code opens both have *Are
+  you Dan?* with a box for the PIN. He never needs a code of his own, and
+  cannot be locked out by setting up in the wrong browser. Five wrong PINs
+  lock it for ten minutes. He can change it at the bottom of *Everyone's
+  codes*. (Dan's link is also printed in the server's log when it starts, as
+  a last way back in if he forgets the PIN.)
 - **The telly or a laptop** shows its own QR code on the home page. Scan it
   with a phone that is already signed in, say yes, and the big screen is
   signed in as you.

@@ -22,6 +22,43 @@
       return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
     },
     possessive: function (name) { return name + (/s$/i.test(name) ? "’" : "’s"); },
+    // A box for the organiser's PIN and a button. `choose` is true when the
+    // PIN is being chosen (shown as typed) and false when it is being asked
+    // for (hidden, as the screen may be the telly). done(pin, fail) is called
+    // with the digits; call fail(text) to show what went wrong.
+    pinForm: function (label, buttonText, choose, done) {
+      var node = window.QM.node;
+      var form = node("form", "pinform");
+      form.noValidate = true;
+      var field = node("div", "field");
+      var id = "pin-" + Math.random().toString(36).slice(2, 8);
+      var lab = node("label", "", label);
+      lab.htmlFor = id;
+      var input = node("input");
+      input.id = id;
+      input.type = choose ? "text" : "password";
+      input.inputMode = "numeric";
+      input.maxLength = 8;
+      input.autocomplete = choose ? "off" : "current-password";
+      input.placeholder = choose ? "4 to 8 digits" : "Your PIN";
+      var problem = node("p", "notice hidden");
+      problem.setAttribute("role", "alert");
+      var go = node("button", "btn btn-primary", buttonText);
+      go.type = "submit";
+      function fail(text) { problem.textContent = text; problem.classList.remove("hidden"); go.disabled = false; input.focus(); }
+      input.addEventListener("input", function () { input.value = input.value.replace(/\D/g, ""); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var pin = input.value.trim();
+        if (!/^\d{4,8}$/.test(pin)) return fail(choose ? "Choose a PIN of 4 to 8 digits." : "Type your PIN: 4 to 8 digits.");
+        problem.classList.add("hidden");
+        go.disabled = true;
+        done(pin, fail);
+      });
+      field.appendChild(lab); field.appendChild(input);
+      form.appendChild(field); form.appendChild(problem); form.appendChild(go);
+      return form;
+    },
     // "Open on my phone": shows a QR code that signs a phone in as you and
     // opens the page named in `to`. The code lasts a few minutes.
     phone: function (to, name) {

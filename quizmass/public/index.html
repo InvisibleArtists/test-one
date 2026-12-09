@@ -64,14 +64,18 @@
     <div class="card stack hidden" id="first-run">
       <h2>First time here?</h2>
       <p id="first-text"></p>
-      <p class="notice hidden" id="first-error"></p>
-      <button class="btn btn-primary" id="btn-claim" type="button">Set it up</button>
-      <p class="muted small">Best done on your own phone. This works once: after that, everyone signs in with their own code.</p>
+      <div id="first-form"></div>
+      <p class="muted small">Remember the PIN: it signs you in on any phone or laptop from now on. Everyone else signs in with a code you send them.</p>
     </div>
     <div class="card stack" id="sign-in-card">
       <h2>Sign in</h2>
       <p>Point your phone’s camera at your own Quizmass QR code and tap the link. That’s it: this phone stays signed in.</p>
       <p class="muted small" id="who-has-codes">Everyone has their own code. Ask the organiser if you have lost yours.</p>
+    </div>
+    <div class="card stack hidden" id="organiser-card">
+      <h2 id="organiser-title">Are you the organiser?</h2>
+      <p class="muted" id="organiser-text">Sign in with your PIN.</p>
+      <div id="organiser-form"></div>
     </div>
     <div class="card stack center" id="pair-card">
       <h2 id="pair-title">On the telly or a laptop?</h2>
@@ -84,6 +88,11 @@
   <!-- ============ signed in ============ -->
   <section id="in" class="stack hidden">
     <p class="hello center" id="hello">Hello</p>
+    <div class="card stack hidden" id="needs-pin">
+      <h2>Choose your PIN</h2>
+      <p class="muted">It signs you in on any phone or laptop, so you can never be locked out. Only you have one.</p>
+      <div id="needs-pin-form"></div>
+    </div>
 
     <div class="card stack">
       <h2>Play</h2>
@@ -141,16 +150,23 @@
       el("sign-in-card").classList.add("hidden");
       el("pair-title").textContent = "Or scan this with your phone";
       el("pair-text").textContent = "On a laptop or the telly? Point your phone’s camera at this. It sets your phone up as " + who + ", then signs this screen in as well.";
-      el("first-text").textContent = "Nobody has signed in to this Quizmass yet. If you are " + who + ", tap below and you are signed in. Then you can give everyone else their code.";
-      el("btn-claim").textContent = "I’m " + who + ": set it up";
-      el("btn-claim").addEventListener("click", function () {
-        var btn = el("btn-claim");
-        btn.disabled = true;
-        var failed = function (text) { el("first-error").textContent = text; el("first-error").classList.remove("hidden"); btn.disabled = false; };
-        QM.api("POST", "/api/claim", {}).then(function (r) {
-          if (r.ok) location.replace("/?welcome"); else failed(r.d.error || "That did not work.");
-        }).catch(function () { failed("Could not reach Quizmass. Try again in a moment."); });
-      });
+      el("first-text").textContent = "Nobody has set this Quizmass up yet. If you are " + who + ", choose a PIN and you are signed in. Then you can give everyone else their code.";
+      el("first-form").appendChild(QM.pinForm("Choose a PIN", "I’m " + who + ": set it up", true, function (pin, fail) {
+        QM.api("POST", "/api/claim", { pin: pin }).then(function (r) {
+          if (r.ok) location.replace("/?welcome"); else fail(r.d.error || "That did not work.");
+        }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+      }));
+    } else {
+      // The organiser never needs a code: their PIN works anywhere.
+      el("organiser-card").classList.remove("hidden");
+      el("pair-text").textContent = "Scan this with your phone. If the phone is signed in, say yes and this screen is signed in too. If you are " + who + ", your PIN works there as well.";
+      el("organiser-title").textContent = "Are you " + who + "?";
+      el("organiser-text").textContent = "Type your PIN and this device is signed in as you.";
+      el("organiser-form").appendChild(QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
+        QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (r) {
+          if (r.ok) location.replace("/"); else fail(r.d.error || "That did not work.");
+        }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+      }));
     }
     newPair();
   }
@@ -182,6 +198,16 @@
     el("hello").textContent = (hour < 12 ? "Morning, " : hour < 18 ? "Afternoon, " : "Evening, ") + me.name;
     el("people-tile").classList.toggle("hidden", !me.organiser);
     el("btn-phone").addEventListener("click", function () { QM.phone("/", me.name); });
+    if (data.needsPin) {
+      el("needs-pin").classList.remove("hidden");
+      el("needs-pin-form").appendChild(QM.pinForm("Choose a PIN", "Save my PIN", true, function (pin, fail) {
+        QM.api("POST", "/api/me/pin", { pin: pin }).then(function (r) {
+          if (!r.ok) return fail(r.d.error || "That did not work.");
+          el("needs-pin").classList.add("hidden");
+          notice("PIN saved. Use it to sign in as " + me.name + " on any phone or laptop.");
+        }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+      }));
+    }
     if (data.santa.drawn && (data.santa.youIn === false || (me.organiser && data.santa.stale))) {
       el("santa-note").textContent = me.organiser
         ? "Someone is missing from the draw. Start it again."

@@ -41,29 +41,32 @@
     if (!r.d.signedIn) {
       var who = r.d.organiser || "the organiser";
       if (r.d.firstRun) {
-        // Nobody has signed in yet, so there is no code to scan: set it up here.
-        var claim = node("button", "btn btn-primary", "I’m " + who + ": set up this phone");
-        claim.type = "button";
-        var problem = node("p", "notice hidden");
-        claim.addEventListener("click", function () {
-          claim.disabled = true;
-          QM.api("POST", "/api/claim", {}).then(function (c) {
-            if (c.ok) return start();
-            problem.textContent = c.d.error || "That did not work."; problem.classList.remove("hidden"); claim.disabled = false;
-          }).catch(function () { problem.textContent = "Could not reach Quizmass."; problem.classList.remove("hidden"); claim.disabled = false; });
-        });
+        // Nobody has set it up yet, so there is no code to scan: do it here.
         return say([
           node("h2", "", "First time here?"),
-          node("p", "", "Nobody has signed in to this Quizmass yet. If you are " + who + ", tap below and this phone is signed in as you. Then you can sign the big screen in and give everyone else their code."),
-          problem,
-          claim,
-          node("p", "muted small", "This works once. After that, everyone signs in with their own code.")
+          node("p", "", "Nobody has set this Quizmass up yet. If you are " + who + ", choose a PIN. This phone is signed in as you, and then it can sign the big screen in too."),
+          QM.pinForm("Choose a PIN", "I’m " + who + ": set up this phone", true, function (pin, fail) {
+            QM.api("POST", "/api/claim", { pin: pin }).then(function (c) {
+              if (c.ok) return start();
+              fail(c.d.error || "That did not work.");
+            }).catch(function () { fail("Could not reach Quizmass."); });
+          }),
+          node("p", "muted small", "Remember the PIN: it signs you in on any phone or laptop from now on.")
         ]);
       }
+      // This phone is not signed in. The organiser can do it here and now.
       return say([
-        node("h2", "", "Sign this phone in first"),
-        node("p", "", "This code is for signing a telly or laptop in from a phone that is already signed in. This phone is not signed in yet."),
-        node("p", "", "Ask " + who + " for your own Quizmass code, scan that with this phone, then scan the code on the screen again.")
+        node("h2", "", "Who are you?"),
+        node("p", "eyebrow", "I’m " + who),
+        node("p", "", "Type your PIN. This phone is signed in as you, and then it can sign the big screen in."),
+        QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
+          QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (c) {
+            if (c.ok) return start();
+            fail(c.d.error || "That did not work.");
+          }).catch(function () { fail("Could not reach Quizmass."); });
+        }),
+        node("p", "eyebrow", "I’m someone else"),
+        node("p", "", "Ask " + who + " to send your own code on WhatsApp. Tap it on this phone, then scan the screen again.")
       ]);
     }
     var me = r.d.you;
