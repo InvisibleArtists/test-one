@@ -19,9 +19,11 @@ months, or until you sign out).
   his screen.
 - **Lost phone, or a code sent to the wrong person?** Dan taps *Make a new
   code* for that person. The old one stops working straight away.
-- **Setting up for the very first time?** Dan's own link is printed in the
-  server's log when it starts. On Render: open the `quizmass` service, then
-  **Logs**, and look for "Dan, sign in with". Open that link on his phone.
+- **Setting up for the very first time?** Open Quizmass on Dan's phone.
+  Until Dan has signed in once, the home page has a button, *I'm Dan: set it
+  up*, which signs that phone in as him. It works once. After that, everyone
+  signs in with their own code. (Dan's link is also printed in the server's
+  log when it starts, as a way back in if he ever loses his phone.)
 - **The telly or a laptop** shows its own QR code on the home page. Scan it
   with a phone that is already signed in, say yes, and the big screen is
   signed in as you.
@@ -261,9 +263,9 @@ there in the same shape.
    repository. It reads [`render.yaml`](../render.yaml) and makes a free web
    service and a free Postgres database. When it asks for
    `SPOTIFY_CLIENT_ID`, leave it blank for now.
-2. **Dan's sign-in link.** When it has deployed, open the service's **Logs**.
-   It prints Dan's sign-in link. Open that on your phone, then go to
-   **Everyone's codes** and send everyone theirs.
+2. **Dan signs in.** When it has deployed, open the site on Dan's phone and
+   tap *I'm Dan: set it up*. Then go to **Everyone's codes** and send
+   everyone theirs.
 3. **Spotify** (for song clips):
    - At developer.spotify.com, open the Dashboard and *Create app*. Tick
      **Web API** and **Web Playback SDK**.

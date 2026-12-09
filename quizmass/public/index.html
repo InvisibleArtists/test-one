@@ -61,13 +61,19 @@
 
   <!-- ============ signed out ============ -->
   <section id="out" class="stack hidden">
-    <div class="card stack">
+    <div class="card stack hidden" id="first-run">
+      <h2>First time here?</h2>
+      <p id="first-text"></p>
+      <p class="notice hidden" id="first-error"></p>
+      <button class="btn btn-primary" id="btn-claim" type="button">Set it up</button>
+      <p class="muted small">Best done on your own phone. This works once: after that, everyone signs in with their own code.</p>
+    </div>
+    <div class="card stack" id="sign-in-card">
       <h2>Sign in</h2>
       <p>Point your phone’s camera at your own Quizmass QR code and tap the link. That’s it: this phone stays signed in.</p>
       <p class="muted small" id="who-has-codes">Everyone has their own code. Ask the organiser if you have lost yours.</p>
-      <p class="muted small">Are you the organiser, setting this up for the first time? Your own sign-in link is printed in the server’s log when it starts. On Render: open the quizmass service, then Logs, and look for “sign in with”. Open that link on your phone.</p>
     </div>
-    <div class="card stack center">
+    <div class="card stack center" id="pair-card">
       <h2>On the telly or a laptop?</h2>
       <p class="muted">Scan this with a phone that is already signed in, and say yes.</p>
       <img class="qr" id="pair-qr" alt="Sign-in code for this screen">
@@ -114,16 +120,36 @@
   }
   if (params.get("link") === "old") notice("That sign-in code has been replaced with a new one. Ask the organiser for yours.");
   if (params.get("gone")) notice(params.get("gone"));
-  if (params.has("link") || params.has("gone")) history.replaceState(null, "", "/");
+  if (params.has("welcome")) notice("You’re in. Next: open Everyone’s codes below and send each person theirs. On a laptop? Scan your own code there with your phone, and your phone is signed in too.");
+  if (params.has("link") || params.has("gone") || params.has("welcome")) history.replaceState(null, "", "/");
 
   QM.api("GET", "/api/me").then(function (r) {
-    if (r.d.signedIn) signedIn(r.d); else signedOut();
+    if (r.d.signedIn) signedIn(r.d); else signedOut(r.d);
   }).catch(function () { notice("Could not reach Quizmass. If it has been asleep, give it a minute and refresh."); });
 
   /* ---------- signed out: pair this screen with a signed-in phone ---------- */
   var pair = null, pairTimer = null;
-  function signedOut() {
+  function signedOut(data) {
     el("out").classList.remove("hidden");
+    var who = data.organiser || "the organiser";
+    el("who-has-codes").textContent = "Everyone has their own code. Ask " + who + " if you have not got yours.";
+    if (data.firstRun) {
+      // Nobody can hand out codes until the organiser is in, so let them in here.
+      el("first-run").classList.remove("hidden");
+      el("sign-in-card").classList.add("hidden");
+      el("pair-card").classList.add("hidden");
+      el("first-text").textContent = "Nobody has signed in to this Quizmass yet. If you are " + who + ", tap below and you are signed in. Then you can give everyone else their code.";
+      el("btn-claim").textContent = "I’m " + who + ": set it up";
+      el("btn-claim").addEventListener("click", function () {
+        var btn = el("btn-claim");
+        btn.disabled = true;
+        var failed = function (text) { el("first-error").textContent = text; el("first-error").classList.remove("hidden"); btn.disabled = false; };
+        QM.api("POST", "/api/claim", {}).then(function (r) {
+          if (r.ok) location.replace("/?welcome"); else failed(r.d.error || "That did not work.");
+        }).catch(function () { failed("Could not reach Quizmass. Try again in a moment."); });
+      });
+      return;
+    }
     newPair();
   }
   function newPair() {

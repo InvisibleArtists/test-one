@@ -36,12 +36,34 @@
     parts.forEach(function (p) { card.appendChild(p); });
   }
 
+  function start() {
   QM.api("GET", "/api/me").then(function (r) {
     if (!r.d.signedIn) {
+      var who = r.d.organiser || "the organiser";
+      if (r.d.firstRun) {
+        // Nobody has signed in yet, so there is no code to scan: set it up here.
+        var claim = node("button", "btn btn-primary", "I’m " + who + ": set up this phone");
+        claim.type = "button";
+        var problem = node("p", "notice hidden");
+        claim.addEventListener("click", function () {
+          claim.disabled = true;
+          QM.api("POST", "/api/claim", {}).then(function (c) {
+            if (c.ok) return start();
+            problem.textContent = c.d.error || "That did not work."; problem.classList.remove("hidden"); claim.disabled = false;
+          }).catch(function () { problem.textContent = "Could not reach Quizmass."; problem.classList.remove("hidden"); claim.disabled = false; });
+        });
+        return say([
+          node("h2", "", "First time here?"),
+          node("p", "", "Nobody has signed in to this Quizmass yet. If you are " + who + ", tap below and this phone is signed in as you. Then you can sign the big screen in and give everyone else their code."),
+          problem,
+          claim,
+          node("p", "muted small", "This works once. After that, everyone signs in with their own code.")
+        ]);
+      }
       return say([
         node("h2", "", "Sign this phone in first"),
-        node("p", "", "Scan your own Quizmass QR code with this phone, then scan the code on the screen again."),
-        node("p", "muted small", "Setting Quizmass up for the very first time? The organiser’s own sign-in link is printed in the server’s log when it starts. On Render: open the quizmass service, then Logs, and look for “sign in with”. Open that link on this phone.")
+        node("p", "", "This code is for signing a telly or laptop in from a phone that is already signed in. This phone is not signed in yet."),
+        node("p", "", "Ask " + who + " for your own Quizmass code, scan that with this phone, then scan the code on the screen again.")
       ]);
     }
     var me = r.d.you;
@@ -72,6 +94,8 @@
   }).catch(function () {
     say([node("p", "notice", "Could not reach Quizmass. Try again in a moment.")]);
   });
+  }
+  start();
 }());
 </script>
 </body>

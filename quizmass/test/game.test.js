@@ -131,6 +131,39 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(badLink.headers['set-cookie'], undefined);
   });
 
+  // --- the very first sign-in: no code to scan yet, so the site lets the
+  // organiser in itself, once.
+  check('a fresh Quizmass says it is waiting to be set up, and by whom', () => {
+    assert.strictEqual(stranger.body.firstRun, true);
+    assert.strictEqual(stranger.body.organiser, 'Dan');
+    assert.ok(!JSON.stringify(stranger.body).includes(everyone[0].token));
+  });
+  const claimElsewhere = await request('POST', '/api/claim', {}, null, { Origin: 'https://example.com' });
+  check('another site cannot do the setting up', () => assert.strictEqual(claimElsewhere.status, 403));
+  const soniaEarly = await get('/in/' + everyone[1].token);
+  const stillOpen = await get('/api/me');
+  check('someone else signing in first does not close the setup', () => {
+    assert.ok(cookieFrom(soniaEarly).startsWith('qm='));
+    assert.strictEqual(stillOpen.body.firstRun, true);
+  });
+  const claim = await post('/api/claim', {});
+  const claimed = await get('/api/me', cookieFrom(claim));
+  check('the first to set it up is signed in as the organiser', () => {
+    assert.strictEqual(claim.status, 200);
+    assert.strictEqual(claim.body.you.name, 'Dan');
+    assert.strictEqual(claimed.body.signedIn, true);
+    assert.strictEqual(claimed.body.you.organiser, true);
+    assert.ok(!JSON.stringify(claim.body).includes(everyone[0].token));
+  });
+  const claimAgain = await post('/api/claim', {});
+  const afterClaim = await get('/api/me');
+  check('setting up works once only', () => {
+    assert.strictEqual(claimAgain.status, 403);
+    assert.strictEqual(claimAgain.headers['set-cookie'], undefined);
+    assert.ok(/Ask Dan/.test(claimAgain.body.error));
+    assert.strictEqual(afterClaim.body.firstRun, false);
+  });
+
   const cookies = {};
   for (const p of everyone) {
     const res = await get('/in/' + p.token);

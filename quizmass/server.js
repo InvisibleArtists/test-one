@@ -180,6 +180,11 @@ async function ensurePeople() {
   if (JSON.stringify(list) !== JSON.stringify(before)) await store.set('people', list);
 }
 
+// Until the organiser has signed in once, there is nobody to hand out the
+// codes. So the first visitor may set the site up as the organiser, on the
+// page itself, with no log to dig a link out of. It works once.
+function firstRun() { return !store.get('claimed'); }
+
 function publicPerson(p) {
   return { id: p.id, name: p.name, title: p.title, organiser: !!p.organiser };
 }
@@ -1451,6 +1456,7 @@ async function route(req, res) {
   if (method === 'GET' && signIn) {
     const person = personByToken(signIn[1]);
     if (!person) return redirect(res, '/?link=old');
+    if (person.organiser && firstRun()) await store.set('claimed', true);
     return redirect(res, '/', { 'Set-Cookie': signInCookie(req, person) });
   }
 
@@ -1512,7 +1518,7 @@ async function route(req, res) {
   }
 
   if (method === 'GET' && pathname === '/api/me') {
-    if (!me) return sendJson(res, 200, { signedIn: false });
+    if (!me) return sendJson(res, 200, { signedIn: false, firstRun: firstRun(), organiser: (people()[0] || {}).name || '' });
     const s = santa();
     return sendJson(res, 200, {
       signedIn: true,
@@ -1521,6 +1527,17 @@ async function route(req, res) {
       santa: { drawn: !!s.matches, opened: !!s.opened[me.id], youIn: !s.matches || !!personById(s.matches[me.id]), stale: santaStale(s) },
       spotify: !!SPOTIFY_CLIENT_ID
     });
+  }
+
+  // The very first sign-in: whoever opens Quizmass before the organiser has
+  // ever signed in sets it up as the organiser. After that, only codes work.
+  if (method === 'POST' && pathname === '/api/claim') {
+    const organiser = people()[0];
+    if (!firstRun() || !organiser) {
+      return sendJson(res, 403, { error: 'Quizmass is already set up. Ask ' + (organiser ? organiser.name : 'the organiser') + ' for your code.' });
+    }
+    await store.set('claimed', true);
+    return sendJson(res, 200, { ok: true, you: publicPerson(organiser) }, { 'Set-Cookie': signInCookie(req, organiser) });
   }
 
   if (method === 'POST' && pathname === '/api/signout') {
