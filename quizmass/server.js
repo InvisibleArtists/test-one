@@ -36,6 +36,14 @@ const COOKIE_DAYS = 150;
 const PEOPLE_NAMES = (process.env.QUIZMASS_PEOPLE || 'Dan,Sonia,Autumn,Isla,Rachel,Orlando')
   .split(',').map((s) => s.trim().slice(0, 20)).filter(Boolean).slice(0, 12);
 
+// When people arrive, as Name:YYYY-MM-DD. Anyone not listed is already here.
+// This only fills in the dates the first time; the organiser changes them on
+// the Everyone page after that.
+const ARRIVALS = process.env.QUIZMASS_ARRIVALS === undefined
+  ? 'Isla:2026-12-20,Autumn:2026-12-20,Rachel:2026-12-24,Orlando:2026-12-24'
+  : process.env.QUIZMASS_ARRIVALS;
+const TIMEZONE = process.env.QUIZMASS_TIMEZONE || 'Europe/London';
+
 // How long each question stays open. Listening rounds need longer.
 const PACES = {
   relaxed: { name: 'Relaxed', question: 35, tune: 50 },
@@ -569,6 +577,134 @@ function santaView(person) {
     view.leftOut = santaLeftOut(s).map((p) => p.name);
   }
   return view;
+}
+
+/* ------------------------------------------------------------------ *
+ *  The dates: when everyone is together, and what each person has left
+ *  to do before then. Quizmass cannot send anyone a message, so the
+ *  reminders are a countdown on the home page, a calendar file with
+ *  alerts, and a nudge the organiser sends on WhatsApp with one tap.
+ * ------------------------------------------------------------------ */
+
+const clock = { today: null };   // tests set the date
+function today() {
+  return clock.today || new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+function validDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(v + 'T00:00:00Z');
+  return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+}
+function addDays(iso, n) { return new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function daysUntil(iso) { return Math.round((Date.parse(iso + 'T00:00:00Z') - Date.parse(today() + 'T00:00:00Z')) / 86400000); }
+function niceDate(iso) {
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'));
+}
+
+function plans() {
+  const p = store.get('plans') || {};
+  return { quizNight: p.quizNight || '', swap: p.swap || '', arrive: p.arrive || {}, ready: p.ready || {}, bought: p.bought || {} };
+}
+async function ensurePlans() {
+  if (store.get('plans')) return;
+  const arrive = {};
+  for (const part of ARRIVALS.split(',')) {
+    const bits = part.split(':').map((s) => s.trim());
+    const person = personById(slug(bits[0] || ''));
+    if (person && validDate(bits[1])) arrive[person.id] = bits[1];
+  }
+  // Presents are swapped on Christmas Day, unless the organiser says otherwise.
+  const now = today();
+  const swap = (now <= now.slice(0, 4) + '-12-25' ? now.slice(0, 4) : String(Number(now.slice(0, 4)) + 1)) + '-12-25';
+  await store.set('plans', { quizNight: '', swap, arrive, ready: {}, bought: {} });
+}
+// The first day all of you are in one place: the last arrival.
+function togetherFrom(pl) {
+  const dates = people().map((p) => pl.arrive[p.id]).filter(Boolean).sort();
+  return dates.length ? dates[dates.length - 1] : '';
+}
+// How far along someone is. Counts only: never what their questions say,
+// and never who they are buying for.
+function progressOf(person) {
+  const s = santa(), pl = plans();
+  const bank = store.get('bank:' + person.id) || { rounds: [] };
+  const questions = bank.rounds.reduce((n, r) => n + (r.questions || []).length, 0);
+  return {
+    signedIn: person.organiser ? !firstRun() : hasJoined(person),
+    rounds: bank.rounds.length,
+    questions,
+    quizReady: questions > 0 && !!pl.ready[person.id],
+    inDraw: !!s.matches && !!personById(s.matches[person.id]),
+    unwrapped: !!s.opened[person.id],
+    bought: !!pl.bought[person.id]
+  };
+}
+// A new draw means new people to buy for, so nobody has "got it" yet.
+async function forgetBought() {
+  const pl = plans();
+  if (!Object.keys(pl.bought).length) return;
+  pl.bought = {};
+  await store.set('plans', pl);
+}
+function plansView(person) {
+  const pl = plans();
+  const together = togetherFrom(pl);
+  const target = pl.quizNight || together;
+  const view = {
+    today: today(),
+    quizNight: pl.quizNight,
+    together,
+    swap: pl.swap,
+    target,
+    daysToGo: target ? daysUntil(target) : null,
+    arrivals: people().filter((p) => pl.arrive[p.id]).map((p) => ({ id: p.id, name: p.name, date: pl.arrive[p.id] })),
+    organiser: people()[0].name,
+    you: Object.assign({ arrive: pl.arrive[person.id] || '' }, progressOf(person))
+  };
+  if (person.organiser) {
+    view.everyone = people().map((p) => Object.assign({ id: p.id, name: p.name, arrive: pl.arrive[p.id] || '' }, progressOf(p)));
+  }
+  return view;
+}
+
+// A calendar file of your own reminders, with an alert at nine each morning.
+// Nothing in it says who you are buying for.
+function icsEscape(text) { return String(text).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r?\n/g, '\\n'); }
+function remindersFor(person) {
+  const pl = plans(), g = progressOf(person), now = today();
+  const target = pl.quizNight || togetherFrom(pl);
+  const what = pl.quizNight ? 'Quiz night is ' : 'Everyone is together from ';
+  const list = [];
+  const add = (key, date, title, note) => { if (date >= now) list.push({ key, date, title, note }); };
+  if (target && !g.quizReady) {
+    add('quiz-7', addDays(target, -7), 'Write your Quizmass quiz', what + niceDate(target) + '. A week to go.');
+    add('quiz-2', addDays(target, -2), 'Finish your Quizmass quiz', what + niceDate(target) + '. Two days to go.');
+  }
+  if (pl.quizNight) add('night', pl.quizNight, 'Quizmass quiz night', 'Bring your phone, charged.');
+  if (pl.swap && g.inDraw && !g.bought) {
+    add('gift-7', addDays(pl.swap, -7), 'Buy your Secret Santa present', 'Presents are swapped on ' + niceDate(pl.swap) + '.');
+    add('gift-2', addDays(pl.swap, -2), 'Wrap your Secret Santa present', 'Presents are swapped on ' + niceDate(pl.swap) + '.');
+  }
+  return list;
+}
+function icsFor(person, origin) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const host = origin.replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quizmass//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const r of remindersFor(person)) {
+    lines.push('BEGIN:VEVENT',
+      'UID:quizmass-' + r.key + '-' + person.id + '@' + host,
+      'DTSTAMP:' + stamp,
+      'DTSTART;VALUE=DATE:' + r.date.replace(/-/g, ''),
+      'DTEND;VALUE=DATE:' + addDays(r.date, 1).replace(/-/g, ''),
+      'SUMMARY:' + icsEscape(r.title),
+      'DESCRIPTION:' + icsEscape(r.note + '\n' + origin),
+      'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(r.title), 'TRIGGER:PT9H', 'END:VALARM',
+      'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
 }
 
 /* ------------------------------------------------------------------ *
@@ -1940,6 +2076,53 @@ async function route(req, res) {
   }
 
   // ---- Secret Santa ------------------------------------------------------
+  // ---- The dates, and what is left to do --------------------------------
+  if (pathname === '/api/plans' && method === 'GET') return sendJson(res, 200, plansView(me));
+  if (pathname === '/api/reminders.ics' && method === 'GET') {
+    const ics = icsFor(me, originOf(req));
+    res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'inline; filename="quizmass-reminders.ics"',
+      'Content-Length': Buffer.byteLength(ics),
+      'Cache-Control': 'no-store'
+    });
+    return res.end(ics);
+  }
+  if (pathname === '/api/plans/tick' && method === 'POST') {
+    // Your own two ticks: my quiz is finished, and I have got the present.
+    const body = await readBody(req).catch(() => ({}));
+    const pl = plans(), g = progressOf(me);
+    if (body.what === 'quiz') {
+      if (body.done && !g.questions) return sendJson(res, 409, { error: 'Write at least one question first.' });
+      if (body.done) pl.ready[me.id] = Date.now(); else delete pl.ready[me.id];
+    } else if (body.what === 'present') {
+      if (body.done && !g.inDraw) return sendJson(res, 409, { error: 'The names have not been drawn yet.' });
+      if (body.done) pl.bought[me.id] = Date.now(); else delete pl.bought[me.id];
+    } else return sendJson(res, 400, { error: 'Tick what?' });
+    await store.set('plans', pl);
+    return sendJson(res, 200, plansView(me));
+  }
+  if (pathname === '/api/plans' && method === 'POST') {
+    if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' sets the dates.' });
+    const body = await readBody(req).catch(() => ({}));
+    const pl = plans();
+    const dateOr = (v) => (v === '' || validDate(v) ? v : null);
+    for (const key of ['quizNight', 'swap']) {
+      if (body[key] === undefined) continue;
+      if (dateOr(body[key]) === null) return sendJson(res, 400, { error: 'That is not a date.' });
+      pl[key] = body[key];
+    }
+    if (body.arrive && typeof body.arrive === 'object') {
+      for (const id of Object.keys(body.arrive)) {
+        if (!personById(id)) return sendJson(res, 404, { error: 'Nobody by that name.' });
+        if (dateOr(body.arrive[id]) === null) return sendJson(res, 400, { error: 'That is not a date.' });
+        if (body.arrive[id]) pl.arrive[id] = body.arrive[id]; else delete pl.arrive[id];
+      }
+    }
+    await store.set('plans', pl);
+    return sendJson(res, 200, plansView(me));
+  }
+
   if (pathname === '/api/santa' && method === 'GET') return sendJson(res, 200, santaView(me));
   if (pathname.startsWith('/api/santa/') && method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
@@ -1978,6 +2161,7 @@ async function route(req, res) {
       s.opened = {};
       s.drawnAt = Date.now();
       await store.set('santa', s);
+      await forgetBought();
       return sendJson(res, 200, santaView(me));
     }
     if (what === 'reset') {
@@ -1986,6 +2170,7 @@ async function route(req, res) {
       s.opened = {};
       s.drawnAt = null;
       await store.set('santa', s);
+      await forgetBought();
       return sendJson(res, 200, santaView(me));
     }
     return sendJson(res, 404, { error: 'Unknown endpoint.' });
@@ -2120,6 +2305,7 @@ function localAddresses() {
 const ready = (async () => {
   await store.open();
   await ensurePeople();
+  await ensurePlans();
 })();
 
 if (require.main === module) {
@@ -2142,4 +2328,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, ready, store, games, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { server, ready, store, games, clock, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

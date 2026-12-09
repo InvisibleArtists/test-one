@@ -25,6 +25,11 @@
   .acts .btn { min-height: 46px; padding: 0 12px; font-size: .92rem; }
   .wa { background: #1f8f4e; border-color: #1f8f4e; color: #fff; }
   .wa:hover { background: #25a35a; border-color: #25a35a; }
+  .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .dates .field, .person .field { min-width: 0; }
+  .dates input, .person input[type="date"] { width: 100%; min-width: 0; }
+  .left { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .92rem; }
+  .left li.done { color: var(--muted); }
   .status { min-height: 1.3em; font-size: .85rem; font-weight: 700; color: var(--teal-hi); }
   .you { font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--mustard); color: var(--ink); vertical-align: middle; margin-left: 6px; font-family: var(--font-body); }
 </style>
@@ -44,6 +49,19 @@
     <p class="muted" style="margin-top:6px;max-width:62ch">Or send someone their own code below. It signs that one person in, on as many phones as they like, so send it only to them. If someone taps the wrong name or a code goes astray, make that person a new code: the old one stops working at once and their name can be tapped again.</p>
   </div>
   <p class="notice hidden" id="error"></p>
+  <div class="card hidden" id="dates-card" style="display:flex;flex-direction:column;gap:12px;max-width:620px">
+    <p class="eyebrow">The dates</p>
+    <p id="dates-lead"></p>
+    <div class="dates">
+      <div class="field"><label for="quiz-night">Quiz night</label><input id="quiz-night" type="date"></div>
+      <div class="field"><label for="swap-day">Presents swapped</label><input id="swap-day" type="date"></div>
+    </div>
+    <p class="muted small">Everyone sees a countdown and their own to-do list on the home page, and can add the reminders to their phone’s calendar. Quizmass cannot message anyone by itself, so nudge people from here: it opens WhatsApp with the message written.</p>
+    <div class="row">
+      <a class="btn wa hidden" id="nudge-all" target="_blank" rel="noopener">Remind everyone on WhatsApp</a>
+    </div>
+    <p class="status" id="dates-status" role="status"></p>
+  </div>
   <div class="grid" id="grid"></div>
   <div class="card hidden" id="pin-card" style="display:flex;flex-direction:column;gap:12px;max-width:460px">
     <p class="eyebrow">Your PIN</p>
@@ -65,8 +83,10 @@
     if (!r.d.signedIn) { location.replace("/"); return; }
     me = r.d.you;
     if (!me.organiser) { fail("Only the organiser can see everyone’s codes."); return; }
-    return QM.api("GET", "/api/people").then(function (p) {
+    return Promise.all([QM.api("GET", "/api/people"), QM.api("GET", "/api/plans")]).then(function (both) {
+      var p = both[0];
       if (!p.ok) return fail(p.d.error || "Could not load everyone.");
+      if (both[1].ok) { plans = both[1].d; drawDates(); }
       el("pin-card").classList.remove("hidden");
       var form = QM.pinForm("New PIN", "Change my PIN", true, function (pin, bad) {
         QM.api("POST", "/api/me/pin", { pin: pin }).then(function (r) {
@@ -80,6 +100,58 @@
       p.d.people.forEach(draw);
     });
   }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+
+  /* ---------- the dates, and who still has what to do ---------- */
+  var plans = null, redraws = [];
+  function progress(id) {
+    return plans ? plans.everyone.filter(function (e) { return e.id === id; })[0] : null;
+  }
+  // What someone still has to do, in words for a message to them.
+  function leftFor(g) {
+    var left = [];
+    if (!g.signedIn) left.push("sign in (open the link and tap your name)");
+    if (!g.questions) left.push("write your quiz");
+    else if (!g.quizReady) left.push("finish your quiz (" + g.questions + (g.questions === 1 ? " question" : " questions") + " so far)");
+    if (g.inDraw && !g.unwrapped) left.push("unwrap your Secret Santa");
+    if (g.inDraw && !g.bought) left.push("buy your Secret Santa present");
+    return left;
+  }
+  function countdown() {
+    if (!plans.target) return "";
+    var what = plans.quizNight ? "Quiz night is " : "We’re all together from ";
+    var n = plans.daysToGo;
+    return what + QM.niceDate(plans.target) + (n > 1 ? ", " + n + " days away." : n === 1 ? ", tomorrow." : n === 0 ? ", today." : ".");
+  }
+  function nudge(g) {
+    return "Hi " + g.name + "! " + countdown() + " Still to do: " + leftFor(g).join(", ") + ".\n\n" + location.origin;
+  }
+  function drawDates() {
+    el("dates-card").classList.remove("hidden");
+    el("quiz-night").value = plans.quizNight;
+    el("swap-day").value = plans.swap;
+    var lead = plans.together ? "Everyone is together from " + QM.niceDate(plans.together) + "." : "Everyone is already together.";
+    if (plans.quizNight && plans.together && plans.quizNight < plans.together) lead += " Quiz night is before that, so not everyone will be there.";
+    else if (!plans.quizNight) lead += " Pick quiz night on or after that.";
+    el("dates-lead").textContent = lead;
+    var behind = plans.everyone.filter(function (g) { return leftFor(g).length; });
+    el("nudge-all").classList.toggle("hidden", !behind.length);
+    el("nudge-all").href = "https://wa.me/?text=" + encodeURIComponent(
+      "Quizmass reminder 🎄 " + countdown() + "\n\nStill to do:\n" +
+      behind.map(function (g) { return g.name + ": " + leftFor(g).join(", "); }).join("\n") + "\n\n" + location.origin);
+    redraws.forEach(function (f) { f(); });
+  }
+  function savePlans(body, done) {
+    el("dates-status").textContent = "Saving…";
+    QM.api("POST", "/api/plans", body).then(function (r) {
+      if (!r.ok) { el("dates-status").textContent = r.d.error || "Not saved."; return; }
+      plans = r.d;
+      el("dates-status").textContent = "Saved.";
+      drawDates();
+      if (done) done();
+    }).catch(function () { el("dates-status").textContent = "Could not reach Quizmass."; });
+  }
+  el("quiz-night").addEventListener("change", function () { savePlans({ quizNight: el("quiz-night").value }); });
+  el("swap-day").addEventListener("change", function () { savePlans({ swap: el("swap-day").value }); });
 
   function message(person) {
     return "Hi " + person.name + "! Here is your own sign-in for Quizmass, our Christmas quiz. " +
@@ -98,6 +170,47 @@
       state.className = "small" + (person.joined ? "" : " muted");
     }
     if (person.id !== me.id) { setState(); card.appendChild(state); }
+
+    // How far along they are, and a nudge if anything is left.
+    var left = node("ul", "left");
+    var nudgeBtn = node("a", "btn wa", "Nudge on WhatsApp");
+    nudgeBtn.target = "_blank"; nudgeBtn.rel = "noopener";
+    var when = node("input");
+    when.type = "date";
+    when.id = "arrive-" + person.id;
+    function progressLine(done, text) { left.appendChild(node("li", done ? "done" : "", (done ? "✓ " : "○ ") + text)); }
+    function redraw() {
+      var g = progress(person.id);
+      if (!g) return;
+      left.textContent = "";
+      progressLine(g.quizReady, g.questions
+        ? "Quiz: " + g.questions + (g.questions === 1 ? " question" : " questions") + " in " + g.rounds + (g.rounds === 1 ? " round" : " rounds") + (g.quizReady ? ", finished" : " so far")
+        : "Quiz: nothing yet");
+      if (g.inDraw) {
+        progressLine(g.unwrapped, g.unwrapped ? "Secret Santa unwrapped" : "Secret Santa not unwrapped");
+        progressLine(g.bought, g.bought ? "Present bought" : "Present not bought yet");
+      }
+      when.value = g.arrive;
+      var behind = leftFor(g).length > 0 && person.id !== me.id;
+      nudgeBtn.classList.toggle("hidden", !behind);
+      if (behind) nudgeBtn.href = "https://wa.me/?text=" + encodeURIComponent(nudge(g));
+    }
+    if (plans) {
+      card.appendChild(left);
+      var field = node("div", "field");
+      var lab = node("label", "", "Arrives (blank if here)");
+      lab.htmlFor = when.id;
+      field.appendChild(lab); field.appendChild(when);
+      card.appendChild(field);
+      when.addEventListener("change", function () {
+        var body = { arrive: {} };
+        body.arrive[person.id] = when.value;
+        savePlans(body);
+      });
+      card.appendChild(nudgeBtn);
+      redraws.push(redraw);
+      redraw();
+    }
 
     var box = node("div", "qrbox");
     var img = node("img");
@@ -150,6 +263,8 @@
         person.link = r.d.link;
         person.joined = false;
         setState();
+        var g = progress(person.id);
+        if (g) { g.signedIn = false; drawDates(); }
         setLink();
         if (img.parentNode) img.src = "/api/people/" + person.id + "/qr?v=" + Date.now();
         status.textContent = person.id === me.id

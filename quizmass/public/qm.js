@@ -59,6 +59,17 @@
       form.appendChild(field); form.appendChild(problem); form.appendChild(go);
       return form;
     },
+    // "2026-12-24" as "Thursday 24 December".
+    niceDate: function (iso, short) {
+      var d = new Date(iso + "T12:00:00Z");
+      return d.toLocaleDateString("en-GB", short
+        ? { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }
+        : { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    },
+    // "Isla and Autumn", "Isla, Autumn and Rachel".
+    list: function (names) {
+      return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+    },
     // "Who are you?": one button for each name nobody has used yet. Tapping
     // one asks first, because each name only works once.
     namePicker: function (names, organiser, done) {

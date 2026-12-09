@@ -53,6 +53,31 @@ Anyone holding your link can sign in as you, so keep it to yourself. And
 until everyone has tapped their name, anyone who has the address could tap
 one, so send it to the family only.
 
+## Dates and reminders
+
+Quizmass knows when everyone is together and counts down to it.
+
+- **The countdown** is at the top of everyone's home page: days until quiz
+  night, who arrives when, and your own to-do list (write your quiz, unwrap
+  your Secret Santa, buy the present). You tick off *It's finished* and
+  *I've got it* yourself.
+- **Add reminders to my calendar** downloads a calendar file with an alert at
+  nine in the morning: a week and two days before quiz night, a week and two
+  days before the presents are swapped, and quiz night itself. Anything you
+  have ticked off is left out. It never says who you are buying for.
+- **Dan sets the dates** on *Everyone's codes*: quiz night, the day presents
+  are swapped (Christmas Day unless he changes it), and the day each person
+  arrives. Until he picks quiz night, the countdown runs to the first day
+  everyone is together, and his home page offers that evening and the two
+  after it with one tap.
+- **Who's ready?** The same page shows how far along each person is, in
+  counts only: never their questions, never who they are buying for. *Nudge
+  on WhatsApp* opens a message to that person listing what they have left,
+  and *Remind everyone on WhatsApp* does the same for the group.
+
+Quizmass cannot send messages by itself. The reminders are the countdown,
+the calendar alerts, and the nudges Dan sends.
+
 ## What you can do
 
 **Write your quiz.** Each round of yours has a way of playing and a subject.
@@ -367,6 +392,8 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 
 | Setting | What it does |
 |---|---|
+| `QUIZMASS_ARRIVALS` | When people arrive, as `Name:YYYY-MM-DD`, comma separated. Only fills in the dates the first time; after that Dan changes them on *Everyone's codes*. |
+| `QUIZMASS_TIMEZONE` | The time zone "today" is counted in. Default `Europe/London`. |
 | `QUIZMASS_PEOPLE` | The people, comma separated. The first is the organiser. Default `Dan,Sonia,Autumn,Isla,Rachel,Orlando`. Add a name and that person appears in *Everyone's codes* with a code of their own; everyone else keeps theirs. Renaming someone gives them a new code. |
 | `DATABASE_URL` | Postgres to keep everything in. Without it, a JSON file. |
 | `SPOTIFY_CLIENT_ID` | Turns on the song clips. |

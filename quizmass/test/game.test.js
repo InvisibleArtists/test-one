@@ -1500,6 +1500,119 @@ function fetchBytes(urlPath, who) {
   check('nobody ever simply swaps presents', () => assert.strictEqual(swaps, 0));
   check('an impossible draw says so', () => assert.strictEqual(santaDraw(['a', 'b', 'c'], [['a', 'b'], ['b', 'c'], ['a', 'c']]), null));
 
+  // --- the dates: who is together when, and what is left to do --------------
+  app.clock.today = '2026-12-09';
+  const strangerPlans = await get('/api/plans');
+  const strangerIcs = await get('/api/reminders.ics');
+  check('a stranger sees no dates and gets no calendar', () => {
+    assert.strictEqual(strangerPlans.status, 401);
+    assert.strictEqual(strangerIcs.status, 401);
+  });
+  const soniaPlans = await get('/api/plans', sonia);
+  check('everyone is together from the last arrival, and the countdown runs to it', () => {
+    assert.strictEqual(soniaPlans.status, 200);
+    assert.strictEqual(soniaPlans.body.together, '2026-12-24');
+    assert.strictEqual(soniaPlans.body.quizNight, '');
+    assert.strictEqual(soniaPlans.body.target, '2026-12-24');
+    assert.strictEqual(soniaPlans.body.daysToGo, 15);
+    assert.strictEqual(soniaPlans.body.swap, '2026-12-25');
+    assert.deepStrictEqual(soniaPlans.body.arrivals, [
+      { id: 'autumn', name: 'Autumn', date: '2026-12-20' },
+      { id: 'isla', name: 'Isla', date: '2026-12-20' },
+      { id: 'rachel', name: 'Rachel', date: '2026-12-24' }
+    ]);
+  });
+  check('you see your own to-do list, and nobody else’s', () => {
+    assert.strictEqual(soniaPlans.body.everyone, undefined);
+    assert.strictEqual(soniaPlans.body.you.inDraw, true);
+    assert.strictEqual(soniaPlans.body.you.unwrapped, true);
+    assert.strictEqual(soniaPlans.body.you.bought, false);
+    assert.strictEqual(soniaPlans.body.you.arrive, '');
+  });
+  const danPlans = await get('/api/plans', dan);
+  check('the organiser sees how far along everyone is, in counts only', () => {
+    assert.deepStrictEqual(danPlans.body.everyone.map((g) => g.id), ['dan', 'sonia', 'autumn', 'isla', 'rachel', 'orlando']);
+    assert.deepStrictEqual(Object.keys(danPlans.body.everyone[0]).sort(),
+      ['arrive', 'bought', 'id', 'inDraw', 'name', 'questions', 'quizReady', 'rounds', 'signedIn', 'unwrapped']);
+    assert.ok(danPlans.body.everyone.every((g) => g.signedIn && g.inDraw && g.unwrapped));
+    const raw = JSON.stringify(danPlans.body);
+    assert.ok(app.people().every((p) => !raw.includes(p.token)));
+    assert.ok(!raw.includes('matches'));
+  });
+  const soniaSets = await post('/api/plans', { quizNight: '2026-12-24' }, sonia);
+  const badDate = await post('/api/plans', { quizNight: '2026-02-30' }, dan);
+  const badPerson = await post('/api/plans', { arrive: { santa: '2026-12-24' } }, dan);
+  check('only the organiser sets the dates, and only real ones', () => {
+    assert.strictEqual(soniaSets.status, 403);
+    assert.strictEqual(badDate.status, 400);
+    assert.strictEqual(badPerson.status, 404);
+  });
+  const early = await post('/api/plans', { quizNight: '2026-12-21' }, dan);
+  const setPlans = await post('/api/plans', { quizNight: '2026-12-26', arrive: { orlando: '2026-12-24', autumn: '' } }, dan);
+  check('the organiser picks quiz night and says who arrives when', () => {
+    assert.strictEqual(early.body.target, '2026-12-21');
+    assert.strictEqual(early.body.together, '2026-12-24');
+    assert.strictEqual(setPlans.body.quizNight, '2026-12-26');
+    assert.strictEqual(setPlans.body.daysToGo, 17);
+    assert.deepStrictEqual(setPlans.body.arrivals.map((a) => a.id), ['isla', 'rachel', 'orlando']);
+  });
+  await post('/api/plans', { quizNight: '2026-12-24', arrive: { autumn: '2026-12-20' } }, dan);
+
+  // Your own two ticks.
+  const noQuizYet = await post('/api/plans/tick', { what: 'quiz', done: true }, orlando);
+  const tickWhat = await post('/api/plans/tick', { what: 'everything', done: true }, orlando);
+  const gotIt = await post('/api/plans/tick', { what: 'present', done: true }, orlando);
+  await post('/api/bank', { rounds: [{ name: 'Mine', questions: [{ q: 'Which?', a: ['A', 'B'], c: 0 }] }] }, orlando);
+  const quizDone = await post('/api/plans/tick', { what: 'quiz', done: true }, orlando);
+  check('you tick off your own quiz and present, once there is something to tick', () => {
+    assert.strictEqual(noQuizYet.status, 409);
+    assert.strictEqual(tickWhat.status, 400);
+    assert.strictEqual(gotIt.body.you.bought, true);
+    assert.strictEqual(quizDone.body.you.quizReady, true);
+    assert.strictEqual(quizDone.body.you.questions, 1);
+  });
+  const danAfterTicks = await get('/api/plans', dan);
+  check('and the organiser sees the ticks', () => {
+    const o = danAfterTicks.body.everyone.find((g) => g.id === 'orlando');
+    assert.strictEqual(o.bought, true);
+    assert.strictEqual(o.quizReady, true);
+    assert.strictEqual(danAfterTicks.body.everyone.find((g) => g.id === 'isla').bought, false);
+  });
+
+  // The calendar file.
+  await post('/api/bank', { rounds: [] }, isla);
+  const islaIcs = await get('/api/reminders.ics', isla);
+  const orlandoIcs = await get('/api/reminders.ics', orlando);
+  const datesIn = (raw) => (raw.match(/DTSTART;VALUE=DATE:\d{8}/g) || []).map((d) => d.slice(-8));
+  check('your calendar has reminders before quiz night and before the presents are swapped', () => {
+    assert.match(islaIcs.headers['content-type'], /^text\/calendar/);
+    assert.ok(islaIcs.raw.startsWith('BEGIN:VCALENDAR\r\n') && islaIcs.raw.endsWith('END:VCALENDAR\r\n'));
+    assert.deepStrictEqual(datesIn(islaIcs.raw).sort(), ['20261217', '20261218', '20261222', '20261223', '20261224']);
+    assert.strictEqual((islaIcs.raw.match(/BEGIN:VALARM/g) || []).length, 5);
+    assert.ok(islaIcs.raw.includes('SUMMARY:Write your Quizmass quiz'));
+    assert.ok(islaIcs.raw.includes('Quiz night is Thursday 24 December'));
+  });
+  check('it never says who you are buying for', () => assert.ok(!islaIcs.raw.includes(gotSix.isla)));
+  check('what you have ticked off is left out of your calendar', () => {
+    assert.deepStrictEqual(datesIn(orlandoIcs.raw), ['20261224']);
+  });
+  app.clock.today = '2026-12-23';
+  const lateIcs = await get('/api/reminders.ics', isla);
+  const latePlans = await get('/api/plans', isla);
+  check('reminders already past are dropped, and the countdown keeps up', () => {
+    assert.deepStrictEqual(datesIn(lateIcs.raw).sort(), ['20261223', '20261224']);
+    assert.strictEqual(latePlans.body.daysToGo, 1);
+  });
+  app.clock.today = '2026-12-09';
+  await post('/api/santa/reset', { confirm: 'start again' }, dan);
+  const afterRedraw = await get('/api/plans', orlando);
+  check('a new draw means nobody has bought their present yet', () => {
+    assert.strictEqual(afterRedraw.body.you.bought, false);
+    assert.strictEqual(afterRedraw.body.you.inDraw, false);
+    assert.strictEqual(afterRedraw.body.you.quizReady, true);
+  });
+  app.clock.today = null;
+
   // --- sign out -------------------------------------------------------------
   const out = await post('/api/signout', {}, autumn);
   check('signing out clears the cookie', () => assert.match(String(out.headers['set-cookie']), /Max-Age=0/));

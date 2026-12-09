@@ -32,6 +32,17 @@
   .pinrow { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
   .pinrow input.pin { min-height: 58px; font-size: 1.6rem; }
 
+  .count { font-family: var(--font-display); font-size: clamp(1.5rem, 6vw, 2rem); line-height: 1.15; }
+  .picks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .picks .btn { min-height: 44px; padding: 0 14px; font-size: .95rem; }
+  .todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .todo li { display: grid; grid-template-columns: 30px 1fr; gap: 4px 10px; align-items: start; }
+  .todo .mark { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; font-weight: 800; line-height: 1; }
+  .todo li.done .mark { background: var(--teal-hi); border-color: var(--teal-hi); color: var(--ink); }
+  .todo .what { font-weight: 800; }
+  .todo li.done .what { color: var(--muted); }
+  .todo .more { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .todo .more .btn { min-height: 40px; padding: 0 12px; font-size: .9rem; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .tile {
     display: flex; flex-direction: column; gap: 4px; padding: 16px; min-height: 116px;
@@ -97,6 +108,19 @@
       <h2>Choose your PIN</h2>
       <p class="muted">It signs you in on any phone or laptop, so you can never be locked out. Only you have one.</p>
       <div id="needs-pin-form"></div>
+    </div>
+
+    <div class="card stack hidden" id="plans">
+      <p class="eyebrow" id="plans-eyebrow">Countdown</p>
+      <p class="count" id="plans-count"></p>
+      <p class="muted" id="plans-when"></p>
+      <div class="picks hidden" id="plans-picks"></div>
+      <ul class="todo" id="plans-todo"></ul>
+      <p class="notice hidden" id="plans-error" role="alert"></p>
+      <div class="row">
+        <a class="btn" id="plans-ics" href="/api/reminders.ics">Add reminders to my calendar</a>
+        <a class="btn hidden" id="plans-everyone" href="/people">Who’s ready?</a>
+      </div>
     </div>
 
     <div class="card stack">
@@ -234,6 +258,7 @@
     } else {
       el("santa-note").textContent = me.organiser ? "Set the budget and draw the names." : "The names have not been drawn yet.";
     }
+    loadPlans();
     drawGames(data.games);
     setInterval(function () {
       if (document.hidden) return;
@@ -245,6 +270,100 @@
           " in " + r.d.own.rounds + (r.d.own.rounds === 1 ? " round so far." : " rounds so far.");
       }
     });
+  }
+
+  /* ---------- the countdown, and what you have left to do ---------- */
+  function loadPlans() {
+    QM.api("GET", "/api/plans").then(function (r) { if (r.ok) drawPlans(r.d); }).catch(function () {});
+  }
+  function days(n) { return n === 1 ? "1 day" : n + " days"; }
+  function drawPlans(p) {
+    if (!p.target && !p.swap) return;
+    el("plans").classList.remove("hidden");
+    var night = !!p.quizNight, n = p.daysToGo;
+    var what = night ? "quiz night" : "everyone’s together";
+    el("plans-count").textContent = !p.target ? "Quiz night is not set yet"
+      : n > 1 ? days(n) + " until " + what
+      : n === 1 ? (night ? "Quiz night is tomorrow" : "Everyone’s together tomorrow")
+      : n === 0 ? (night ? "Quiz night is tonight" : "Everyone’s together today")
+      : (night ? "Quiz night has been" : "Everyone’s together");
+
+    // Who arrives when, grouped by day.
+    var byDay = {};
+    p.arrivals.forEach(function (a) { (byDay[a.date] = byDay[a.date] || []).push(a.id === me.id ? "you" : a.name); });
+    var bits = Object.keys(byDay).sort().map(function (date) {
+      var names = byDay[date], text = QM.list(names);
+      text = text.charAt(0).toUpperCase() + text.slice(1);
+      var one = names.length === 1 && names[0] !== "you";
+      return date > p.today ? text + (one ? " arrives " : " arrive ") + QM.niceDate(date) + "."
+        : text + (one ? " is here." : " are here.");
+    });
+    var lead = night ? "Quiz night is " + QM.niceDate(p.quizNight) + "."
+      : p.together ? p.organiser + " has not picked quiz night yet." : "";
+    if (night && p.together && p.quizNight < p.together) lead += " Not everyone has arrived by then.";
+    el("plans-when").textContent = (lead + " " + bits.join(" ")).trim();
+
+    // The organiser picks quiz night with one tap, from the first evening
+    // everyone is together.
+    var picks = el("plans-picks");
+    picks.textContent = "";
+    picks.classList.toggle("hidden", !(me.organiser && !night && p.together));
+    if (me.organiser && !night && p.together) {
+      picks.appendChild(node("span", "muted small", "Pick quiz night:"));
+      [0, 1, 2].forEach(function (add) {
+        var d = new Date(p.together + "T12:00:00Z");
+        d.setUTCDate(d.getUTCDate() + add);
+        var iso = d.toISOString().slice(0, 10);
+        var b = node("button", "btn", QM.niceDate(iso, true));
+        b.type = "button";
+        b.addEventListener("click", function () { send("/api/plans", { quizNight: iso }); });
+        picks.appendChild(b);
+      });
+    }
+    el("plans-everyone").classList.toggle("hidden", !me.organiser);
+
+    var todo = el("plans-todo");
+    todo.textContent = "";
+    function item(done, what, detail, actions) {
+      var li = node("li", done ? "done" : "");
+      li.appendChild(node("span", "mark", done ? "✓" : ""));
+      li.appendChild(node("span", "what", what));
+      var more = node("div", "more");
+      if (detail) more.appendChild(node("span", "muted small", detail));
+      (actions || []).forEach(function (a) { more.appendChild(a); });
+      if (more.childNodes.length) li.appendChild(more);
+      todo.appendChild(li);
+    }
+    function link(text, href) { var a = node("a", "btn", text); a.href = href; return a; }
+    function tick(text, what, done) {
+      var b = node("button", "btn", text);
+      b.type = "button";
+      b.addEventListener("click", function () { b.disabled = true; send("/api/plans/tick", { what: what, done: done }); });
+      return b;
+    }
+    var y = p.you;
+    var size = y.questions + (y.questions === 1 ? " question" : " questions") + " in " + y.rounds + (y.rounds === 1 ? " round" : " rounds");
+    var by = p.target ? (night ? "Before quiz night. " : "Before " + QM.niceDate(p.target, true) + ". ") : "";
+    if (night && y.arrive && y.arrive >= p.quizNight) by = "You arrive on the day, so write it before you travel. ";
+    if (y.quizReady) item(true, "Write your quiz", size + ". Finished.", [tick("Not finished after all", "quiz", false)]);
+    else if (y.questions) item(false, "Finish your quiz", by + size + " so far.", [link("Carry on", "/host?write"), tick("It’s finished", "quiz", true)]);
+    else item(false, "Write your quiz", by + "Nothing yet.", [link("Start writing", "/host?write")]);
+    if (y.inDraw) {
+      if (y.unwrapped) item(true, "Unwrap your Secret Santa", "");
+      else item(false, "Unwrap your Secret Santa", "Find out who you are buying for.", [link("Unwrap it", "/santa")]);
+      var swap = p.swap ? "Presents are swapped on " + QM.niceDate(p.swap) + "." : "";
+      if (y.bought) item(true, "Buy your Secret Santa present", "Got it.", [tick("Not yet, actually", "present", false)]);
+      else item(false, "Buy your Secret Santa present", swap, y.unwrapped ? [tick("I’ve got it", "present", true)] : []);
+    }
+  }
+  function send(path, body) {
+    el("plans-error").classList.add("hidden");
+    QM.api("POST", path, body).then(function (r) {
+      if (r.ok) return drawPlans(r.d);
+      el("plans-error").textContent = r.d.error || "That did not work.";
+      el("plans-error").classList.remove("hidden");
+      loadPlans();
+    }).catch(function () { loadPlans(); });
   }
 
   function drawGames(games) {

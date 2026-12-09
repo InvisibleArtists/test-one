@@ -93,12 +93,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--bulb); outl
   box-shadow: 0 0 0 5px rgba(232, 116, 42, .28);
 }
 
-input[type="text"], input[type="tel"], input[type="password"] {
+input[type="text"], input[type="tel"], input[type="password"], input[type="date"] {
   font: inherit; font-weight: 700; color: var(--cream);
   background: var(--night); border: 2px solid var(--line); border-radius: var(--r);
   min-height: 54px; padding: 0 16px; width: 100%;
 }
-input[type="text"]:focus, input[type="tel"]:focus, input[type="password"]:focus { border-color: var(--mustard); }
+input[type="text"]:focus, input[type="tel"]:focus, input[type="password"]:focus, input[type="date"]:focus { border-color: var(--mustard); }
+input[type="date"] { color-scheme: dark; min-height: 48px; }
 input.pin {
   font-family: var(--font-display); font-size: 2.3rem; font-weight: 400;
   letter-spacing: .3em; text-indent: .3em; text-align: center; min-height: 78px;
