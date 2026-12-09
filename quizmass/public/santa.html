@@ -245,7 +245,7 @@
   });
 
   el("share").addEventListener("click", function () {
-    var text = "The Secret Santa names are drawn! 🎁 Open Quizmass on your phone and tap Secret Santa to find out who you’re buying for." +
+    var text = "The Secret Santa names are drawn! 🎁 Open Quizmass on your phone and tap Secret Santa to find out who you’re buying for. First time? Tap your own name to sign in." +
       (view.budget ? " Budget: " + view.budget + "." : "") + (view.date ? " Swapping on " + view.date + "." : "") + "\n\n" + location.origin;
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
   });

@@ -59,6 +59,44 @@
       form.appendChild(field); form.appendChild(problem); form.appendChild(go);
       return form;
     },
+    // "Who are you?": one button for each name nobody has used yet. Tapping
+    // one asks first, because each name only works once.
+    namePicker: function (names, organiser, done) {
+      var QM = window.QM, node = QM.node;
+      var box = node("div", "names");
+      function list(problem) {
+        box.textContent = "";
+        if (problem) { var p = node("p", "notice", problem); p.setAttribute("role", "alert"); box.appendChild(p); }
+        names.forEach(function (person) {
+          var b = node("button", "btn namebtn", person.name);
+          b.type = "button";
+          b.addEventListener("click", function () { ask(person); });
+          box.appendChild(b);
+        });
+      }
+      function ask(person) {
+        box.textContent = "";
+        box.appendChild(node("p", "nameask", "Are you " + person.name + "?"));
+        box.appendChild(node("p", "muted small", "Only tap your own name. It works once, and it shows " + QM.possessive(person.name) + " Secret Santa."));
+        var yes = node("button", "btn btn-primary", "Yes, I’m " + person.name);
+        yes.type = "button";
+        var no = node("button", "btn", "No, go back");
+        no.type = "button";
+        no.addEventListener("click", function () { list(); });
+        yes.addEventListener("click", function () {
+          yes.disabled = true; no.disabled = true;
+          QM.api("POST", "/api/iam", { id: person.id }).then(function (r) {
+            if (r.ok) return done(r.d.you);
+            if (r.status === 409) names = names.filter(function (n) { return n.id !== person.id; });
+            list(r.d.error || "That did not work.");
+          }).catch(function () { list("Could not reach Quizmass. Try again in a moment."); });
+        });
+        box.appendChild(yes); box.appendChild(no);
+        yes.focus();
+      }
+      list();
+      return box;
+    },
     // "Open on my phone": shows a QR code that signs a phone in as you and
     // opens the page named in `to`. The code lasts a few minutes.
     phone: function (to, name) {

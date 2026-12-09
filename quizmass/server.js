@@ -213,6 +213,28 @@ function pinMatches(pin) {
 // minutes, then twice as long each time it happens again, up to four hours.
 const pinTries = { wrong: 0, locks: 0, until: 0 };
 
+// The address on its own is enough to get in, the first time: a visitor who
+// is not signed in taps their own name. Each name works once, and the
+// organiser's is never on the list (they have a PIN). After that the name is
+// taken, until the organiser makes that person a new code.
+function joined() { return store.get('joined') || {}; }
+async function markJoined(person) {
+  const map = joined();
+  if (map[person.id]) return;
+  map[person.id] = Date.now();
+  await store.set('joined', map);
+}
+// Anyone who has unwrapped their Secret Santa has plainly been here too.
+// (Unless the organiser has since freed the name with a new code: false.)
+function hasJoined(person) {
+  const at = joined()[person.id];
+  return at === false ? false : !!at || !!(santa().opened || {})[person.id];
+}
+function freeNames() {
+  if (firstRun()) return [];
+  return people().filter((p) => !p.organiser && !hasJoined(p)).map((p) => ({ id: p.id, name: p.name }));
+}
+
 function publicPerson(p) {
   return { id: p.id, name: p.name, title: p.title, organiser: !!p.organiser };
 }
@@ -1589,6 +1611,7 @@ async function route(req, res) {
   if (method === 'GET' && signIn) {
     const person = personByToken(signIn[1]);
     if (!person) return redirect(res, '/?link=old');
+    await markJoined(person);
     return redirect(res, '/', { 'Set-Cookie': signInCookie(req, person) });
   }
 
@@ -1610,8 +1633,12 @@ async function route(req, res) {
     const who = whoIs(req);
     if (!game) return redirect(res, '/?gone=' + encodeURIComponent('That game has ended.'));
     if (!who) {
+      // Signing in on the home page carries on into the game.
       const organiser = (people()[0] || {}).name || 'the organiser';
-      return redirect(res, '/?gone=' + encodeURIComponent('Sign this phone in first, then scan the telly again. Ask ' + organiser + ' for your code.'));
+      const how = freeNames().length
+        ? 'Tap your name below and you are in the game.'
+        : 'Sign this phone in first, then scan the telly again. Ask ' + organiser + ' for your code.';
+      return redirect(res, '/?gone=' + encodeURIComponent(how) + '&next=' + encodeURIComponent('/join/' + game.pin));
     }
     return redirect(res, (game.host.id === who.id ? '/remote?pin=' : '/play?pin=') + game.pin);
   }
@@ -1679,7 +1706,11 @@ async function route(req, res) {
   }
 
   if (method === 'GET' && pathname === '/api/me') {
-    if (!me) return sendJson(res, 200, { signedIn: false, firstRun: firstRun(), organiser: (people()[0] || {}).name || '' });
+    if (!me) {
+      return sendJson(res, 200, { signedIn: false, firstRun: firstRun(), organiser: (people()[0] || {}).name || '', names: freeNames() });
+    }
+    // Anyone already signed in has used their name, however they got in.
+    await markJoined(me);
     const s = santa();
     return sendJson(res, 200, {
       signedIn: true,
@@ -1689,6 +1720,20 @@ async function route(req, res) {
       spotify: !!SPOTIFY_CLIENT_ID,
       needsPin: !!me.organiser && firstRun()
     });
+  }
+
+  // Tapping your own name, the first time. Each name works once.
+  if (method === 'POST' && pathname === '/api/iam') {
+    const organiser = (people()[0] || {}).name || 'the organiser';
+    const body = await readBody(req).catch(() => ({}));
+    const person = typeof body.id === 'string' ? personById(body.id) : null;
+    if (firstRun()) return sendJson(res, 409, { error: 'Quizmass has not been set up yet.' });
+    if (!person || person.organiser) return sendJson(res, 404, { error: 'Nobody by that name.' });
+    if (hasJoined(person)) {
+      return sendJson(res, 409, { error: 'Someone has already signed in as ' + person.name + '. If that was not you, ask ' + organiser + ' to send you your own code.' });
+    }
+    await markJoined(person);
+    return sendJson(res, 200, { ok: true, you: publicPerson(person) }, { 'Set-Cookie': signInCookie(req, person) });
   }
 
   // The very first sign-in: until the organiser has a PIN, whoever opens
@@ -1801,7 +1846,7 @@ async function route(req, res) {
     if (method === 'GET' && pathname === '/api/people') {
       const base = originOf(req);
       return sendJson(res, 200, {
-        people: people().map((p) => Object.assign(publicPerson(p), { link: base + '/in/' + p.token }))
+        people: people().map((p) => Object.assign(publicPerson(p), { link: base + '/in/' + p.token, joined: hasJoined(p) }))
       });
     }
     const m = pathname.match(/^\/api\/people\/([a-z0-9-]{1,40})\/(qr|newlink)$/);
@@ -1813,10 +1858,14 @@ async function route(req, res) {
       const target = list.find((p) => p.id === person.id);
       target.token = longToken();
       await store.set('people', list);
+      // Their old phones are signed out, so their name can be tapped again.
+      const map = joined();
+      map[target.id] = false;
+      await store.set('joined', map);
       // A new link signs out every phone using the old one, including your
       // own if it is yours, so put this phone straight back in.
       const headers = target.id === me.id ? { 'Set-Cookie': signInCookie(req, target) } : undefined;
-      return sendJson(res, 200, Object.assign(publicPerson(target), { link: originOf(req) + '/in/' + target.token }), headers);
+      return sendJson(res, 200, Object.assign(publicPerson(target), { link: originOf(req) + '/in/' + target.token, joined: false }), headers);
     }
     return sendJson(res, 405, { error: 'Method not allowed.' });
   }

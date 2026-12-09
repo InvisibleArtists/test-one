@@ -8,17 +8,23 @@ quizzes on our phones. It also runs the family Secret Santa, once.
 It lives online, so it works whether we are in the same room or each at home
 on a video call.
 
-## Signing in: scan your QR code
+## Signing in: tap your name
 
-Nobody has a password. Each person has their own QR code. Scan it with your
-phone's camera, tap the link, and that phone stays signed in (for about five
-months, or until you sign out).
+Nobody has a password. The first time you open Quizmass, it asks *Who are
+you?* Tap your own name, say yes, and that phone stays signed in (for about
+five months, or until you sign out). So the plain address is all Dan needs to
+send to the family group.
 
-- **Dan is the organiser.** He opens **Everyone's codes** on the home page,
-  and sends each person their code, by WhatsApp or by letting them scan it off
-  his screen.
-- **Lost phone, or a code sent to the wrong person?** Dan taps *Make a new
-  code* for that person. The old one stops working straight away.
+- **Each name works once.** After that it is off the list, so nobody else can
+  sign in as you. Dan's name is never on the list: he uses his PIN.
+- **Dan is the organiser.** **Everyone's codes** on his home page shows who
+  has signed in. It also has a QR code and a link for each person, which sign
+  that one person in on any phone: use those for a second phone, or once a
+  name has been used.
+- **Tapped the wrong name, lost a phone, or a code sent to the wrong
+  person?** Dan taps *Make a new code* for that person. The old code stops
+  working straight away, phones using it are signed out, and their name can
+  be tapped again.
 - **Setting up for the very first time?** Open Quizmass on a laptop and scan
   the QR code on the home page with Dan's phone. The phone asks Dan to choose
   a PIN of four to eight digits, signs him in, then signs the laptop in as
@@ -43,7 +49,9 @@ months, or until you sign out).
   in the game. The host scans the same code and their phone becomes the host
   remote.
 
-Anyone holding your link can sign in as you, so keep it to yourself.
+Anyone holding your link can sign in as you, so keep it to yourself. And
+until everyone has tapped their name, anyone who has the address could tap
+one, so send it to the family only.
 
 ## What you can do
 
@@ -318,8 +326,8 @@ there in the same shape.
    service and a free Postgres database. When it asks for
    `SPOTIFY_CLIENT_ID`, leave it blank for now.
 2. **Dan signs in.** When it has deployed, open the site on Dan's phone and
-   tap *I'm Dan: set it up*. Then go to **Everyone's codes** and send
-   everyone theirs.
+   choose a PIN under *First time here?* Then send everyone the address:
+   each of them taps their own name the first time.
 3. **Spotify** (for song clips):
    - At developer.spotify.com, open the Dashboard and *Create app*. Tick
      **Web API** and **Web Playback SDK**.

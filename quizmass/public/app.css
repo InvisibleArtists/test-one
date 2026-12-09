@@ -54,6 +54,9 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 400; margin: 0; text
 p { margin: 0; }
 a { color: var(--mustard); }
 a:hover { color: #f3cd6a; }
+.names { display: grid; gap: 10px; }
+.names .namebtn { min-height: 58px; font-size: 1.15rem; font-weight: 800; justify-content: center; }
+.names .nameask { font-size: 1.3rem; font-weight: 800; }
 .eyebrow { font-size: .72rem; text-transform: uppercase; letter-spacing: .18em; color: var(--mustard); font-weight: 800; }
 .lozenge {
   display: inline-block; padding: 6px 18px; border-radius: 999px;

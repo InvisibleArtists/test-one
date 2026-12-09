@@ -54,9 +54,13 @@
           node("p", "muted small", "Remember the PIN: it signs you in on any phone or laptop from now on.")
         ]);
       }
-      // This phone is not signed in. The organiser can do it here and now.
+      // This phone is not signed in. Anyone whose name is still free taps
+      // it, and the organiser can sign in here and now with their PIN.
+      var free = r.d.names || [];
       return say([
-        node("h2", "", "Who are you?"),
+        node("h2", "", "Who are you?")].concat(free.length ? [
+        node("p", "", "Tap your own name. This phone is signed in as you, and then it can sign the big screen in."),
+        QM.namePicker(free, who, function () { start(); })] : []).concat([
         node("p", "eyebrow", "I’m " + who),
         node("p", "", "Type your PIN. This phone is signed in as you, and then it can sign the big screen in."),
         QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
@@ -65,9 +69,9 @@
             fail(c.d.error || "That did not work.");
           }).catch(function () { fail("Could not reach Quizmass."); });
         }),
-        node("p", "eyebrow", "I’m someone else"),
+        node("p", "eyebrow", free.length ? "My name is not there" : "I’m someone else"),
         node("p", "", "Ask " + who + " to send your own code on WhatsApp. Tap it on this phone, then scan the screen again.")
-      ]);
+      ]));
     }
     var me = r.d.you;
     var yes = node("button", "btn btn-primary", "Yes, sign it in");

@@ -137,6 +137,12 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(stranger.body.firstRun, true);
     assert.strictEqual(stranger.body.organiser, 'Dan');
     assert.ok(!JSON.stringify(stranger.body).includes(everyone[0].token));
+    assert.deepStrictEqual(stranger.body.names, []);
+  });
+  const joinEarly = await post('/api/iam', { id: 'isla' });
+  check('nobody can tap a name before the organiser has set it up', () => {
+    assert.strictEqual(joinEarly.status, 409);
+    assert.strictEqual(joinEarly.headers['set-cookie'], undefined);
   });
   const claimElsewhere = await request('POST', '/api/claim', {}, null, { Origin: 'https://example.com' });
   check('another site cannot do the setting up', () => assert.strictEqual(claimElsewhere.status, 403));
@@ -205,6 +211,74 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(changedPin.status, 200);
   });
 
+  // --- the plain address is enough, the first time: tap your own name ----
+  const door = await get('/api/me');
+  check('a stranger is offered the names nobody has used, never the organiser', () => {
+    // Sonia signed in with her code earlier, so her name is taken already.
+    assert.deepStrictEqual(door.body.names, [
+      { id: 'autumn', name: 'Autumn' }, { id: 'isla', name: 'Isla' }, { id: 'rachel', name: 'Rachel' }
+    ]);
+    assert.ok(everyone.every((p) => !JSON.stringify(door.body).includes(p.token)));
+  });
+  const joinDan = await post('/api/iam', { id: 'dan' });
+  const joinSonia = await post('/api/iam', { id: 'sonia' });
+  const joinNobody = await post('/api/iam', { id: 'santa' });
+  const joinElsewhere = await request('POST', '/api/iam', { id: 'autumn' }, null, { Origin: 'https://example.com' });
+  check('the organiser, a name already used and a made-up name cannot be tapped', () => {
+    assert.strictEqual(joinDan.status, 404);
+    assert.strictEqual(joinSonia.status, 409);
+    assert.ok(/ask Dan/.test(joinSonia.body.error), joinSonia.body.error);
+    assert.strictEqual(joinNobody.status, 404);
+    assert.strictEqual(joinElsewhere.status, 403);
+    assert.ok([joinDan, joinSonia, joinNobody, joinElsewhere].every((r) => r.headers['set-cookie'] === undefined));
+  });
+  const joinAutumn = await post('/api/iam', { id: 'autumn' });
+  const autumnByName = cookieFrom(joinAutumn);
+  const meAutumnByName = await get('/api/me', autumnByName);
+  check('tapping your own name signs that phone in as you', () => {
+    assert.strictEqual(joinAutumn.status, 200);
+    assert.strictEqual(joinAutumn.body.you.name, 'Autumn');
+    assert.strictEqual(meAutumnByName.body.signedIn, true);
+    assert.strictEqual(meAutumnByName.body.you.name, 'Autumn');
+    assert.ok(!JSON.stringify(joinAutumn.body).includes(everyone[2].token));
+  });
+  const joinAutumnAgain = await post('/api/iam', { id: 'autumn' });
+  const doorAfter = await get('/api/me');
+  check('each name works once', () => {
+    assert.strictEqual(joinAutumnAgain.status, 409);
+    assert.strictEqual(joinAutumnAgain.headers['set-cookie'], undefined);
+    assert.deepStrictEqual(doorAfter.body.names.map((n) => n.id), ['isla', 'rachel']);
+  });
+  const danByPin = cookieFrom(changedPin);
+  const peopleNow = await get('/api/people', danByPin);
+  check('the organiser sees who has signed in', () => {
+    const state = {};
+    for (const p of peopleNow.body.people) state[p.id] = p.joined;
+    assert.deepStrictEqual(state, { dan: true, sonia: true, autumn: true, isla: false, rachel: false });
+  });
+  // The wrong person tapped Autumn: Dan makes her a new code.
+  const freeAutumn = await post('/api/people/autumn/newlink', {}, danByPin);
+  const wrongPhone = await get('/api/me', autumnByName);
+  const doorFreed = await get('/api/me');
+  check('a new code signs the wrong phone out and frees the name again', () => {
+    assert.strictEqual(freeAutumn.status, 200);
+    assert.strictEqual(freeAutumn.body.joined, false);
+    assert.strictEqual(wrongPhone.body.signedIn, false);
+    assert.deepStrictEqual(doorFreed.body.names.map((n) => n.id), ['autumn', 'isla', 'rachel']);
+  });
+  everyone[2].token = app.people()[2].token;
+  // Someone who signed in before names could be tapped, and has unwrapped.
+  const santaWas = app.store.get('santa');
+  await app.store.set('santa', Object.assign({}, santaWas || {}, { opened: { isla: 1 }, matches: null, pairs: [] }));
+  const doorOpened = await get('/api/me');
+  const joinOpened = await post('/api/iam', { id: 'isla' });
+  await app.store.set('santa', santaWas);
+  check('a name that has already unwrapped its Secret Santa cannot be tapped', () => {
+    assert.deepStrictEqual(doorOpened.body.names.map((n) => n.id), ['autumn', 'rachel']);
+    assert.strictEqual(joinOpened.status, 409);
+    assert.strictEqual(joinOpened.headers['set-cookie'], undefined);
+  });
+
   const cookies = {};
   for (const p of everyone) {
     const res = await get('/in/' + p.token);
@@ -213,6 +287,12 @@ function fetchBytes(urlPath, who) {
   check('scanning your own code signs you in', () => {
     assert.ok(cookies.dan.startsWith('qm='));
     assert.ok(Object.values(cookies).every(Boolean));
+  });
+  const doorShut = await get('/api/me');
+  const joinIslaLate = await post('/api/iam', { id: 'isla' });
+  check('once everyone is in, no names are left to tap', () => {
+    assert.deepStrictEqual(doorShut.body.names, []);
+    assert.strictEqual(joinIslaLate.status, 409);
   });
   const dan = cookies.dan, sonia = cookies.sonia, autumn = cookies.autumn, isla = cookies.isla, rachel = cookies.rachel;
   const meDan = await get('/api/me', dan), meSonia = await get('/api/me', sonia);
@@ -1302,6 +1382,7 @@ function fetchBytes(urlPath, who) {
   });
   check('a phone that is not signed in, or a game that has gone, is told so', () => {
     assert.ok(decodeURIComponent(strangerScan.headers.location).includes('Sign this phone in first'));
+    assert.ok(strangerScan.headers.location.endsWith('&next=' + encodeURIComponent('/join/' + lobby.body.pin)));
     assert.strictEqual(strangerScan.headers['set-cookie'], undefined);
     assert.ok(decodeURIComponent(goneScan.headers.location).includes('That game has ended.'));
   });

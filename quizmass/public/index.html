@@ -65,7 +65,12 @@
       <h2>First time here?</h2>
       <p id="first-text"></p>
       <div id="first-form"></div>
-      <p class="muted small">Remember the PIN: it signs you in on any phone or laptop from now on. Everyone else signs in with a code you send them.</p>
+      <p class="muted small">Remember the PIN: it signs you in on any phone or laptop from now on. Everyone else just opens this address and taps their own name.</p>
+    </div>
+    <div class="card stack hidden" id="names-card">
+      <h2>Who are you?</h2>
+      <p class="muted" id="names-text">Tap your own name and this phone is signed in.</p>
+      <div id="names-form"></div>
     </div>
     <div class="card stack" id="sign-in-card">
       <h2>Sign in</h2>
@@ -107,7 +112,7 @@
       <a class="tile" href="/host"><span class="t">Host a quiz</span><span class="d">Open it on the telly and be the Quizmasster.</span></a>
       <a class="tile" href="/host?write"><span class="t">Write your quiz</span><span class="d" id="own-note">Your own rounds. Only you can see them.</span></a>
       <a class="tile" href="/santa"><span class="t">Secret Santa</span><span class="d" id="santa-note">Who are you buying for?</span><span class="flag hidden" id="santa-flag">Ready to unwrap</span></a>
-      <a class="tile hidden" href="/people" id="people-tile"><span class="t">Everyone’s codes</span><span class="d">Send each person their sign-in QR code.</span></a>
+      <a class="tile hidden" href="/people" id="people-tile"><span class="t">Everyone’s codes</span><span class="d">Who has signed in, and a code for each person.</span></a>
     </div>
 
     <div class="foot">
@@ -131,8 +136,10 @@
   if (params.get("link") === "expired") notice("That code had run out. On the other screen, tap Open on my phone again and scan the new code.");
   if (params.get("link") === "old") notice("That sign-in code has been replaced with a new one. Ask the organiser for yours.");
   if (params.get("gone")) notice(params.get("gone"));
-  if (params.has("welcome")) notice("You’re in. Next: open Everyone’s codes below and send each person theirs. On a laptop? Tap Open on my phone at the bottom and scan the code: your phone is signed in too.");
-  if (params.has("link") || params.has("gone") || params.has("welcome")) history.replaceState(null, "", "/");
+  if (params.has("welcome")) notice("You’re in. Next: send everyone this address. The first time they open it, they tap their own name. On a laptop? Tap Open on my phone at the bottom and scan the code: your phone is signed in too.");
+  // Scanned the telly before signing in: carry on into the game afterwards.
+  var next = /^\/join\/\d{4}$/.test(params.get("next") || "") ? params.get("next") : "/";
+  if (params.has("link") || params.has("gone") || params.has("welcome") || params.has("next")) history.replaceState(null, "", "/");
 
   QM.api("GET", "/api/me").then(function (r) {
     if (r.d.signedIn) signedIn(r.d); else signedOut(r.d);
@@ -164,9 +171,16 @@
       el("organiser-text").textContent = "Type your PIN and this device is signed in as you.";
       el("organiser-form").appendChild(QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
         QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (r) {
-          if (r.ok) location.replace("/"); else fail(r.d.error || "That did not work.");
+          if (r.ok) location.replace(next); else fail(r.d.error || "That did not work.");
         }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
       }));
+      if (data.names && data.names.length) {
+        // First time here: your name is enough. Each one works once.
+        el("names-card").classList.remove("hidden");
+        el("sign-in-card").classList.add("hidden");
+        el("names-text").textContent = "Tap your own name and this phone is signed in. Not on the list? Ask " + who + " for your own code.";
+        el("names-form").appendChild(QM.namePicker(data.names, who, function () { location.replace(next); }));
+      }
     }
     newPair();
   }

@@ -40,7 +40,8 @@
   </div>
   <div>
     <p class="eyebrow">Everyone’s codes</p>
-    <p class="muted" style="margin-top:6px;max-width:62ch">Each code signs one person in, on as many phones as they like. Anyone holding the link can sign in as that person, so send it only to them. If one goes astray, make a new code: the old one stops working at once.</p>
+    <p class="muted" style="margin-top:6px;max-width:62ch">The easy way: send everyone the plain address. The first time they open it, they tap their own name and that phone is signed in. Each name works once.</p>
+    <p class="muted" style="margin-top:6px;max-width:62ch">Or send someone their own code below. It signs that one person in, on as many phones as they like, so send it only to them. If someone taps the wrong name or a code goes astray, make that person a new code: the old one stops working at once and their name can be tapped again.</p>
   </div>
   <p class="notice hidden" id="error"></p>
   <div class="grid" id="grid"></div>
@@ -91,6 +92,12 @@
     var h = node("h2", "", person.name);
     if (person.id === me.id) h.appendChild(node("span", "you", "You"));
     card.appendChild(h);
+    var state = node("p", "small");
+    function setState() {
+      state.textContent = person.joined ? "✓ Signed in" : "Not signed in yet";
+      state.className = "small" + (person.joined ? "" : " muted");
+    }
+    if (person.id !== me.id) { setState(); card.appendChild(state); }
 
     var box = node("div", "qrbox");
     var img = node("img");
@@ -141,9 +148,13 @@
         fresh.textContent = "Make a new code";
         if (!r.ok) { status.textContent = r.d.error || "That did not work."; return; }
         person.link = r.d.link;
+        person.joined = false;
+        setState();
         setLink();
         if (img.parentNode) img.src = "/api/people/" + person.id + "/qr?v=" + Date.now();
-        status.textContent = "New code made. Send " + person.name + " the new one.";
+        status.textContent = person.id === me.id
+          ? "New code made."
+          : "New code made. " + person.name + " can tap their name again, or you can send the new code.";
       });
     });
     acts.appendChild(wa); acts.appendChild(copy); acts.appendChild(fresh);
