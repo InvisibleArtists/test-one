@@ -21,6 +21,7 @@ const QRCode = require('qrcode');
 
 const BASE_QUIZ = require('./data/questions.js');
 const MORE_QUIZ = require('./data/general.js');
+const HOSTED_QUIZ = require('./data/hosted.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 const { makeStore } = require('./store.js');
 
@@ -61,12 +62,20 @@ const GAME_TYPES = [
 //   photo  a photo: who or what is it?
 //   hair   a close-up of a photo, and the first right answer wins
 //   tune   the built-in piano round
-const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair'];
+//   buzz   on the buzzers: shout the answer, and the host says who was first
+//   survey a board of top answers, played in two teams
+const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey'];
 const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed'];
 const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
 const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
 const LISTENING = ['tune', 'song', 'video', 'lyric'];
 const FIRST_WINS = ['hair'];
+// Rounds the host runs by hand, from the remote on their phone: no clock,
+// no letters to tap, and the answers are said out loud.
+const HOSTED = ['buzz', 'survey'];
+const TEAM_NAMES = { a: 'Holly', b: 'Ivy' };
+const SURVEY_SCALE = 10;        // a board's points, times this, for each of the winning team
+const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and crosses
 
 // Rounds written before styles and subjects were separate called a words
 // round "music", "film" or "mixed". Read those as what they meant.
@@ -82,7 +91,7 @@ function shapeOf(round) {
 
 const QUIZ = {
   tunes: BASE_QUIZ.tunes,
-  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds).map((r) => {
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
@@ -311,13 +320,38 @@ function tidyBank(input) {
           image.zoom = Number.isFinite(zoom) ? Math.round(Math.min(8, Math.max(1.5, zoom)) * 10) / 10 : 4;
         }
       }
+      if (kind === 'survey') {
+        // A board: a question and three to eight answers with points.
+        const asked = clean(item.q, BANK_LIMITS.q);
+        if (!asked) return { error: where + ' has no question.' };
+        const rows = (Array.isArray(item.board) ? item.board : [])
+          .map((r) => ({ t: clean(r && r.t, 60), p: Math.round(Number(r && r.p)) }));
+        if (rows.length < 3 || rows.length > 8 || rows.some((r) => !r.t)) {
+          return { error: where + ' needs three to eight answers on its board, none blank.' };
+        }
+        if (rows.some((r) => !Number.isInteger(r.p) || r.p < 1 || r.p > 99)) {
+          return { error: where + ' needs points from 1 to 99 beside every answer.' };
+        }
+        rows.sort((x, y) => y.p - x.p);
+        const board = { q: asked, board: rows };
+        const boardNote = clean(item.note, BANK_LIMITS.note);
+        if (boardNote) board.note = boardNote;
+        questions.push(board);
+        continue;
+      }
       const q = clean(item.q, BANK_LIMITS.q) ||
         (kind === 'song' ? SONG_QUESTION : video ? VIDEO_QUESTION : kind === 'hair' ? HAIR_QUESTION : image ? PHOTO_QUESTION : '');
       if (!q) return { error: where + (kind === 'lyric' ? ' has no line.' : ' has no question.') };
       const a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
-      if (a.length < 2 || a.length > 4 || a.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
-      const c = Number(item.c);
-      if (!Number.isInteger(c) || c < 0 || c >= a.length) return { error: where + ' has no right answer marked.' };
+      let c = Number(item.c);
+      if (kind === 'buzz') {
+        // Shouted out, so there is just the one answer: the right one.
+        if (a.length !== 1 || !a[0]) return { error: where + ' needs its answer.' };
+        c = 0;
+      } else {
+        if (a.length < 2 || a.length > 4 || a.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
+        if (!Number.isInteger(c) || c < 0 || c >= a.length) return { error: where + ' has no right answer marked.' };
+      }
       const note = clean(item.note, BANK_LIMITS.note);
       const question = { q, a, c };
       if (note) question.note = note;
@@ -526,7 +560,8 @@ function hostConfig(person, body) {
   if (!rounds.length) {
     return { error: type === 'own' ? 'Write some questions first, then host your own quiz.' : 'That kind of game has no rounds.' };
   }
-  return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds } };
+  const buzzers = body.buzzers === 'phone' ? 'phone' : 'real';
+  return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds, buzzers } };
 }
 
 function createGame(config, joinHost) {
@@ -534,7 +569,9 @@ function createGame(config, joinHost) {
   const game = {
     pin,
     hostToken: token(),
+    remoteToken: token(),      // the host's own phone: the answers and the buttons
     host: config.host,
+    buzzers: config.buzzers === 'phone' ? 'phone' : 'real',
     type: config.type,
     pace: config.pace,
     rounds: config.rounds,
@@ -550,6 +587,11 @@ function createGame(config, joinHost) {
     limitMs: 0,
     answers: new Map(),        // playerToken -> {choice, at}
     winner: null,              // first-wins rounds: the token that got it
+    buzzed: null,              // buzzer rounds: the token that has the floor
+    lockedOut: new Set(),      // buzzer rounds: tokens that got this one wrong
+    sv: null,                  // top-answers board in play, see newSurvey
+    svTotals: { a: 0, b: 0 },  // what each team has banked this round
+    ttt: { boards: [], waiting: null, wins: new Map() },   // noughts and crosses
     timer: null,
     playedRounds: []
   };
@@ -590,6 +632,36 @@ function leaderboard(game) {
  *  Views: what each role is allowed to see
  * ------------------------------------------------------------------ */
 
+function nameOf(game, playerToken) {
+  const player = playerToken && game.players.get(playerToken);
+  return player ? player.name : null;
+}
+
+// Two teams, for the top-answers boards. Whoever joins goes to the smaller.
+function teamsView(game) {
+  const out = {};
+  for (const id of Object.keys(TEAM_NAMES)) out[id] = { name: TEAM_NAMES[id], total: game.svTotals[id], players: [] };
+  for (const p of game.players.values()) out[p.team === 'b' ? 'b' : 'a'].players.push({ id: p.id, name: p.name });
+  return out;
+}
+function smallerTeam(game) {
+  let a = 0, b = 0;
+  for (const p of game.players.values()) { if (p.team === 'b') b++; else a++; }
+  return b < a ? 'b' : 'a';
+}
+
+// A board as the telly shows it (only what has been turned over) or, with
+// everything, as the host's own phone shows it.
+function surveyView(game, question, everything) {
+  const sv = game.sv;
+  return {
+    phase: sv.phase, team: sv.team, strikes: sv.strikes, x: sv.x, bank: sv.bank, awarded: sv.awarded,
+    board: question.board.map((row, i) => (everything || sv.shown[i])
+      ? Object.assign({ shown: sv.shown[i], t: row.t, p: row.p }, sv.late.includes(i) ? { late: true } : {})
+      : { shown: false })
+  };
+}
+
 function hostView(game) {
   const round = currentRound(game);
   const question = currentQuestion(game);
@@ -599,10 +671,13 @@ function hostView(game) {
     host: game.host,
     gameType: typeName(game),
     pace: (PACES[game.pace] || PACES.normal).name,
+    buzzers: game.buzzers,
     joinHost: game.joinHost,
     stage: game.stage,
     playerCount: game.players.size,
     players: leaderboard(game),
+    teams: teamsView(game),
+    ttt: tttHostView(game),
     rounds: game.rounds.map((r, i) => ({
       index: i, id: r.id, name: r.name, kind: r.kind, topic: r.topic, blurb: r.blurb, own: !!r.own,
       questions: r.questions.length, played: game.playedRounds.includes(r.id)
@@ -611,29 +686,59 @@ function hostView(game) {
   };
   if (round) {
     view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
-      firstWins: FIRST_WINS.includes(round.kind) };
+      firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
+    const hosted = HOSTED.includes(round.kind);
     view.question = {
       text: question.q,
-      options: question.a,
+      // A buzzer question's one "option" is its answer, so it is not sent.
+      options: hosted ? [] : question.a,
       tune: question.tune || null,
       song: question.song || null,
       video: question.video || null,
       image: question.image || null,
       quote: !!round.quote || round.kind === 'lyric'
     };
-    view.deadline = game.askedAt + game.limitMs;
+    view.deadline = game.limitMs ? game.askedAt + game.limitMs : null;
     view.limitMs = game.limitMs;
+    if (hosted) {
+      const buzzed = game.buzzed && game.players.get(game.buzzed);
+      view.buzz = {
+        buzzed: buzzed ? { id: buzzed.id, name: buzzed.name, team: buzzed.team } : null,
+        out: [...game.lockedOut].map((t) => game.players.get(t)).filter(Boolean).map((p) => p.id)
+      };
+    }
+    if (round.kind === 'survey') view.survey = surveyView(game, question, false);
     if (game.stage === 'reveal') {
-      view.answer = question.c;
       view.note = question.note || '';
-      view.tally = tally(game, question);
-      if (FIRST_WINS.includes(round.kind)) {
-        const winner = game.winner && game.players.get(game.winner);
-        view.winner = winner ? winner.name : null;
+      if (round.kind === 'buzz') {
+        view.answerText = question.a[0];
+        view.winner = nameOf(game, game.winner);
+      } else if (round.kind !== 'survey') {
+        view.answer = question.c;
+        view.tally = tally(game, question);
+        if (FIRST_WINS.includes(round.kind)) view.winner = nameOf(game, game.winner);
       }
+    }
+  }
+  return view;
+}
+
+// The host's own phone sees what the telly sees, plus the answers, so the
+// host can judge what is shouted out and run the game from the sofa.
+function remoteView(game) {
+  const view = hostView(game);
+  view.role = 'remote';
+  const round = currentRound(game);
+  const question = currentQuestion(game);
+  if (round && question && (game.stage === 'question' || game.stage === 'reveal')) {
+    view.secret = { note: question.note || '' };
+    if (round.kind === 'survey') view.secret.board = surveyView(game, question, true).board;
+    else {
+      view.secret.answer = question.c;
+      view.secret.answerText = question.a[question.c];
     }
   }
   return view;
@@ -658,32 +763,164 @@ function playerView(game, playerToken) {
     pin: game.pin,
     host: game.host,
     stage: game.stage,
+    buzzers: game.buzzers,
     playerCount: game.players.size,
-    you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last } : null,
+    you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last, team: me.team, teamName: TEAM_NAMES[me.team] } : null,
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
   };
+  if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
   if (round) {
-    view.round = { name: round.name, kind: round.kind, firstWins: FIRST_WINS.includes(round.kind) };
+    view.round = { name: round.name, kind: round.kind, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
+    const hosted = HOSTED.includes(round.kind);
     // Deliberately no question text and no options: the phone is a buzzer.
-    view.optionCount = question.a.length;
-    view.deadline = game.askedAt + game.limitMs;
+    view.optionCount = hosted ? 0 : question.a.length;
+    view.deadline = game.limitMs ? game.askedAt + game.limitMs : null;
     view.limitMs = game.limitMs;
     const mineAnswer = game.answers.get(playerToken);
     view.yourChoice = mineAnswer ? mineAnswer.choice : null;
+    if (hosted) {
+      view.buzz = { buzzed: nameOf(game, game.buzzed), youBuzzed: game.buzzed === playerToken, youOut: game.lockedOut.has(playerToken) };
+    }
+    if (round.kind === 'survey') {
+      const sv = game.sv;
+      view.survey = {
+        phase: sv.phase, team: sv.team, strikes: sv.strikes, bank: sv.bank, awarded: sv.awarded,
+        left: sv.shown.filter((x) => !x).length,
+        teams: { a: { name: TEAM_NAMES.a, total: game.svTotals.a }, b: { name: TEAM_NAMES.b, total: game.svTotals.b } }
+      };
+    }
     if (game.stage === 'reveal') {
-      view.answer = question.c;
-      view.correct = !!mineAnswer && mineAnswer.choice === question.c;
-      if (round && FIRST_WINS.includes(round.kind)) {
-        const winner = game.winner && game.players.get(game.winner);
-        view.winner = winner ? winner.name : null;
+      if (round.kind === 'buzz') {
+        // Said out loud and up on the telly by now, so the phone may know.
+        view.answerText = question.a[0];
+        view.winner = nameOf(game, game.winner);
         view.youWon = game.winner === playerToken;
+      } else if (round.kind !== 'survey') {
+        view.answer = question.c;
+        view.correct = !!mineAnswer && mineAnswer.choice === question.c;
+        if (FIRST_WINS.includes(round.kind)) {
+          view.winner = nameOf(game, game.winner);
+          view.youWon = game.winner === playerToken;
+        }
       }
     }
   }
   return view;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Noughts and crosses, for the phones while everyone waits.
+ *  Each side only ever has three marks: play a fourth and your oldest
+ *  one goes, so no game ends in a draw.
+ * ------------------------------------------------------------------ */
+
+const TTT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+
+function tttBoardOf(game, playerToken) {
+  return game.ttt.boards.find((b) => (b.x === playerToken || b.o === playerToken) && !b.gone.has(playerToken)) || null;
+}
+function tttCells(board) {
+  const cells = Array(9).fill(null);
+  for (const side of ['x', 'o']) for (const cell of board.marks[side]) cells[cell] = side;
+  return cells;
+}
+// The mark each side loses when it next plays.
+function tttFading(board) {
+  if (board.winner) return { x: null, o: null };
+  return { x: board.marks.x.length === 3 ? board.marks.x[0] : null, o: board.marks.o.length === 3 ? board.marks.o[0] : null };
+}
+function tttDrop(game, playerToken) {
+  const t = game.ttt;
+  if (t.waiting === playerToken) t.waiting = null;
+  t.boards = t.boards.filter((b) => b.x !== playerToken && b.o !== playerToken);
+  t.wins.delete(playerToken);
+}
+
+function tttAction(game, playerToken, body) {
+  if (!BREAKS.includes(game.stage)) return { error: 'The round has started. Back to the quiz.' };
+  const t = game.ttt;
+  const mine = tttBoardOf(game, playerToken);
+  const done = (board) => {
+    board.gone.add(playerToken);
+    if (board.gone.has(board.x) && board.gone.has(board.o)) t.boards.splice(t.boards.indexOf(board), 1);
+  };
+  switch (body.do) {
+    case 'join': {
+      if (mine && !mine.winner) return { error: 'You are already in a game.' };
+      if (mine) done(mine);
+      if (t.waiting === playerToken) break;
+      if (t.waiting && game.players.has(t.waiting)) {
+        const pair = crypto.randomInt(2) ? [t.waiting, playerToken] : [playerToken, t.waiting];
+        t.boards.push({ x: pair[0], o: pair[1], marks: { x: [], o: [] }, turn: 'x', winner: null, line: null, gone: new Set() });
+        t.waiting = null;
+      } else {
+        t.waiting = playerToken;
+      }
+      break;
+    }
+    case 'leave':
+      if (t.waiting === playerToken) t.waiting = null;
+      if (mine && mine.winner) done(mine);
+      else if (mine) t.boards.splice(t.boards.indexOf(mine), 1);
+      break;
+    case 'move': {
+      if (!mine || mine.winner) return { error: 'There is no game on.' };
+      const side = mine.x === playerToken ? 'x' : 'o';
+      if (mine.turn !== side) return { error: 'Not your go.' };
+      const cell = Number(body.cell);
+      if (!Number.isInteger(cell) || cell < 0 || cell > 8) return { error: 'That is not a square.' };
+      if (tttCells(mine)[cell]) return { error: 'That square is taken.' };
+      const marks = mine.marks[side];
+      marks.push(cell);
+      if (marks.length > 3) marks.shift();
+      const line = TTT_LINES.find((l) => l.every((c) => marks.includes(c)));
+      if (line) {
+        mine.winner = side;
+        mine.line = line;
+        t.wins.set(playerToken, (t.wins.get(playerToken) || 0) + 1);
+      } else {
+        mine.turn = side === 'x' ? 'o' : 'x';
+      }
+      break;
+    }
+    default:
+      return { error: 'Unknown action.' };
+  }
+  broadcast(game);
+  return { ok: true };
+}
+
+function tttPlayerView(game, playerToken) {
+  const t = game.ttt;
+  const wins = t.wins.get(playerToken) || 0;
+  const board = tttBoardOf(game, playerToken);
+  if (!board) {
+    const waiter = t.waiting && t.waiting !== playerToken ? nameOf(game, t.waiting) : null;
+    return { state: t.waiting === playerToken ? 'waiting' : 'idle', wins, waiter };
+  }
+  const side = board.x === playerToken ? 'x' : 'o';
+  return {
+    state: board.winner ? 'over' : 'playing', wins, you: side,
+    opponent: nameOf(game, side === 'x' ? board.o : board.x) || 'Someone',
+    cells: tttCells(board), fading: tttFading(board), turn: board.turn,
+    winner: board.winner, line: board.line
+  };
+}
+
+function tttHostView(game) {
+  const t = game.ttt;
+  return {
+    boards: t.boards.map((b) => ({
+      x: nameOf(game, b.x) || 'Someone', o: nameOf(game, b.o) || 'Someone',
+      cells: tttCells(b), fading: tttFading(b), turn: b.turn, winner: b.winner, line: b.line
+    })),
+    waiting: nameOf(game, t.waiting),
+    wins: [...t.wins].map(([playerToken, wins]) => ({ name: nameOf(game, playerToken), wins }))
+      .filter((w) => w.name && w.wins).sort((x, y) => y.wins - x.wins || x.name.localeCompare(y.name))
+  };
 }
 
 /* ------------------------------------------------------------------ *
@@ -697,11 +934,14 @@ function sseSend(res, event, data) {
   } catch (e) { /* the socket went away; the close handler tidies up */ }
 }
 
+function viewFor(game, client) {
+  return client.role === 'host' ? hostView(game) : client.role === 'remote' ? remoteView(game) : playerView(game, client.token);
+}
+
 function broadcast(game) {
   game.touchedAt = Date.now();
   for (const client of game.clients) {
-    const view = client.role === 'host' ? hostView(game) : playerView(game, client.token);
-    sseSend(client.res, 'state', view);
+    sseSend(client.res, 'state', viewFor(game, client));
   }
 }
 
@@ -720,18 +960,145 @@ function askQuestion(game) {
   game.stage = 'question';
   game.answers = new Map();
   game.winner = null;
-  game.limitMs = limitFor(game, round);
+  game.buzzed = null;
+  game.lockedOut = new Set();
+  game.sv = null;
   game.askedAt = Date.now();
   for (const p of game.players.values()) p.last = null;
-  game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+  if (HOSTED.includes(round.kind)) {
+    // The host runs these: there is no clock to run out.
+    game.limitMs = 0;
+    if (round.kind === 'survey') game.sv = newSurvey(game, currentQuestion(game));
+  } else {
+    game.limitMs = limitFor(game, round);
+    game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+  }
   broadcast(game);
+}
+
+// A top-answers board. It starts with the two teams on show (first board of
+// the round only), then a face-off on the buzzers, then one team plays until
+// three strikes, when the other team gets one guess to steal the lot.
+function newSurvey(game, question) {
+  return {
+    phase: game.questionIndex === 0 ? 'teams' : 'faceoff',
+    team: null,           // the team playing, or trying to steal
+    strikes: 0,
+    x: 0,                 // every wrong answer so far, so the telly can flash each one
+    bank: 0,
+    shown: question.board.map(() => false),
+    late: [],             // answers turned over after the points were settled
+    awarded: null         // {team, bank, points} once it is settled
+  };
+}
+
+// Settle a board: the winning team's players each get the bank, scaled up
+// to sit alongside the other rounds. With no team, nobody scores.
+function surveyDone(game, team) {
+  const sv = game.sv;
+  if (!sv || sv.phase === 'done') return;
+  sv.phase = 'done';
+  const points = team ? sv.bank * SURVEY_SCALE : 0;
+  sv.awarded = { team: team || null, bank: team ? sv.bank : 0, points };
+  if (team) game.svTotals[team] += sv.bank;
+  for (const player of game.players.values()) {
+    if (points > 0 && player.team === team) {
+      player.score += points;
+      player.streak += 1;
+      player.last = { correct: true, points, streak: player.streak };
+    } else {
+      player.last = { correct: false, points: 0, streak: player.streak };
+    }
+  }
+  game.buzzed = null;
+  game.stage = 'reveal';
+  broadcast(game);
+}
+
+function surveyAction(game, body) {
+  const sv = game.sv;
+  const question = currentQuestion(game);
+  if (!sv || !question || !question.board) return { error: 'There is no board up.' };
+  const other = (team) => (team === 'a' ? 'b' : 'a');
+  switch (body.do) {
+    case 'start':
+      if (sv.phase === 'teams') sv.phase = 'faceoff';
+      break;
+    case 'control':
+      if (!TEAM_NAMES[body.team]) return { error: 'Which team?' };
+      if (sv.phase !== 'faceoff' && sv.phase !== 'play') return { error: 'It is too late to change who is playing.' };
+      sv.team = body.team;
+      sv.phase = 'play';
+      sv.strikes = 0;
+      game.buzzed = null;
+      if (sv.shown.every(Boolean)) { surveyDone(game, sv.team); return { ok: true }; }
+      break;
+    case 'reveal': {
+      const i = Number(body.i);
+      if (!Number.isInteger(i) || i < 0 || i >= question.board.length) return { error: 'No such answer.' };
+      if (sv.phase === 'teams') return { error: 'Show the question first.' };
+      if (sv.shown[i]) return { ok: true };
+      sv.shown[i] = true;
+      game.buzzed = null;
+      if (sv.phase !== 'done') sv.bank += question.board[i].p;
+      else sv.late.push(i);
+      // A steal that lands takes everything; a board cleared goes to the team that cleared it.
+      if (sv.phase === 'steal' || (sv.phase === 'play' && sv.shown.every(Boolean))) {
+        surveyDone(game, sv.team);
+        return { ok: true };
+      }
+      break;
+    }
+    case 'strike':
+      if (sv.phase === 'teams' || sv.phase === 'done') return { error: 'There is nothing to strike.' };
+      sv.x += 1;
+      game.buzzed = null;
+      if (sv.phase === 'steal') { surveyDone(game, other(sv.team)); return { ok: true }; }
+      if (sv.phase === 'play') {
+        sv.strikes += 1;
+        if (sv.strikes >= 3) { sv.phase = 'steal'; sv.team = other(sv.team); }
+      }
+      break;
+    case 'rest':
+      if (sv.phase !== 'done') return { error: 'Settle the points first.' };
+      sv.shown.forEach((shown, i) => { if (!shown) sv.late.push(i); });
+      sv.shown = sv.shown.map(() => true);
+      break;
+    default:
+      return { error: 'Unknown action.' };
+  }
+  broadcast(game);
+  return { ok: true };
 }
 
 function revealAnswer(game) {
   clearTimer(game);
   const question = currentQuestion(game);
   if (!question || game.stage !== 'question') return;
-  const firstWins = FIRST_WINS.includes((currentRound(game) || {}).kind);
+  const kind = (currentRound(game) || {}).kind;
+  // A board put away early: nobody takes the points.
+  if (kind === 'survey') return surveyDone(game, null);
+  if (kind === 'buzz') {
+    // Whoever the host said was right takes the lot. A wrong answer only
+    // costs you your streak and the rest of that question.
+    for (const [playerToken, player] of game.players) {
+      if (playerToken === game.winner) {
+        const points = BASE_POINTS + SPEED_POINTS;
+        player.score += points;
+        player.streak += 1;
+        player.last = { correct: true, points, streak: player.streak, first: true };
+      } else {
+        const out = game.lockedOut.has(playerToken);
+        if (out) player.streak = 0;
+        player.last = { correct: false, points: 0, streak: player.streak, out };
+      }
+    }
+    game.buzzed = null;
+    game.stage = 'reveal';
+    broadcast(game);
+    return;
+  }
+  const firstWins = FIRST_WINS.includes(kind);
 
   for (const [playerToken, answer] of game.answers) {
     const player = game.players.get(playerToken);
@@ -796,9 +1163,60 @@ function hostAction(game, body) {
       }
       game.roundIndex = index;
       game.questionIndex = 0;
+      game.svTotals = { a: 0, b: 0 };
+      // Finished games of noughts and crosses are cleared away; ones still
+      // going wait for the next break.
+      game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
       askQuestion(game);
       return { ok: true };
     }
+    // ---- on the buzzers: the host says who was first, and if they were right
+    case 'buzz': {
+      const round = currentRound(game);
+      if (game.stage !== 'question' || !round || !HOSTED.includes(round.kind)) return { error: 'Nobody can buzz right now.' };
+      const entry = [...game.players].find((pair) => pair[1].id === body.id);
+      if (!entry) return { error: 'No such player.' };
+      if (game.lockedOut.has(entry[0])) return { error: entry[1].name + ' is out of this one.' };
+      game.buzzed = entry[0];
+      broadcast(game);
+      return { ok: true };
+    }
+    case 'clearBuzz':
+      game.buzzed = null;
+      broadcast(game);
+      return { ok: true };
+    case 'judge': {
+      const round = currentRound(game);
+      if (game.stage !== 'question' || !round || round.kind !== 'buzz') return { error: 'There is nothing to judge.' };
+      if (!game.buzzed || !game.players.has(game.buzzed)) return { error: 'Say who buzzed first.' };
+      if (body.right === true) {
+        game.winner = game.buzzed;
+        revealAnswer(game);
+      } else {
+        game.lockedOut.add(game.buzzed);
+        game.buzzed = null;
+        broadcast(game);
+      }
+      return { ok: true };
+    }
+    // ---- the two teams
+    case 'team': {
+      const player = [...game.players.values()].find((p) => p.id === body.id);
+      if (!player) return { error: 'No such player.' };
+      player.team = player.team === 'a' ? 'b' : 'a';
+      broadcast(game);
+      return { ok: true };
+    }
+    case 'shuffleTeams': {
+      const list = [...game.players.values()];
+      for (let i = list.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
+      const first = crypto.randomInt(2);
+      list.forEach((p, i) => { p.team = (i + first) % 2 ? 'b' : 'a'; });
+      broadcast(game);
+      return { ok: true };
+    }
+    case 'survey':
+      return surveyAction(game, body);
     case 'reveal':
       revealAnswer(game);
       return { ok: true };
@@ -817,6 +1235,9 @@ function hostAction(game, body) {
         if (player.id === body.id) {
           game.players.delete(playerToken);
           game.answers.delete(playerToken);
+          game.lockedOut.delete(playerToken);
+          if (game.buzzed === playerToken) game.buzzed = null;
+          tttDrop(game, playerToken);
           for (const client of game.clients) {
             if (client.token === playerToken) {
               sseSend(client.res, 'kicked', {});
@@ -843,8 +1264,28 @@ function hostAction(game, body) {
   }
 }
 
+function playerAction(game, playerToken, body) {
+  if (body.action === 'ttt') return tttAction(game, playerToken, body);
+  if (body.action === 'buzz') return playerBuzz(game, playerToken);
+  return playerAnswer(game, playerToken, body);
+}
+
+// A phone as the buzzer, on nights without the real ones.
+function playerBuzz(game, playerToken) {
+  const round = currentRound(game);
+  if (game.stage !== 'question' || !round || !HOSTED.includes(round.kind)) return { error: 'Nothing to buzz for right now.' };
+  if (game.buzzers !== 'phone') return { error: 'Tonight is on the real buzzers.' };
+  if (round.kind === 'survey' && game.sv.phase !== 'faceoff') return { error: 'Only the face-off is on the buzzers.' };
+  if (game.lockedOut.has(playerToken)) return { error: 'You are out of this one.' };
+  if (game.buzzed) return { error: 'Beaten to it.' };
+  game.buzzed = playerToken;
+  broadcast(game);
+  return { ok: true };
+}
+
 function playerAnswer(game, playerToken, body) {
   if (game.stage !== 'question') return { error: 'Not taking answers right now.' };
+  if (HOSTED.includes((currentRound(game) || {}).kind)) return { error: 'This one is said out loud.' };
   if (game.answers.has(playerToken)) return { error: 'You have already answered.' };
   const question = currentQuestion(game);
   const choice = Number(body.choice);
@@ -954,6 +1395,7 @@ const PAGES = {
   '/': 'index.html',
   '/host': 'host.html',
   '/play': 'play.html',
+  '/remote': 'remote.html',
   '/santa': 'santa.html',
   '/people': 'people.html',
   '/spotify/callback': 'spotify-callback.html'
@@ -1093,9 +1535,20 @@ async function route(req, res) {
     catch (e) { return sendJson(res, 400, { error: 'Could not read that request.' }); }
     const game = games.get(clean(body.pin, 8));
     if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
-    if (typeof body.token === 'string' && body.token === game.hostToken) return sendJson(res, 200, hostAction(game, body));
+    if (typeof body.token === 'string' && (body.token === game.hostToken || body.token === game.remoteToken)) {
+      // The remote can ask the telly to press one of its own buttons
+      // (play the clip, play the tune), since the sound comes from there.
+      if (body.action === 'cue') {
+        const cue = clean(body.cue, 24);
+        if (!/^[a-z]{2,12}(:\d{1,6})?$/.test(cue)) return sendJson(res, 400, { error: 'Unknown cue.' });
+        for (const client of game.clients) if (client.role === 'host') sseSend(client.res, 'cue', { cue });
+        return sendJson(res, 200, { ok: true });
+      }
+      const result = hostAction(game, body);
+      return sendJson(res, result.error ? 409 : 200, result);
+    }
     if (game.players.has(body.token)) {
-      const result = playerAnswer(game, body.token, body);
+      const result = playerAction(game, body.token, body);
       return sendJson(res, result.error ? 409 : 200, result);
     }
     return sendJson(res, 403, { error: 'Not in this game.' });
@@ -1281,6 +1734,14 @@ async function route(req, res) {
       return sendJson(res, 200, { pin: game.pin, token: game.hostToken });
     }
 
+    // The host's own phone asks for the remote: the answers and the buttons.
+    if (pathname === '/api/remote') {
+      const game = games.get(clean(body.pin, 8));
+      if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
+      if (game.host.id !== me.id) return sendJson(res, 403, { error: 'Only ' + game.host.name + ' has the remote for this game.' });
+      return sendJson(res, 200, { pin: game.pin, token: game.remoteToken });
+    }
+
     if (pathname === '/api/join') {
       const pin = clean(body.pin, 8);
       const game = games.get(pin);
@@ -1296,7 +1757,8 @@ async function route(req, res) {
       game.players.set(playerToken, {
         id: crypto.randomBytes(6).toString('hex'),
         personId: me.id,
-        name: me.name, score: 0, streak: 0, last: null
+        name: me.name, score: 0, streak: 0, last: null,
+        team: smallerTeam(game)
       });
       broadcast(game);
       return sendJson(res, 200, { token: playerToken, name: me.name, pin: game.pin, host: game.host });
@@ -1314,8 +1776,9 @@ function handleEvents(req, res, url) {
   if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
 
   const isHost = clientToken === game.hostToken;
+  const isRemote = clientToken === game.remoteToken;
   const isPlayer = game.players.has(clientToken);
-  if (!isHost && !isPlayer) return sendJson(res, 403, { error: 'Not in this game.' });
+  if (!isHost && !isRemote && !isPlayer) return sendJson(res, 403, { error: 'Not in this game.' });
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -1325,9 +1788,9 @@ function handleEvents(req, res, url) {
   });
   res.write('retry: 2000\n\n');
 
-  const client = { res, role: isHost ? 'host' : 'player', token: clientToken };
+  const client = { res, role: isHost ? 'host' : isRemote ? 'remote' : 'player', token: clientToken };
   game.clients.add(client);
-  sseSend(res, 'state', isHost ? hostView(game) : playerView(game, clientToken));
+  sseSend(res, 'state', viewFor(game, client));
 
   // Render (and most proxies) close a quiet connection, so keep it chatty.
   const keepAlive = setInterval(() => {

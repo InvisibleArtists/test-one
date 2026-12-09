@@ -54,7 +54,7 @@ function cookieFrom(res) {
 
 // Collect SSE state frames for one client.
 function stream(pin, token) {
-  const frames = [];
+  const frames = [], others = [];
   const url = new URL(base + '/api/events?pin=' + pin + '&token=' + encodeURIComponent(token));
   const req = http.get(url, (res) => {
     let buf = '';
@@ -66,10 +66,11 @@ function stream(pin, token) {
         buf = buf.slice(i + 2);
         const m = /^event: (\w+)\ndata: (.*)$/s.exec(block.trim());
         if (m && m[1] === 'state') frames.push(JSON.parse(m[2]));
+        else if (m) others.push({ event: m[1], data: JSON.parse(m[2]) });
       }
     });
   });
-  return { frames, close: () => req.destroy(), latest: () => frames[frames.length - 1] };
+  return { frames, others, close: () => req.destroy(), latest: () => frames[frames.length - 1] };
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -343,8 +344,8 @@ function fetchBytes(urlPath, who) {
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
   check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 6));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 4));
-  check('general knowledge has food, nature, history and geography', () => assert.strictEqual(typeRounds('general'), 4));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 12));
+  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 7));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 15));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -411,7 +412,7 @@ function fetchBytes(urlPath, who) {
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 5);
     assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 7);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 4);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 7);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
 
@@ -496,7 +497,7 @@ function fetchBytes(urlPath, who) {
   const rachelSetup = (await get('/api/setup', rachelAgain)).body;
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 5);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 8);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 6);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 4);
   });
@@ -673,6 +674,329 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(danPhone.latest().you.score, 0);
   });
   hairHost.close(); islaPhone.close(); rachelPhone.close(); danPhone.close();
+
+  // --- buzzer rounds, the top-answers board, the remote, noughts and crosses --
+  await (async () => {
+  const hostedBank = { rounds: [
+    { name: 'Shout It Out', kind: 'buzz', topic: 'mixed', questions: [
+      { q: 'What is the capital of France?', a: ['Paris'], note: 'Not Lyon.' },
+      { q: 'How many days in a week?', a: ['Seven'] }] },
+    { name: 'Family Board', kind: 'survey', topic: 'mixed', questions: [
+      { q: 'Name a pet', board: [{ t: 'Cat', p: 30 }, { t: 'Dog', p: 50 }, { t: 'Goldfish', p: 10 }] },
+      { q: 'Name a fruit', board: [{ t: 'Apple', p: 40 }, { t: 'Banana', p: 35 }, { t: 'Pear', p: 15 }] },
+      { q: 'Name a colour', board: [{ t: 'Red', p: 40 }, { t: 'Blue', p: 35 }, { t: 'Green', p: 15 }] }] }
+  ] };
+  const savedHosted = await post('/api/bank', hostedBank, isla);
+  const islaHosted = (await get('/api/bank', isla)).body;
+  check('a buzzer round keeps one answer a question, and a board is sorted by points', () => {
+    assert.strictEqual(savedHosted.status, 200);
+    assert.deepStrictEqual(islaHosted.rounds[0].questions[0], { q: 'What is the capital of France?', a: ['Paris'], c: 0, note: 'Not Lyon.' });
+    assert.deepStrictEqual(islaHosted.rounds[1].questions[0].board.map((r) => r.t), ['Dog', 'Cat', 'Goldfish']);
+    assert.strictEqual(islaHosted.rounds[1].questions[0].a, undefined);
+  });
+  const badBuzz = await post('/api/bank', { rounds: [{ name: 'x', kind: 'buzz', questions: [{ q: 'Q?', a: ['One', 'Two'], c: 0 }] }] }, isla);
+  const badBoard = await post('/api/bank', { rounds: [{ name: 'x', kind: 'survey', questions: [{ q: 'Q?', board: [{ t: 'A', p: 5 }, { t: 'B', p: 4 }] }] }] }, isla);
+  const badPoints = await post('/api/bank', { rounds: [{ name: 'x', kind: 'survey', questions: [{ q: 'Q?', board: [{ t: 'A', p: 5 }, { t: 'B', p: 0 }, { t: 'C' }] }] }] }, isla);
+  check('a buzzer question with two answers, a short board and a board with no points are refused', () => {
+    assert.strictEqual(badBuzz.status, 400);
+    assert.strictEqual(badBoard.status, 400);
+    assert.strictEqual(badPoints.status, 400);
+  });
+
+  const hGame = await post('/api/host', { type: 'own', buzzers: 'phone' }, isla);
+  const hPin = hGame.body.pin, hTok = hGame.body.token;
+  const seats = {};
+  for (const [id, cookie] of [['dan', dan], ['sonia', sonia], ['autumn', autumn], ['rachel', rachelAgain]]) {
+    seats[id] = (await post('/api/join', { pin: hPin }, cookie)).body.token;
+  }
+  const telly = stream(hPin, hTok);
+  const phones = {};
+  for (const id of Object.keys(seats)) phones[id] = stream(hPin, seats[id]);
+  const notHost = await post('/api/remote', { pin: hPin }, sonia);
+  check('only the host gets the remote', () => assert.strictEqual(notHost.status, 403));
+  const remoteGrant = await post('/api/remote', { pin: hPin }, isla);
+  const rTok = remoteGrant.body.token;
+  check('the host’s phone gets a remote of its own', () => {
+    assert.strictEqual(remoteGrant.status, 200);
+    assert.ok(rTok && rTok !== hTok);
+  });
+  const remote = stream(hPin, rTok);
+  await wait(150);
+  const act = (token, body) => post('/api/action', Object.assign({ pin: hPin, token }, body));
+  const idOf = (name) => telly.latest().players.find((p) => p.name === name).id;
+  check('four players fall into two teams of two', () => {
+    const teams = telly.latest().teams;
+    assert.deepStrictEqual([teams.a.name, teams.b.name], ['Holly', 'Ivy']);
+    assert.strictEqual(teams.a.players.length, 2);
+    assert.strictEqual(teams.b.players.length, 2);
+    assert.strictEqual(phones.dan.latest().you.teamName, 'Holly');
+  });
+
+  // Noughts and crosses in the lobby.
+  check('in the lobby a phone is offered a game', () => assert.strictEqual(phones.dan.latest().ttt.state, 'idle'));
+  await act(seats.dan, { action: 'ttt', do: 'join' });
+  await wait(80);
+  check('the first to ask waits, and the others can see who is waiting', () => {
+    assert.strictEqual(phones.dan.latest().ttt.state, 'waiting');
+    assert.strictEqual(phones.sonia.latest().ttt.waiter, 'Dan');
+  });
+  await act(seats.sonia, { action: 'ttt', do: 'join' });
+  await wait(80);
+  const dv = phones.dan.latest().ttt;
+  const xSeat = dv.you === 'x' ? 'dan' : 'sonia', oSeat = xSeat === 'dan' ? 'sonia' : 'dan';
+  check('the second makes a pair, and the telly shows the board', () => {
+    assert.strictEqual(dv.state, 'playing');
+    assert.strictEqual(dv.opponent, 'Sonia');
+    assert.strictEqual(telly.latest().ttt.boards.length, 1);
+    assert.strictEqual(phones.autumn.latest().ttt.state, 'idle');
+  });
+  const outOfTurn = await act(seats[oSeat], { action: 'ttt', do: 'move', cell: 4 });
+  check('you cannot play out of turn', () => assert.strictEqual(outOfTurn.status, 409));
+  const play = async (seat, cell) => { const r = await act(seats[seat], { action: 'ttt', do: 'move', cell }); await wait(30); return r; };
+  await play(xSeat, 0); await play(oSeat, 3); await play(xSeat, 1); await play(oSeat, 4); await play(xSeat, 8);
+  const taken = await play(oSeat, 8);
+  check('you cannot take a taken square', () => assert.strictEqual(taken.status, 409));
+  await play(oSeat, 6);
+  check('with three marks down, each side is shown which one goes next', () =>
+    assert.deepStrictEqual(phones.dan.latest().ttt.fading, { x: 0, o: 3 }));
+  await play(xSeat, 7);
+  check('a fourth mark takes away your oldest', () => {
+    const cells = phones.dan.latest().ttt.cells;
+    assert.strictEqual(cells[0], null);
+    assert.deepStrictEqual([cells[1], cells[7], cells[8]], ['x', 'x', 'x']);
+  });
+  await play(oSeat, 5);
+  check('a line through a mark that has just gone is not a win', () => {
+    const v = phones.dan.latest().ttt;
+    assert.strictEqual(v.winner, null);
+    assert.strictEqual(v.cells[3], null);
+  });
+  await play(oSeat === 'dan' ? 'sonia' : 'dan', 0);   // x
+  await play(oSeat, 3);
+  await play(xSeat, 2);
+  await play(oSeat, 4);
+  check('three in a row wins, and the telly keeps the tally', () => {
+    const v = phones[oSeat].latest().ttt;
+    assert.strictEqual(v.state, 'over');
+    assert.strictEqual(v.winner, 'o');
+    assert.deepStrictEqual(v.line, [3, 4, 5]);
+    assert.strictEqual(v.wins, 1);
+    assert.deepStrictEqual(telly.latest().ttt.wins, [{ name: oSeat === 'dan' ? 'Dan' : 'Sonia', wins: 1 }]);
+  });
+  await act(seats[xSeat], { action: 'ttt', do: 'join' });
+  await wait(60);
+  check('the loser can go again and waits for someone new', () => {
+    assert.strictEqual(phones[xSeat].latest().ttt.state, 'waiting');
+    assert.strictEqual(phones[oSeat].latest().ttt.state, 'over');
+  });
+
+  // On the buzzers.
+  await act(hTok, { action: 'startRound', round: 0 });
+  await wait(120);
+  const duringRound = await act(seats.autumn, { action: 'ttt', do: 'join' });
+  check('noughts and crosses stops when a round starts', () => {
+    assert.strictEqual(duringRound.status, 409);
+    assert.strictEqual(phones.autumn.latest().ttt, undefined);
+  });
+  check('a buzzer question goes up with no options, no clock and no answer', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.hosted, true);
+    assert.strictEqual(v.question.text, 'What is the capital of France?');
+    assert.deepStrictEqual(v.question.options, []);
+    assert.strictEqual(v.deadline, null);
+    assert.ok(!JSON.stringify(v).includes('Paris'));
+    assert.ok(!JSON.stringify(phones.dan.latest()).includes('Paris'));
+  });
+  check('only the host’s own phone is told the answer', () => {
+    assert.strictEqual(remote.latest().role, 'remote');
+    assert.strictEqual(remote.latest().secret.answerText, 'Paris');
+    assert.strictEqual(remote.latest().secret.note, 'Not Lyon.');
+  });
+  const tapped = await act(seats.dan, { action: 'answer', choice: 0 });
+  check('there are no letters to tap in a buzzer round', () => assert.strictEqual(tapped.status, 409));
+  const danBuzz = await act(seats.dan, { action: 'buzz' });
+  const soniaBuzz = await act(seats.sonia, { action: 'buzz' });
+  await wait(80);
+  check('the first phone to buzz has the floor', () => {
+    assert.strictEqual(danBuzz.status, 200);
+    assert.strictEqual(soniaBuzz.status, 409);
+    assert.strictEqual(telly.latest().buzz.buzzed.name, 'Dan');
+    assert.strictEqual(phones.dan.latest().buzz.youBuzzed, true);
+    assert.strictEqual(phones.sonia.latest().buzz.buzzed, 'Dan');
+  });
+  await act(rTok, { action: 'judge', right: false });
+  await wait(80);
+  const danAgain = await act(seats.dan, { action: 'buzz' });
+  check('a wrong answer locks you out of that question', () => {
+    assert.strictEqual(telly.latest().stage, 'question');
+    assert.strictEqual(telly.latest().buzz.buzzed, null);
+    assert.deepStrictEqual(telly.latest().buzz.out, [idOf('Dan')]);
+    assert.strictEqual(phones.dan.latest().buzz.youOut, true);
+    assert.strictEqual(danAgain.status, 409);
+  });
+  const lockedTap = await act(rTok, { action: 'buzz', id: idOf('Dan') });
+  check('the host cannot give the floor to someone who is out', () => assert.strictEqual(lockedTap.status, 409));
+  // With real buzzers the host says who was first.
+  await act(rTok, { action: 'buzz', id: idOf('Sonia') });
+  await act(rTok, { action: 'judge', right: true });
+  await wait(100);
+  check('a right answer takes 1,000 points and puts the answer up', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.winner, 'Sonia');
+    assert.strictEqual(v.answerText, 'Paris');
+    assert.strictEqual(phones.sonia.latest().youWon, true);
+    assert.strictEqual(phones.sonia.latest().you.score, 1000);
+    assert.strictEqual(phones.dan.latest().you.score, 0);
+    assert.strictEqual(phones.dan.latest().you.last.out, true);
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  check('everyone is back in for the next question', () => {
+    assert.deepStrictEqual(telly.latest().buzz.out, []);
+    assert.strictEqual(remote.latest().secret.answerText, 'Seven');
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  check('the host can show the answer when nobody gets it', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(telly.latest().winner, null);
+    assert.strictEqual(telly.latest().answerText, 'Seven');
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  check('noughts and crosses comes back between rounds', () => {
+    assert.strictEqual(telly.latest().stage, 'roundend');
+    assert.strictEqual(phones[xSeat].latest().ttt.state, 'waiting');
+  });
+
+  // The remote can ask the telly to play a clip.
+  await act(rTok, { action: 'cue', cue: 'song:2000' });
+  const badCue = await act(rTok, { action: 'cue', cue: '<script>' });
+  const playerCue = await act(seats.dan, { action: 'cue', cue: 'song:2000' });
+  await wait(80);
+  check('a cue from the remote reaches the telly, and only from the remote', () => {
+    assert.deepStrictEqual(telly.others.filter((e) => e.event === 'cue').map((e) => e.data.cue), ['song:2000']);
+    assert.strictEqual(badCue.status, 400);
+    assert.strictEqual(phones.dan.others.length, 0);
+    assert.notStrictEqual(playerCue.status, 200);
+  });
+
+  // The top-answers board.
+  const scoresBefore = {};
+  for (const id of Object.keys(seats)) scoresBefore[id] = phones[id].latest().you.score;
+  await act(rTok, { action: 'startRound', round: 1 });
+  await wait(100);
+  check('a board round starts by showing the teams', () => {
+    assert.strictEqual(telly.latest().survey.phase, 'teams');
+    assert.strictEqual(telly.latest().survey.board.length, 3);
+  });
+  check('the telly and the phones are sent a blank board; the remote sees it all', () => {
+    assert.ok(!JSON.stringify(telly.latest()).includes('Goldfish'));
+    assert.ok(!JSON.stringify(phones.dan.latest()).includes('Goldfish'));
+    assert.deepStrictEqual(remote.latest().secret.board.map((r) => r.t + ' ' + r.p), ['Dog 50', 'Cat 30', 'Goldfish 10']);
+  });
+  const early = await act(rTok, { action: 'survey', do: 'reveal', i: 0 });
+  check('nothing turns over before the question is up', () => assert.strictEqual(early.status, 409));
+  const autumnTeam = phones.autumn.latest().you.team;
+  await act(rTok, { action: 'team', id: idOf('Autumn') });
+  await wait(60);
+  check('the host can move someone to the other team', () => assert.notStrictEqual(phones.autumn.latest().you.team, autumnTeam));
+  await act(rTok, { action: 'team', id: idOf('Autumn') });
+  await act(rTok, { action: 'survey', do: 'start' });
+  await wait(60);
+  const faceBuzz = await act(seats.rachel, { action: 'buzz' });
+  await wait(60);
+  check('the face-off is on the buzzers', () => {
+    assert.strictEqual(telly.latest().survey.phase, 'faceoff');
+    assert.strictEqual(faceBuzz.status, 200);
+    assert.strictEqual(telly.latest().buzz.buzzed.name, 'Rachel');
+  });
+  await act(rTok, { action: 'survey', do: 'reveal', i: 1 });
+  await wait(60);
+  check('a right answer turns over and goes in the bank', () => {
+    const sv = telly.latest().survey;
+    assert.deepStrictEqual(sv.board[1], { shown: true, t: 'Cat', p: 30 });
+    assert.deepStrictEqual(sv.board[0], { shown: false });
+    assert.strictEqual(sv.bank, 30);
+    assert.strictEqual(telly.latest().buzz.buzzed, null);
+  });
+  await act(rTok, { action: 'survey', do: 'control', team: 'a' });
+  const lateBuzz = await act(seats.dan, { action: 'buzz' });
+  check('once a team is playing, the buzzers are off', () => assert.strictEqual(lateBuzz.status, 409));
+  await act(rTok, { action: 'survey', do: 'strike' });
+  await act(rTok, { action: 'survey', do: 'strike' });
+  await wait(60);
+  check('strikes count against the team playing', () => {
+    const sv = telly.latest().survey;
+    assert.strictEqual(sv.phase, 'play');
+    assert.strictEqual(sv.team, 'a');
+    assert.strictEqual(sv.strikes, 2);
+    assert.strictEqual(phones.dan.latest().survey.strikes, 2);
+  });
+  await act(rTok, { action: 'survey', do: 'strike' });
+  await wait(60);
+  check('three strikes and the other team can steal', () => {
+    assert.strictEqual(telly.latest().survey.phase, 'steal');
+    assert.strictEqual(telly.latest().survey.team, 'b');
+  });
+  await act(rTok, { action: 'survey', do: 'reveal', i: 0 });
+  await wait(100);
+  const teamOf = (id) => phones[id].latest().you.team;
+  check('a steal that lands takes the whole bank, for everyone on that team', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.deepStrictEqual(v.survey.awarded, { team: 'b', bank: 80, points: 800 });
+    assert.strictEqual(v.teams.b.total, 80);
+    for (const id of Object.keys(seats)) {
+      assert.strictEqual(phones[id].latest().you.score - scoresBefore[id], teamOf(id) === 'b' ? 800 : 0);
+    }
+  });
+  check('what is left stays face down until the host turns it over', () => {
+    assert.deepStrictEqual(telly.latest().survey.board[2], { shown: false });
+  });
+  await act(rTok, { action: 'survey', do: 'rest' });
+  await wait(60);
+  check('turning over the rest adds nothing to anyone', () => {
+    assert.strictEqual(telly.latest().survey.board[2].t, 'Goldfish');
+    assert.strictEqual(telly.latest().teams.b.total, 80);
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  check('the next board goes straight to the face-off', () => {
+    assert.strictEqual(telly.latest().survey.phase, 'faceoff');
+    assert.strictEqual(telly.latest().question.text, 'Name a fruit');
+  });
+  await act(rTok, { action: 'survey', do: 'reveal', i: 0 });
+  await act(rTok, { action: 'survey', do: 'control', team: 'b' });
+  for (let i = 0; i < 3; i++) await act(rTok, { action: 'survey', do: 'strike' });
+  await act(rTok, { action: 'survey', do: 'strike' });
+  await wait(100);
+  check('a steal that misses leaves the bank with the team that earned it', () => {
+    assert.deepStrictEqual(telly.latest().survey.awarded, { team: 'b', bank: 40, points: 400 });
+    assert.strictEqual(telly.latest().teams.b.total, 120);
+  });
+  await act(rTok, { action: 'next' });
+  await act(rTok, { action: 'survey', do: 'control', team: 'a' });
+  for (const i of [2, 0, 1]) await act(rTok, { action: 'survey', do: 'reveal', i });
+  await wait(100);
+  check('clearing the board wins it', () => {
+    assert.deepStrictEqual(telly.latest().survey.awarded, { team: 'a', bank: 90, points: 900 });
+    assert.strictEqual(telly.latest().teams.a.total, 90);
+  });
+  await act(rTok, { action: 'next' });
+  await wait(80);
+  check('and that is the game', () => assert.strictEqual(telly.latest().stage, 'final'));
+
+  const realGame = await post('/api/host', { type: 'own' }, isla);
+  const realSeat = (await post('/api/join', { pin: realGame.body.pin }, dan)).body.token;
+  await post('/api/action', { pin: realGame.body.pin, token: realGame.body.token, action: 'startRound', round: 0 });
+  const realBuzz = await post('/api/action', { pin: realGame.body.pin, token: realSeat, action: 'buzz' });
+  check('on a real-buzzers night the phones do not buzz', () => assert.strictEqual(realBuzz.status, 409));
+
+  telly.close(); remote.close();
+  for (const id of Object.keys(phones)) phones[id].close();
+  })();
 
   // --- Secret Santa ---------------------------------------------------------
   const before = await post('/api/santa/open', {}, sonia);

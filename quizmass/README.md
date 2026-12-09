@@ -19,6 +19,9 @@ months, or until you sign out).
   his screen.
 - **Lost phone, or a code sent to the wrong person?** Dan taps *Make a new
   code* for that person. The old one stops working straight away.
+- **Setting up for the very first time?** Dan's own link is printed in the
+  server's log when it starts. On Render: open the `quizmass` service, then
+  **Logs**, and look for "Dan, sign in with". Open that link on his phone.
 - **The telly or a laptop** shows its own QR code on the home page. Scan it
   with a phone that is already signed in, say yes, and the big screen is
   signed in as you.
@@ -37,6 +40,8 @@ Anyone holding your link can sign in as you, so keep it to yourself.
 | Video clips | Part of a YouTube or TikTok video |
 | Photos | A photo on the telly: who, or what, is it? |
 | Whose hair? | A close-up of a photo. The first right answer wins |
+| Buzzers | First to buzz says the answer out loud. The host judges |
+| Top answers | Two teams guess the most popular answers on a board |
 
 The subject is music, film, food, nature, history, geography or mixed, and it
 decides which kinds of game the round joins. Stuck for questions? *Suggest
@@ -87,6 +92,70 @@ any laptop or phone. To play, you are all in one room:
   says yes. Their own questions are then ready to play.
 - **Everyone else** just opens Quizmass on their phone, on wifi or mobile
   data, and taps the game.
+- **The host's own phone is the remote.** Whoever is hosting opens Quizmass
+  on their phone and taps their game, which says *Host remote*. See below.
+
+## The host remote
+
+The telly is in front of everybody, so it never shows an answer before it is
+revealed. The host's phone does. The remote shows the right answer to every
+question, and has the buttons to run the game from the sofa: start a round,
+show the answer, move on, play the song or the clip on the telly.
+
+In buzzer rounds and top answers the remote is how you run the game: it shows
+the answer so you can judge what was shouted, and it has the buttons for who
+buzzed, right, wrong, each answer on the board and the strikes. The telly has
+the same buttons as a fallback, but not the answers.
+
+## Buzzer rounds
+
+Choose *Buzzers* as the way a round plays. Each question has one answer and
+nobody gets letters to choose from: the question goes up on the telly, first
+to buzz says the answer out loud, and the host says right or wrong.
+
+- **Right** scores 1000 and shows the answer.
+- **Wrong** locks that person out of the question, and everyone else can buzz.
+- **Nobody knows** shows the answer and nobody scores.
+
+When you open the doors, say which buzzers you are using:
+
+- **Real buzzers.** Everyone hits their own buzzer. The host taps who was
+  first on the remote. Quizmass cannot hear the buzzers, so that tap is how
+  it knows.
+- **Phones.** Everyone gets a big BUZZ button, and the first tap wins. The
+  telly makes the noise.
+
+## Top answers (two teams)
+
+Choose *Top answers*. Each board is a question such as "Name something Dad
+says every Christmas" with three to eight answers, each worth some points.
+The more popular the answer, the more points. *Fill in the points for me*
+shares out a hundred if you would rather not choose.
+
+Everyone is put in one of two teams, Holly and Ivy. The telly shows the teams
+before the first board, and the host can move people across or shuffle.
+
+1. **Face-off.** One from each team. Whoever names the higher answer has
+   their team play or pass. The host taps the team that plays.
+2. **Playing.** The team takes it in turns to name answers. The host taps each
+   one that is on the board, and *Not on the board* for a strike.
+3. **Three strikes** and the other team gets one guess to steal. If it is on
+   the board they take the bank. If not, the first team keeps it.
+4. Clearing the board wins it outright.
+
+Everyone on the winning team scores the bank times ten, so a board is worth
+about as much as a question.
+
+The points on the built-in boards are Quizmass's own guesses, not a real
+survey.
+
+## Noughts and crosses, while you wait
+
+In the lobby and between rounds, each phone has a *Play* button. Two people
+pair off, and the telly shows the games. Each player only ever has three
+marks: playing a fourth removes your oldest, which is shown faded before it
+goes. Nobody can draw. Wins are counted for the evening, and do not change the
+quiz scores.
 
 ## What's That Song? (Spotify)
 
@@ -256,12 +325,17 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | The Natural World | Animals, plants and the sea |
 | Way Back When | History |
 | Around the World | Geography |
+| Fingers on Buzzers | Ten Christmas questions for the buzzers |
+| Quick on the Buzzer | Ten general knowledge questions for the buzzers |
+| Name Something Christmassy | Six top-answers boards for two teams |
 
 The **tune round** synthesises its melodies with the Web Audio API, so it
 needs no Spotify at all. It sounds like a posh music box.
 
 Phones are never sent a question or its answer. The server scores every
 answer, so no amount of poking at a phone's developer tools reveals anything.
+The telly is not sent an answer until it is revealed either. Only the host
+remote is.
 
 ## Tests
 
@@ -271,8 +345,9 @@ npm test
 
 Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
-the song, video, lyric, photo and first-answer-wins rounds, the suggested
-questions, and 500 Secret Santa draws.
+the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
+top answers with its strikes and steals, the host remote, noughts and
+crosses, the suggested questions, and 500 Secret Santa draws.
 
 ## Layout
 
@@ -281,10 +356,14 @@ server.js            the server: sign-in, quizzes, games, Secret Santa
 store.js             saves to Postgres (online) or a JSON file (laptop)
 data/questions.js    the built-in music and film rounds, and the tune melodies
 data/general.js      the built-in lyric, food, nature, history and geography rounds
+data/hosted.js       the built-in buzzer rounds and top-answers boards
 data/suggestions.js  the ready-made questions the editor suggests
 public/index.html    home page and sign-in
 public/host.html     host screen: setup, your quiz editor, the game
 public/play.html     the phone buzzer
+public/remote.html   the host's own phone: answers and buttons
+public/ttt.js        noughts and crosses boards
+public/sfx.js        the telly's ding, strike and buzz noises
 public/santa.html    Secret Santa
 public/people.html   everyone's sign-in codes (organiser only)
 public/pair.html     signing the telly in from a phone

@@ -65,6 +65,7 @@
       <h2>Sign in</h2>
       <p>Point your phone’s camera at your own Quizmass QR code and tap the link. That’s it: this phone stays signed in.</p>
       <p class="muted small" id="who-has-codes">Everyone has their own code. Ask the organiser if you have lost yours.</p>
+      <p class="muted small">Are you the organiser, setting this up for the first time? Your own sign-in link is printed in the server’s log when it starts. On Render: open the quizmass service, then Logs, and look for “sign in with”. Open that link on your phone.</p>
     </div>
     <div class="card stack center">
       <h2>On the telly or a laptop?</h2>
@@ -186,14 +187,14 @@
     }
     live.forEach(function (g) {
       var mine = g.host.id === me.id;
-      var a = node(mine ? "div" : "a", "game");
-      if (!mine) a.href = "/play?pin=" + g.pin;
-      else a.style.opacity = ".75";
+      // Your own game opens the host remote: the answers and the buttons.
+      var a = node("a", "game");
+      a.href = mine ? "/remote?pin=" + g.pin : "/play?pin=" + g.pin;
       var text = node("span");
       text.appendChild(node("span", "t", g.host.title + " " + g.host.name));
       text.appendChild(node("span", "m", g.type + " · " + (g.players === 1 ? "1 playing" : g.players + " playing") + " · PIN " + g.pin));
       a.appendChild(text);
-      a.appendChild(node("span", "go", mine ? "You’re hosting" : "Join"));
+      a.appendChild(node("span", "go", mine ? "Host remote" : "Join"));
       box.appendChild(a);
     });
   }

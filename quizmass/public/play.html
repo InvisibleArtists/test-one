@@ -63,6 +63,30 @@
   .foot { text-align: center; }
   .foot .lozenge:empty { display: none; }
   .timer .bulbs i { width: 11px; height: 11px; }
+
+  /* ---- on the buzzers ---- */
+  .bigbuzz {
+    width: min(74vw, 300px); aspect-ratio: 1; border-radius: 50%; margin: 0 auto;
+    display: grid; place-items: center; background: var(--rasp); color: var(--cream);
+    font-family: var(--font-display); font-size: clamp(2.6rem, 14vw, 3.8rem); letter-spacing: .04em;
+    box-shadow: 0 12px 0 #6f1c2e, 0 0 0 8px rgba(242, 138, 161, .28), inset 0 -14px 30px rgba(0, 0, 0, .25);
+    transition: transform .08s ease, box-shadow .08s ease;
+  }
+  .bigbuzz:active { transform: translateY(8px); box-shadow: 0 4px 0 #6f1c2e, 0 0 0 8px rgba(242, 138, 161, .28), inset 0 -14px 30px rgba(0, 0, 0, .25); }
+  .bigbuzz[disabled] { opacity: .5; }
+  .strikes { display: flex; gap: 10px; justify-content: center; }
+  .strikes span { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 1.6rem; background: var(--panel); border: 2px solid var(--line); color: transparent; }
+  .strikes span.on { background: var(--rasp); border-color: var(--rasp-hi); color: var(--cream); }
+  .teamline { text-align: center; }
+  .banked { font-family: var(--font-display); font-size: 2rem; color: var(--bulb); text-align: center; }
+
+  /* ---- while you wait ---- */
+  .waitcard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--teal); }
+  .waitcard h2 { font-size: 1.45rem; }
+  .waitcard .turn { text-align: center; font-weight: 800; font-size: 1.1rem; }
+  .waitcard .turn.yours { color: var(--bulb); }
+  .waitcard .sides { display: flex; justify-content: center; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); }
+  .waitcard .sides svg { width: 22px; height: 22px; }
   .timer .secs { font-size: 1.35rem; }
 </style>
 </head>
@@ -85,6 +109,7 @@
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
 <script src="/bulbs.js"></script>
+<script src="/ttt.js"></script>
 <script>
 (function () {
   "use strict";
@@ -139,6 +164,16 @@
     }
   };
 
+  // Everything a phone sends that is not an answer: a buzz, or a move in
+  // noughts and crosses. Refusals are shown for a moment and forgotten.
+  function send(payload) {
+    payload.pin = session.pin;
+    payload.token = session.token;
+    return fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .catch(function () { return { ok: false, d: {} }; });
+  }
+
   function answer(choice) {
     if (pending !== null) return;
     pending = choice;
@@ -166,12 +201,14 @@
         ? (ordinal(state.you.rank) + " of " + state.playerCount)
         : "points";
     }
-    el("timer").classList.toggle("hidden", state.stage !== "question");
-    if (state.stage === "question") startClock(); else stopClock();
+    var clock = state.stage === "question" && !!state.deadline;
+    el("timer").classList.toggle("hidden", !clock);
+    if (clock) startClock(); else stopClock();
 
+    var kind = state.round && state.round.kind;
     if (state.stage === "lobby") return renderWaiting();
-    if (state.stage === "question") return renderQuestion();
-    if (state.stage === "reveal") return renderReveal();
+    if (state.stage === "question") return kind === "survey" ? renderBoard() : kind === "buzz" ? renderBuzz() : renderQuestion();
+    if (state.stage === "reveal") return kind === "survey" ? renderBoardResult() : kind === "buzz" ? renderBuzzResult() : renderReveal();
     return renderBreak();
   }
 
@@ -185,17 +222,168 @@
 
   function renderWaiting() {
     var s = clearStage();
-    s.appendChild(node("p", "headline", "You’re in"));
-    if (state.host) {
-      var host = node("div", "hostcard");
-      host.appendChild(node("p", "eyebrow", "Your host tonight"));
-      host.appendChild(node("p", "hostname", state.host.title + " " + state.host.name));
-      s.appendChild(host);
+    var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");
+    if (!busy) {
+      s.appendChild(node("p", "headline", "You’re in"));
+      if (state.host) {
+        var host = node("div", "hostcard");
+        host.appendChild(node("p", "eyebrow", "Your host tonight"));
+        host.appendChild(node("p", "hostname", state.host.title + " " + state.host.name));
+        s.appendChild(host);
+      }
+      s.appendChild(node("p", "sub", state.playerCount === 1
+        ? "Waiting for everyone else. Keep an eye on the big screen."
+        : state.playerCount + " players so far. Waiting for the host to start a round."));
     }
-    s.appendChild(node("p", "sub", state.playerCount === 1
-      ? "Waiting for everyone else. Keep an eye on the big screen."
-      : state.playerCount + " players so far. Waiting for the host to start a round."));
+    whileYouWait(s);
     el("foot").textContent = "Game " + state.pin;
+  }
+
+  /* ---------- noughts and crosses, while everyone waits ---------- */
+  function tttSend(what, cell) {
+    send({ action: "ttt", do: what, cell: cell });
+  }
+  function whileYouWait(s) {
+    var t = state.ttt;
+    if (!t) return;
+    var card = node("div", "waitcard");
+    card.appendChild(node("p", "eyebrow", "While you wait"));
+    var button = function (label, what, primary) {
+      var b = node("button", "btn" + (primary ? " btn-primary" : ""), label);
+      b.type = "button";
+      b.addEventListener("click", function () { b.disabled = true; tttSend(what); });
+      return b;
+    };
+    if (t.state === "idle" || t.state === "waiting") {
+      card.appendChild(node("h2", "", "Noughts and crosses"));
+      card.appendChild(node("p", "muted small", "Three marks each. Play a fourth and your oldest one disappears, so nobody draws."));
+      if (t.state === "idle") card.appendChild(button(t.waiter ? "Play " + t.waiter : "Play", "join", true));
+      else {
+        card.appendChild(node("p", "turn", "Waiting for someone to take you on…"));
+        card.appendChild(button("Never mind", "leave"));
+      }
+      if (t.wins) card.appendChild(node("p", "muted small", "You have won " + t.wins + (t.wins === 1 ? " game." : " games.")));
+      s.appendChild(card);
+      return;
+    }
+    var sides = node("p", "sides");
+    sides.appendChild(node("span", "mark-" + t.you)).appendChild(QMTtt.mark(t.you));
+    sides.appendChild(node("span", "", "You against " + t.opponent));
+    card.appendChild(sides);
+    var over = t.state === "over";
+    var mine = t.turn === t.you;
+    var turn = node("p", "turn" + (over ? (t.winner === t.you ? " yours" : "") : mine ? " yours" : ""),
+      over ? (t.winner === t.you ? "You win!" : t.opponent + " wins") : mine ? "Your go" : QM_possessive(t.opponent) + " go");
+    card.appendChild(turn);
+    card.appendChild(QMTtt.draw(node("div"), t, !over && mine ? function (cell) { tttSend("move", cell); } : null));
+    if (!over && t.fading && t.fading[t.you] != null && mine) {
+      card.appendChild(node("p", "muted small", "Your faded mark goes when you play."));
+    }
+    var row = node("div", "row");
+    row.style.justifyContent = "center";
+    if (over) row.appendChild(button("Play again", "join", true));
+    row.appendChild(button(over ? "Done" : "Leave the game", "leave"));
+    card.appendChild(row);
+    s.appendChild(card);
+  }
+  function QM_possessive(name) { return name + (/s$/i.test(name) ? "’" : "’s"); }
+
+  /* ---------- on the buzzers ---------- */
+  function buzzButton() {
+    var b = node("button", "bigbuzz", "BUZZ");
+    b.type = "button";
+    b.setAttribute("aria-label", "Buzz in");
+    b.addEventListener("click", function () { b.disabled = true; send({ action: "buzz" }).then(function (r) { if (!r.ok) b.disabled = false; }); });
+    return b;
+  }
+  // Who has the floor, or a way to take it.
+  function floor(s, idle) {
+    var b = state.buzz || {};
+    if (b.youBuzzed) {
+      s.appendChild(node("p", "headline", "You buzzed!"));
+      s.appendChild(node("p", "sub", "Say your answer out loud."));
+    } else if (b.buzzed) {
+      s.appendChild(node("p", "headline", b.buzzed + " buzzed"));
+      s.appendChild(node("p", "sub", "Hold on while they answer."));
+    } else if (state.buzzers === "phone") {
+      s.appendChild(buzzButton());
+      s.appendChild(node("p", "sub", idle));
+    } else {
+      s.appendChild(node("p", "headline", "Fingers on buzzers"));
+      s.appendChild(node("p", "sub", idle));
+    }
+  }
+  function renderBuzz() {
+    var s = clearStage();
+    if (state.buzz && state.buzz.youOut) {
+      s.appendChild(node("p", "headline", "You’re out of this one"));
+      s.appendChild(node("p", "sub", "That was not it. You are back in for the next question."));
+    } else {
+      floor(s, state.buzzers === "phone" ? "Look at the big screen. Buzz when you know it, then say it out loud." : "Look at the big screen. Hit your buzzer and shout the answer.");
+    }
+    el("foot").textContent = state.round.name + " · " + state.progress.n + " of " + state.progress.total;
+  }
+  function renderBuzzResult() {
+    var s = clearStage();
+    var last = state.you && state.you.last;
+    var wrap = node("div", "verdict");
+    wrap.appendChild(node("div", "mark " + (state.youWon ? "yes" : "no"), state.youWon ? "✓" : "✕"));
+    wrap.appendChild(node("p", "headline", state.youWon ? "Correct" : state.winner ? state.winner + " got it" : "Nobody got it"));
+    if (state.youWon && last) wrap.appendChild(node("p", "gained", "+" + last.points));
+    wrap.appendChild(node("p", "sub", "The answer: " + state.answerText));
+    s.appendChild(wrap);
+    if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
+    el("foot").textContent = "Waiting for the host";
+  }
+
+  /* ---------- the top-answers board ---------- */
+  function teamChip() {
+    var line = node("p", "teamline");
+    if (state.you && state.you.teamName) line.appendChild(node("span", "teamchip team-" + state.you.team, "Team " + state.you.teamName));
+    return line;
+  }
+  function strikeRow(n) {
+    var row = node("div", "strikes");
+    row.setAttribute("aria-label", n + (n === 1 ? " strike" : " strikes"));
+    for (var i = 0; i < 3; i++) row.appendChild(node("span", i < n ? "on" : "", "✕"));
+    return row;
+  }
+  function renderBoard() {
+    var s = clearStage();
+    var sv = state.survey, mine = state.you && state.you.team;
+    var theirs = sv.team ? "Team " + sv.teams[sv.team].name : "";
+    s.appendChild(teamChip());
+    if (sv.phase === "teams") {
+      s.appendChild(node("p", "headline", "You’re on Team " + state.you.teamName));
+      s.appendChild(node("p", "sub", "The teams are on the big screen."));
+    } else if (sv.phase === "faceoff") {
+      floor(s, "Face-off: one from each team. First to buzz answers.");
+    } else if (sv.phase === "play") {
+      s.appendChild(node("p", "headline", sv.team === mine ? "Your team is playing" : theirs + " is playing"));
+      s.appendChild(strikeRow(sv.strikes));
+      s.appendChild(node("p", "sub", sv.team === mine
+        ? "Take it in turns to name an answer. Three strikes and they can steal."
+        : "Three strikes and you get one guess to steal. Start thinking."));
+    } else {
+      s.appendChild(node("p", "headline", sv.team === mine ? "Steal!" : theirs + " can steal"));
+      s.appendChild(node("p", "sub", sv.team === mine
+        ? "One guess between you. Agree it, then say it."
+        : "One guess. If it is not on the board, the points are yours."));
+    }
+    if (sv.phase !== "teams") s.appendChild(node("p", "banked", sv.bank + " in the bank"));
+    el("foot").textContent = state.round.name + " · board " + state.progress.n + " of " + state.progress.total;
+  }
+  function renderBoardResult() {
+    var s = clearStage();
+    var sv = state.survey, won = sv.awarded && sv.awarded.team, mine = state.you && state.you.team;
+    var wrap = node("div", "verdict");
+    s.appendChild(teamChip());
+    wrap.appendChild(node("div", "mark " + (won && won === mine ? "yes" : "no"), won && won === mine ? "✓" : "✕"));
+    wrap.appendChild(node("p", "headline", !won ? "Nobody takes it" : won === mine ? "Your team takes it" : "Team " + sv.teams[won].name + " takes it"));
+    if (won && won === mine && sv.awarded.points) wrap.appendChild(node("p", "gained", "+" + sv.awarded.points));
+    s.appendChild(wrap);
+    s.appendChild(node("p", "sub", "Team " + sv.teams.a.name + " " + sv.teams.a.total + " · Team " + sv.teams.b.name + " " + sv.teams.b.total));
+    el("foot").textContent = "Waiting for the host";
   }
 
   function renderQuestion() {
@@ -293,7 +481,9 @@
       row.appendChild(node("span", "s", String(p.score)));
       top.appendChild(row);
     });
-    s.appendChild(top);
+    var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");
+    if (!busy) s.appendChild(top);
+    whileYouWait(s);
     el("foot").textContent = final ? "Game " + state.pin : "Waiting for the next round";
   }
 

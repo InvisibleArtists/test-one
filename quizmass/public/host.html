@@ -269,6 +269,82 @@
   .sgcard ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
   .sgcard li { font-weight: 700; color: var(--muted); }
   .sgcard li.right { color: var(--teal-hi); }
+  /* ---- on the buzzers ---- */
+  .buzzline { font-weight: 800; font-size: clamp(1.1rem, 2.2vw, 1.6rem); color: var(--muted); text-align: center; }
+  .buzzline.loud { font-family: var(--font-display); font-weight: 400; font-size: clamp(2.2rem, 6vw, 4.4rem); line-height: 1.05; color: var(--bulb); text-shadow: 4px 4px 0 var(--rasp); animation: pop .35s ease; }
+  .bigans { font-family: var(--font-display); font-size: clamp(1.8rem, 4.6vw, 3.4rem); line-height: 1.1; color: var(--teal-hi); text-align: center; text-wrap: balance; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .handrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .handrow .lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .14em; font-weight: 800; color: var(--muted); }
+  #view-play .handrow .btn, #view-survey .handrow .btn { min-height: 44px; font-size: .95rem; padding: 0 14px; }
+  .btn.yes { background: var(--teal); border-color: var(--teal-hi); color: var(--cream); }
+  .btn.no { background: var(--rasp); border-color: var(--rasp-hi); color: var(--cream); }
+  .btn.struck { text-decoration: line-through; }
+
+  /* ---- the top-answers board ---- */
+  .svmain { flex: 1; display: grid; grid-template-columns: minmax(150px, .5fr) minmax(0, 2fr) minmax(150px, .5fr); gap: clamp(12px, 1.6vw, 22px); align-items: stretch; min-height: 0; }
+  .svside {
+    display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 12px; text-align: center;
+    border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 3px solid var(--line);
+    transition: border-color .3s ease, box-shadow .3s ease;
+  }
+  .svside.on { border-color: var(--team); box-shadow: 0 0 0 6px color-mix(in srgb, var(--team) 30%, transparent), 0 0 40px color-mix(in srgb, var(--team) 35%, transparent); }
+  .svside h3 { font-size: clamp(1.3rem, 2.4vw, 2rem); color: var(--team); }
+  .svside .tot { font-family: var(--font-display); font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1; color: var(--bulb); font-variant-numeric: tabular-nums; }
+  .svside .who { background: none; border: none; padding: 0; font-weight: 700; font-size: clamp(.95rem, 1.5vw, 1.2rem); }
+  .svside .doing { min-height: 1.6em; font-size: .72rem; text-transform: uppercase; letter-spacing: .16em; font-weight: 800; color: var(--team); }
+  .svcentre { display: flex; flex-direction: column; gap: clamp(10px, 1.8vh, 18px); min-width: 0; }
+  .svcentre .qtext { max-width: none; font-size: clamp(1.5rem, 3.4vw, 2.6rem); }
+  .svboard { flex: 1; display: grid; grid-auto-flow: column; gap: clamp(8px, 1.2vh, 12px) clamp(10px, 1.4vw, 16px); align-content: center; }
+  .svtile {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px;
+    min-height: clamp(48px, 8.2vh, 84px); padding: 0 clamp(14px, 1.6vw, 24px);
+    border-radius: var(--r); font-weight: 800; font-size: clamp(1.05rem, 2vw, 1.6rem); line-height: 1.15;
+    background: linear-gradient(#3b2016, #2a1610); border: 3px solid var(--mustard); color: var(--cream);
+  }
+  .svtile.hid { grid-template-columns: 1fr; justify-items: center; }
+  .svtile .num { width: 1.9em; height: 1.9em; border-radius: 50%; display: grid; place-items: center; background: var(--mustard); color: var(--ink); font-family: var(--font-display); font-weight: 400; }
+  .svtile .pts { font-family: var(--font-display); font-weight: 400; font-size: 1.25em; color: var(--bulb); font-variant-numeric: tabular-nums; }
+  .svtile.shown { background: linear-gradient(#2b958e, #1b6660); border-color: var(--teal-hi); animation: flip .45s ease; }
+  .svtile.shown.late { background: linear-gradient(#4a2a1c, #3b2016); border-color: var(--line); color: var(--muted); }
+  @keyframes flip { from { transform: rotateX(90deg); } to { transform: rotateX(0); } }
+  .svfoot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .svstrikes { display: flex; gap: 10px; }
+  .svstrikes span { width: clamp(40px, 4.6vw, 62px); aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: clamp(1.4rem, 2.8vw, 2.2rem); background: var(--panel); border: 3px solid var(--line); color: transparent; }
+  .svstrikes span.on { background: var(--rasp); border-color: var(--rasp-hi); color: var(--cream); }
+  .svbank { font-weight: 800; color: var(--muted); font-size: clamp(1rem, 1.8vw, 1.3rem); }
+  .svbank b { font-family: var(--font-display); font-weight: 400; font-size: 2em; color: var(--bulb); margin-left: .3em; font-variant-numeric: tabular-nums; }
+  .svstatus { font-weight: 800; font-size: clamp(1rem, 1.9vw, 1.4rem); color: var(--cream); text-align: right; }
+  .svstatus.loud { font-family: var(--font-display); font-weight: 400; color: var(--bulb); font-size: clamp(1.3rem, 2.6vw, 2rem); }
+  .bigx {
+    position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: none;
+    background: rgba(15, 7, 4, .55);
+  }
+  .bigx span {
+    display: flex; gap: .12em; font-weight: 800; line-height: 1; color: var(--cream); font-size: min(34vw, 46vh);
+    text-shadow: 0 0 0 transparent; animation: pop .25s ease;
+  }
+  .bigx span i { font-style: normal; background: var(--rasp); border: .04em solid var(--rasp-hi); border-radius: .12em; padding: 0 .12em; }
+  .svintro { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 2.4vw, 30px); align-items: stretch; }
+  .svintro .svside { justify-content: center; gap: 14px; }
+  .svintro .svside h3 { font-size: clamp(2rem, 5vw, 3.6rem); }
+  .svintro .svside .who { font-size: clamp(1.3rem, 2.8vw, 2.1rem); cursor: pointer; }
+  .svintro .svside .who:hover { color: var(--bulb); }
+
+  /* ---- noughts and crosses, on show while everyone waits ---- */
+  .tttstrip { display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: center; padding: 14px 20px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--teal); }
+  .tttgame { display: flex; align-items: center; gap: 14px; }
+  .tttgame .names { display: flex; flex-direction: column; gap: 3px; font-weight: 800; }
+  .tttgame .names span { display: flex; align-items: center; gap: 8px; }
+  .tttgame .names svg { width: 18px; height: 18px; }
+  .tttgame .names .turn { color: var(--bulb); }
+  .tttgame .names .say { font-size: .8rem; color: var(--muted); font-weight: 700; }
+  .tttwins { font-weight: 700; color: var(--muted); }
+  .tttwins b { color: var(--cream); }
+
+  .brows { display: flex; flex-direction: column; gap: 8px; }
+  .brow { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) 6.2rem; gap: 10px; align-items: center; }
+  .brow .dot { width: 36px; height: 36px; font-size: 1rem; }
   .spot { display: inline-flex; align-items: center; gap: 8px; }
   .spot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #6b4a38; }
   .spot.on::before { background: #1ed760; box-shadow: 0 0 8px #1ed760; }
@@ -280,6 +356,9 @@
     .choices.four { grid-template-columns: 1fr 1fr; }
     .vfields { grid-template-columns: 1fr 1fr; }
     .sgcard ul { grid-template-columns: 1fr; }
+    .svmain { grid-template-columns: 1fr 1fr; }
+    .svcentre { grid-column: 1 / -1; grid-row: 1; }
+    .svboard { grid-auto-flow: row; grid-template-rows: none !important; }
   }
 </style>
 </head>
@@ -327,6 +406,13 @@
         <div>
           <p class="eyebrow" style="margin-bottom:10px">Pace</p>
           <div class="choices three" id="pace-choices" role="radiogroup" aria-label="Pace"></div>
+        </div>
+        <div>
+          <p class="eyebrow" style="margin-bottom:10px">Buzzer rounds</p>
+          <div class="choices two" role="radiogroup" aria-label="How people buzz in">
+            <label class="choice"><input type="radio" name="buzzers" value="real"><span><span class="big">Real buzzers</span><span class="sm">You tap who buzzed first.</span></span></label>
+            <label class="choice"><input type="radio" name="buzzers" value="phone"><span><span class="big">Phones</span><span class="sm">Everyone buzzes on their phone.</span></span></label>
+          </div>
         </div>
         <div id="spotify-row" class="hidden">
           <p class="eyebrow" style="margin-bottom:10px">Spotify, for the song clips</p>
@@ -381,6 +467,8 @@
               <label class="choice"><input type="radio" name="round-kind" value="video"><span>Video clips</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="photo"><span>Photos</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="hair"><span>Whose hair?</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="buzz"><span>Buzzers</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="survey"><span>Top answers</span></label>
             </div>
           </div>
           <div class="field" style="flex:1 1 100%">
@@ -460,7 +548,20 @@
             <label for="q-text" id="q-label">Question</label>
             <textarea id="q-text" maxlength="240" placeholder="Which film do we watch every Christmas Eve?"></textarea>
           </div>
-          <div class="field">
+          <div class="field hidden" id="buzz-fields">
+            <label for="b-answer">The answer</label>
+            <input id="b-answer" type="text" maxlength="90" placeholder="Paris" autocomplete="off">
+            <p class="muted small">It is shouted out, so there are no wrong answers to write. Only your own phone shows this, on the host remote.</p>
+          </div>
+          <div class="field hidden" id="survey-fields">
+            <label>The board: three to eight answers, most popular first</label>
+            <div class="brows" id="board-rows"></div>
+            <div class="row" style="align-items:center;gap:10px">
+              <button class="btn" id="btn-points" type="button">Fill in the points for me</button>
+              <span class="muted small">Points are how popular each answer is, 1 to 99. Leave them all blank and Quizmass shares out 100.</span>
+            </div>
+          </div>
+          <div class="field" id="answers-field">
             <label id="a-label">Answers: two to four, and tick the right one</label>
             <div class="stack" style="gap:8px" id="answer-rows"></div>
             <div class="chips hidden" id="name-chips" style="margin-top:6px"></div>
@@ -491,6 +592,7 @@
         <p class="eyebrow" style="margin-top:20px">and tap the game, or enter the PIN</p>
         <p class="bigpin tnum" id="big-pin">----</p>
         <p class="muted small" style="margin-top:10px" id="lobby-hint">Everyone signed in sees this game on their home page.</p>
+        <p class="muted small" style="margin-top:8px"><b style="color:var(--cream)" id="remote-who">Host:</b> open Quizmass on your own phone and tap <b style="color:var(--cream)">Host remote</b>. It shows you the answers and runs the game from the sofa.</p>
       </div>
       <div class="card">
         <div class="spread">
@@ -502,6 +604,7 @@
         <div class="playerwall" id="player-wall"><span class="empty">Nobody yet. Read out the PIN.</span></div>
       </div>
     </div>
+    <div class="tttstrip hidden" id="ttt-lobby"></div>
     <div>
       <div class="spread" style="margin-bottom:10px">
         <p class="eyebrow">Start a round</p>
@@ -565,17 +668,46 @@
         <div class="pframe" id="pframe"><img id="pimg" class="snap" alt=""></div>
       </div>
       <p class="firstline hidden" id="firstline"></p>
+      <p class="buzzline hidden" id="buzzline" aria-live="polite"></p>
+      <p class="bigans hidden" id="bigans"></p>
       <p class="answernote hidden" id="answernote"></p>
       </div>
       <div class="options" id="options"></div>
       <div class="timer" id="timer"></div>
     </div>
 
+    <div class="handrow hidden" id="buzzrow"></div>
     <div class="row">
       <button class="btn btn-primary" id="btn-advance" type="button" style="flex:1">Show the answer</button>
       <button class="btn" id="btn-abandon" type="button">End round</button>
     </div>
   </section>
+
+  <!-- ============ THE TOP-ANSWERS BOARD ============ -->
+  <section id="view-survey" class="hidden" style="display:flex;flex-direction:column;gap:clamp(10px,1.8vh,18px);flex:1">
+    <div class="qhead">
+      <div class="left">
+        <span class="lozenge" id="sv-round">Round</span>
+        <span class="muted tnum" style="font-weight:700" id="sv-counter">Board 1 of 6</span>
+      </div>
+      <p class="svstatus" id="sv-status" aria-live="polite"></p>
+    </div>
+    <div class="svintro hidden" id="sv-intro"></div>
+    <div class="svmain" id="sv-main">
+      <div class="svside team-a" id="sv-a"></div>
+      <div class="svcentre">
+        <p class="qtext" id="sv-q">&nbsp;</p>
+        <div class="svboard" id="sv-board"></div>
+        <div class="svfoot">
+          <div class="svstrikes" id="sv-strikes" role="img"></div>
+          <p class="svbank">In the bank<b id="sv-bank">0</b></p>
+        </div>
+      </div>
+      <div class="svside team-b" id="sv-b"></div>
+    </div>
+    <div class="handrow" id="sv-hand"></div>
+  </section>
+  <div class="bigx hidden" id="bigx" aria-hidden="true"><span id="bigx-marks"></span></div>
 
   <!-- ============ SCORES ============ -->
   <section id="view-scores" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
@@ -589,6 +721,7 @@
       </div>
     </div>
     <div class="ladder" id="ladder"></div>
+    <div class="tttstrip hidden" id="ttt-scores"></div>
   </section>
 </div>
 
@@ -599,12 +732,14 @@
 <script src="/spotify.js"></script>
 <script src="/youtube.js"></script>
 <script src="/tiktok.js"></script>
+<script src="/ttt.js"></script>
+<script src="/sfx.js"></script>
 <script>
 (function () {
   "use strict";
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
-  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?" };
+  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -621,14 +756,14 @@
 
   // The setup choices are remembered on this machine, so next time the
   // Quizmasster only has to press the big button.
-  var choices = { title: "", type: "christmas", pace: "normal" };
+  var choices = { title: "", type: "christmas", pace: "normal", buzzers: "real" };
   try { Object.assign(choices, JSON.parse(localStorage.getItem("quizmass-hostcfg") || "{}")); } catch (e) {}
   function rememberChoices() {
     try { localStorage.setItem("quizmass-hostcfg", JSON.stringify(choices)); } catch (e) {}
   }
 
   function startHosting(onError) {
-    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: choices.title, type: choices.type, pace: choices.pace }) })
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers }) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
         if (!r.ok) { if (onError) onError(r.d.error || "Could not start the game."); else showSetup(); return; }
@@ -651,6 +786,10 @@
       el("conn").classList.add("hidden");
       try { render(JSON.parse(ev.data)); } catch (e) {}
     });
+    // The host's phone asking this screen to press one of its own buttons.
+    source.addEventListener("cue", function (ev) {
+      try { cue(JSON.parse(ev.data).cue); } catch (e) {}
+    });
     source.onerror = function () {
       el("conn").classList.remove("hidden");
       // A game the server has forgotten (restart) needs a fresh one.
@@ -666,6 +805,14 @@
     };
   }
 
+  function cue(what) {
+    var named = { tune: "btn-tune", vplay: "btn-vplay", von: "btn-von", lplay: "btn-lplay", lon: "btn-lon" };
+    var clip = /^song:(\d+)$/.exec(what);
+    var target = clip ? el("cliprow").querySelector('[data-ms="' + clip[1] + '"]') : named[what] ? el(named[what]) : null;
+    // Only a button that is on show right now.
+    if (target && target.offsetParent !== null) target.click();
+  }
+
   function act(payload) {
     payload.pin = session.pin;
     payload.token = session.token;
@@ -676,7 +823,7 @@
 
   /* ---------- rendering ---------- */
   function show(which) {
-    ["setup", "editor", "lobby", "play", "scores"].forEach(function (v) {
+    ["setup", "editor", "lobby", "play", "survey", "scores"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
   }
@@ -697,10 +844,76 @@
     el("btn-menu").classList.toggle("hidden", state.stage === "lobby");
     el("btn-home").classList.toggle("hidden", state.stage !== "lobby");
 
+    var before = heard;
+    heard = hearing(state);
+    noises(before, heard);
+
     if (state.stage === "lobby") renderLobby();
-    else if (state.stage === "question" || state.stage === "reveal") renderPlay();
-    else renderScores();
+    else if (state.stage !== "question" && state.stage !== "reveal") renderScores();
+    else if (state.round.kind === "survey") renderSurvey();
+    else renderPlay();
   }
+
+  /* ---------- game-show noises: made from what changed ---------- */
+  var heard = null, xTimer = null;
+  function hearing(st) {
+    var live = st.stage === "question" || st.stage === "reveal";
+    var sv = live && st.survey;
+    return {
+      key: live ? st.round.name + "|" + st.progress.n : "",
+      buzzed: live && st.buzz && st.buzz.buzzed ? st.buzz.buzzed.id : null,
+      shown: sv ? sv.board.filter(function (r) { return r.shown; }).length : 0,
+      x: sv ? sv.x : 0,
+      strikes: sv ? sv.strikes : 0,
+      phase: sv ? sv.phase : "",
+      won: sv && sv.awarded ? sv.awarded.team || "nobody" : (live && st.stage === "reveal" && st.round.kind === "buzz" && st.winner) || null
+    };
+  }
+  function noises(was, now) {
+    if (!was || was.key !== now.key || !now.key) return;     // only changes within one question
+    if (now.x > was.x) { QMSfx.strike(); bigX(now.phase === "play" || now.phase === "steal" ? Math.max(1, now.strikes) : 1); }
+    else if (now.won && !was.won && now.won !== "nobody") QMSfx.win();
+    else if (now.shown > was.shown && now.shown - was.shown < 3) QMSfx.ding();
+    else if (now.buzzed && now.buzzed !== was.buzzed && state.buzzers === "phone") QMSfx.buzz();
+  }
+  function bigX(n) {
+    var marks = el("bigx-marks");
+    marks.textContent = "";
+    for (var i = 0; i < n; i++) add(marks, "i", "", "✕");
+    el("bigx").classList.remove("hidden");
+    clearTimeout(xTimer);
+    xTimer = setTimeout(function () { el("bigx").classList.add("hidden"); }, 1300);
+  }
+
+  /* ---------- noughts and crosses, on show while everyone waits ---------- */
+  function drawWaitingGames(box) {
+    var t = state.ttt || { boards: [], wins: [] };
+    box.textContent = "";
+    box.classList.toggle("hidden", !t.boards.length && !t.wins.length && !t.waiting);
+    if (box.classList.contains("hidden")) return;
+    add(box, "p", "eyebrow", "While we wait: noughts and crosses");
+    t.boards.forEach(function (b) {
+      var game = add(box, "div", "tttgame", "");
+      QMTtt.draw(add(game, "div", "ttt mini", ""), b, null);
+      var names = add(game, "div", "names", "");
+      ["x", "o"].forEach(function (side) {
+        var line = add(names, "span", "mark-" + side + (!b.winner && b.turn === side ? " turn" : ""), "");
+        line.appendChild(QMTtt.mark(side));
+        var who = add(line, "span", "", b[side]);
+        who.style.color = b.winner === side || (!b.winner && b.turn === side) ? "var(--bulb)" : "var(--cream)";
+      });
+      add(names, "span", "say", b.winner ? b[b.winner] + " wins!" : QM_possessive(b[b.turn]) + " go");
+    });
+    if (t.waiting) add(box, "p", "tttwins", t.waiting + " is waiting for someone to play.");
+    if (t.wins.length) {
+      var wins = add(box, "p", "tttwins", "Wins: ");
+      t.wins.forEach(function (w, i) {
+        if (i) wins.appendChild(document.createTextNode(" · "));
+        add(wins, "b", "", w.name + " " + w.wins);
+      });
+    }
+  }
+  function QM_possessive(name) { return name + (/s$/i.test(name) ? "’" : "’s"); }
 
   function renderLobby() {
     show("lobby");
@@ -717,6 +930,8 @@
     el("lobby-count").textContent = state.playerCount;
     el("lobby-noun").textContent = state.playerCount === 1 ? "player" : "players";
     el("lobby-type").textContent = [state.gameType, state.pace].filter(Boolean).join(" · ") || "In the game";
+    el("remote-who").textContent = state.host ? state.host.name + ":" : "Host:";
+    drawWaitingGames(el("ttt-lobby"));
 
     var wall = el("player-wall");
     wall.textContent = "";
@@ -748,7 +963,7 @@
       add(card, "span", "t", r.name);
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
-      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins" }[r.kind];
+      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams" }[r.kind];
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
       if (r.own) {
@@ -756,7 +971,9 @@
         yours.className = "pill tune"; yours.textContent = "Yours";
         meta.appendChild(yours);
       }
-      add(meta, "span", "", r.questions + (r.questions === 1 ? " question" : " questions"));
+      add(meta, "span", "", r.kind === "survey"
+        ? r.questions + (r.questions === 1 ? " board" : " boards")
+        : r.questions + (r.questions === 1 ? " question" : " questions"));
       if (r.played) {
         var done = document.createElement("span");
         done.className = "pill done"; done.textContent = "Played";
@@ -799,6 +1016,25 @@
     var isLyric = kind === "lyric" && !!q.song;
     var isPhoto = (kind === "photo" || kind === "hair") && !!q.image;
     var firstWins = !!state.round.firstWins;
+    var isBuzz = kind === "buzz";
+    var b = state.buzz || { buzzed: null, out: [] };
+    el("answered-n").parentNode.classList.toggle("hidden", isBuzz);
+    el("options").classList.toggle("hidden", isBuzz);
+    el("buzzline").classList.toggle("hidden", !isBuzz);
+    el("bigans").classList.toggle("hidden", !(isBuzz && revealed));
+    el("buzzrow").classList.toggle("hidden", !isBuzz || revealed);
+    if (isBuzz) {
+      var outNames = state.players.filter(function (p) { return b.out.indexOf(p.id) >= 0; }).map(function (p) { return p.name; });
+      var loud = revealed ? !!state.winner : !!b.buzzed;
+      var words = revealed ? (state.winner ? state.winner + " got it!" : "Nobody got it")
+        : b.buzzed ? b.buzzed.name + "!"
+        : "Fingers on buzzers" + (outNames.length ? ". Out of this one: " + outNames.join(", ") : "");
+      // Only restart the pop when the words change.
+      if (el("buzzline").textContent !== words) el("buzzline").textContent = words;
+      el("buzzline").classList.toggle("loud", loud);
+      el("bigans").textContent = revealed ? state.answerText : "";
+      drawBuzzRow(b);
+    }
     el("tunebox").classList.toggle("hidden", !isTune);
     el("songbox").classList.toggle("hidden", !isSong);
     el("videobox").classList.toggle("hidden", !isVideo);
@@ -869,11 +1105,139 @@
 
     el("btn-advance").textContent = revealed
       ? (state.progress.n >= state.progress.total ? "Finish the round" : "Next question")
-      : "Show the answer";
+      : isBuzz ? "Nobody knows: show the answer" : "Show the answer";
 
-    el("timer").classList.toggle("hidden", revealed);
-    if (revealed) stopClock();
+    el("timer").classList.toggle("hidden", revealed || !state.deadline);
+    if (revealed || !state.deadline) stopClock();
     else startClock();
+  }
+
+  // For a host with no phone to hand: who buzzed, and were they right?
+  function handButton(row, label, cls, payload) {
+    var btn = add(row, "button", "btn " + (cls || ""), label);
+    btn.type = "button";
+    btn.addEventListener("click", function () { act(payload); });
+    return btn;
+  }
+  function drawBuzzRow(b) {
+    var row = el("buzzrow");
+    row.textContent = "";
+    if (b.buzzed) {
+      add(row, "span", "lbl", b.buzzed.name + ":");
+      handButton(row, "✓ Right", "yes", { action: "judge", right: true });
+      handButton(row, "✕ Wrong", "no", { action: "judge", right: false });
+      handButton(row, "Not them", "btn-ghost", { action: "clearBuzz" });
+      return;
+    }
+    add(row, "span", "lbl", "Who buzzed?");
+    state.players.slice().sort(function (x, y) { return x.name.localeCompare(y.name); }).forEach(function (p) {
+      var out = b.out.indexOf(p.id) >= 0;
+      handButton(row, p.name, out ? "struck" : "", { action: "buzz", id: p.id }).disabled = out;
+    });
+  }
+
+  /* ---------- the top-answers board ---------- */
+  function teamSide(box, id, sv, intro) {
+    var team = state.teams[id];
+    box.textContent = "";
+    var playing = !intro && sv.team === id && (sv.phase === "play" || sv.phase === "steal");
+    var took = !intro && sv.awarded && sv.awarded.team === id;
+    box.classList.toggle("on", playing || took);
+    add(box, "p", "doing", intro ? "" : took ? "Takes the board" : playing ? (sv.phase === "steal" ? "Stealing" : "Playing") : "");
+    add(box, "h3", "", "Team " + team.name);
+    if (!intro) add(box, "p", "tot", String(team.total));
+    team.players.forEach(function (p) {
+      var who = add(box, intro ? "button" : "p", "who", p.name);
+      if (!intro) return;
+      who.type = "button";
+      who.setAttribute("aria-label", "Move " + p.name + " to the other team");
+      who.addEventListener("click", function () { act({ action: "team", id: p.id }); });
+    });
+    if (!team.players.length) add(box, "p", "muted", "Nobody yet");
+  }
+  function renderSurvey() {
+    show("survey");
+    stopClock();
+    Tunes.stop(); QMSpotify.pause(); stopVideo();
+    lastQuestionKey = "";
+    var sv = state.survey, done = state.stage === "reveal", intro = sv.phase === "teams";
+    var teamName = function (id) { return "Team " + state.teams[id].name; };
+    el("sv-round").textContent = state.round.name;
+    el("sv-counter").textContent = "Board " + state.progress.n + " of " + state.progress.total;
+    el("sv-intro").classList.toggle("hidden", !intro);
+    el("sv-main").classList.toggle("hidden", intro);
+
+    var buzzed = state.buzz && state.buzz.buzzed;
+    var status = intro ? "Tonight’s teams"
+      : done ? (sv.awarded && sv.awarded.team ? teamName(sv.awarded.team) + " take " + sv.awarded.bank + ": " + sv.awarded.points + " points each" : "Nobody takes it")
+      : buzzed ? buzzed.name + " buzzed first!"
+      : sv.phase === "faceoff" ? "Face-off: fingers on buzzers"
+      : sv.phase === "play" ? teamName(sv.team) + " are playing"
+      : teamName(sv.team) + " can steal!";
+    el("sv-status").textContent = status;
+    el("sv-status").classList.toggle("loud", done || !!buzzed || sv.phase === "steal");
+
+    var hand = el("sv-hand");
+    hand.textContent = "";
+    if (intro) {
+      var box = el("sv-intro");
+      box.textContent = "";
+      ["a", "b"].forEach(function (id) { teamSide(add(box, "div", "svside team-" + id, ""), id, sv, true); });
+      handButton(hand, "Show the first question", "btn-primary", { action: "survey", do: "start" });
+      handButton(hand, "Shuffle the teams", "", { action: "shuffleTeams" });
+      add(hand, "span", "lbl", "Tap a name to move them across");
+      handButton(hand, "End round", "btn-ghost", { action: "menu" });
+      return;
+    }
+
+    teamSide(el("sv-a"), "a", sv, false);
+    teamSide(el("sv-b"), "b", sv, false);
+    el("sv-q").textContent = state.question.text;
+
+    // Answers run down the left, then down the right, as on a proper board.
+    var board = el("sv-board"), n = sv.board.length;
+    var rows = n > 4 ? Math.ceil(n / 2) : n;
+    board.style.gridTemplateRows = "repeat(" + rows + ", auto)";
+    board.style.gridTemplateColumns = n > 4 ? "1fr 1fr" : "minmax(0, 38rem)";
+    board.style.justifyContent = n > 4 ? "" : "center";
+    if (board.children.length !== n || board.getAttribute("data-key") !== state.round.name + "|" + state.progress.n) {
+      board.textContent = "";
+      board.setAttribute("data-key", state.round.name + "|" + state.progress.n);
+      for (var i = 0; i < n; i++) add(board, "div", "svtile hid", "");
+    }
+    sv.board.forEach(function (r, i) {
+      var tile = board.children[i];
+      if (r.shown === tile.classList.contains("shown") && tile.firstChild) return;
+      tile.textContent = "";
+      // Answers turned over after the points were settled are shown dimmer.
+      tile.className = "svtile " + (r.shown ? "shown" + (r.late ? " late" : "") : "hid");
+      if (r.shown) { add(tile, "span", "", r.t); add(tile, "span", "pts", String(r.p)); }
+      else add(tile, "span", "num", String(i + 1));
+    });
+
+    var strikes = el("sv-strikes");
+    strikes.textContent = "";
+    for (var k = 0; k < 3; k++) add(strikes, "span", k < sv.strikes ? "on" : "", "✕");
+    strikes.setAttribute("aria-label", sv.strikes + (sv.strikes === 1 ? " strike" : " strikes"));
+    el("sv-bank").textContent = sv.bank;
+
+    // A fallback for a host with no phone to hand. The remote is easier:
+    // it shows what each number is.
+    if (done) {
+      handButton(hand, state.progress.n >= state.progress.total ? "Finish the round" : "Next board", "btn-primary", { action: "next" });
+      if (sv.board.some(function (r) { return !r.shown; })) handButton(hand, "Turn over the rest", "", { action: "survey", do: "rest" });
+    } else {
+      handButton(hand, "✕ Strike", "no", { action: "survey", do: "strike" });
+      if (sv.phase === "faceoff" || sv.phase === "play") {
+        handButton(hand, teamName("a") + " play", "", { action: "survey", do: "control", team: "a" });
+        handButton(hand, teamName("b") + " play", "", { action: "survey", do: "control", team: "b" });
+      }
+      add(hand, "span", "lbl", "Turn over");
+      sv.board.forEach(function (r, i) {
+        handButton(hand, String(i + 1), "", { action: "survey", do: "reveal", i: i }).disabled = r.shown;
+      });
+    }
+    handButton(hand, "End round", "btn-ghost", { action: "menu" });
   }
 
   /* ---------- the clock, drawn from the server's deadline ---------- */
@@ -896,6 +1260,7 @@
     stopVideo();
     lastQuestionKey = "";
     var final = state.stage === "final";
+    drawWaitingGames(el("ttt-scores"));
     el("scores-title").textContent = final ? "Final scores" : "End of the round";
     el("btn-scores-next").textContent = final ? "Back to the rounds" : "Pick the next round";
     var ladder = el("ladder");
@@ -935,6 +1300,7 @@
     el("host-name").textContent = me.name;
     pickRadio("host-title", choices.title || me.title);
     choices.title = radioValue("host-title");
+    pickRadio("buzzers", choices.buzzers === "phone" ? "phone" : "real");
     announce();
     drawSpotify();
     fetch("/api/setup").then(function (r) { return r.json(); }).then(function (info) {
@@ -1004,6 +1370,10 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll('input[name="host-title"]'), function (box) {
     box.addEventListener("change", function () { choices.title = box.value; announce(); });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="buzzers"]'), function (box) {
+    box.addEventListener("change", function () { choices.buzzers = box.value; });
   });
 
   function fail(message) {
@@ -1097,7 +1467,7 @@
       pick.className = "roundpick" + (i === openRound ? " on" : "");
       add(pick, "span", "t", r.name || "Untitled round");
       var n = r.questions.length;
-      add(pick, "span", "m", (n === 1 ? "1 question" : n + " questions") + " · " + (r.kind === "quiz" ? "" : KINDS[r.kind] + " · ") + (TOPICS[r.topic] || "Mixed"));
+      add(pick, "span", "m", (r.kind === "survey" ? (n === 1 ? "1 board" : n + " boards") : n === 1 ? "1 question" : n + " questions") + " · " + (r.kind === "quiz" ? "" : KINDS[r.kind] + " · ") + (TOPICS[r.topic] || "Mixed"));
       pick.addEventListener("click", function () { openRound = i; drawEditor(); resetForm(); });
       list.appendChild(pick);
     });
@@ -1114,7 +1484,7 @@
 
     var qlist = el("qlist");
     qlist.textContent = "";
-    if (!round.questions.length) add(qlist, "p", "muted", "No questions yet. Add the first one below.");
+    if (!round.questions.length) add(qlist, "p", "muted", round.kind === "survey" ? "No boards yet. Add the first one below." : "No questions yet. Add the first one below.");
     round.questions.forEach(function (q, i) {
       var item = document.createElement("div");
       item.className = "qitem" + (editingQuestion === i ? " editing" : "");
@@ -1123,7 +1493,8 @@
       if (q.video) add(text, "p", "q", "▶ " + q.q + " (" + (q.video.site === "tiktok" ? "TikTok" : "YouTube") + ", " + clock(q.video.start) + " to " + clock(q.video.end) + ")");
       else if (round.kind === "lyric") add(text, "p", "q", "♪ " + q.q + (q.song ? " (" + q.song.title + ", " + clock(q.song.start) + " to " + clock(q.song.stop) + ")" : ""));
       else add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
-      add(text, "p", "r", (round.kind === "lyric" ? "Next: " : "Answer: ") + q.a[q.c]);
+      if (q.board) add(text, "p", "r", q.board.map(function (r) { return r.t + " " + r.p; }).join(" · "));
+      else add(text, "p", "r", (round.kind === "lyric" ? "Next: " : "Answer: ") + q.a[q.c]);
       if (q.image) {
         var holder = document.createElement("div");
         holder.className = "withthumb";
@@ -1187,8 +1558,15 @@
       : "Choose a photo. It shows on the telly only: phones never see it, and nobody else can open it.";
     el("name-chips").classList.toggle("hidden", !photo);
     el("suggest-row").classList.toggle("hidden", kind !== "quiz");
+    var buzz = kind === "buzz", survey = kind === "survey";
+    el("buzz-fields").classList.toggle("hidden", !buzz);
+    el("survey-fields").classList.toggle("hidden", !survey);
+    el("answers-field").classList.toggle("hidden", buzz || survey);
     el("q-label").textContent = lyric ? "The line, up to where they take over" : ASKS[kind] ? "Question (optional)" : "Question";
-    el("q-text").placeholder = lyric ? "“Daisy, Daisy, give me your answer, do…”" : ASKS[kind] || "Which film do we watch every Christmas Eve?";
+    el("q-text").placeholder = lyric ? "“Daisy, Daisy, give me your answer, do…”"
+      : survey ? "Name something Dad says every Christmas"
+      : buzz ? "Which year did we all go to Cornwall?"
+      : ASKS[kind] || "Which film do we watch every Christmas Eve?";
     el("a-label").textContent = lyric
       ? "What comes next? Two to four lines, and tick the right one"
       : "Answers: two to four, and tick the right one";
@@ -1571,6 +1949,59 @@
     }
   }());
 
+  // The eight rows of a top-answers board.
+  (function () {
+    var rows = el("board-rows");
+    for (var i = 0; i < 8; i++) {
+      var row = document.createElement("div");
+      row.className = "brow";
+      add(row, "span", "dot", String(i + 1)).setAttribute("aria-hidden", "true");
+      var text = document.createElement("input");
+      text.type = "text"; text.maxLength = 60; text.id = "bt-" + i; text.autocomplete = "off";
+      text.placeholder = i < 3 ? "Answer " + (i + 1) : "Answer " + (i + 1) + " (optional)";
+      text.setAttribute("aria-label", "Board answer " + (i + 1));
+      var points = document.createElement("input");
+      points.type = "text"; points.inputMode = "numeric"; points.maxLength = 2; points.id = "bp-" + i; points.autocomplete = "off";
+      points.placeholder = "Points";
+      points.setAttribute("aria-label", "Points for answer " + (i + 1));
+      row.appendChild(text); row.appendChild(points);
+      rows.appendChild(row);
+    }
+  }());
+  // A hundred points shared out so the first answer is worth the most.
+  function sharePoints(n) {
+    var weights = [], total = 0, i;
+    for (i = 0; i < n; i++) { weights.push(Math.pow(n - i, 1.6)); total += weights[i]; }
+    var points = weights.map(function (w) { return Math.max(2, Math.round(w * 100 / total)); });
+    // Rounding can leave it a point or two off a hundred: the top answer takes the difference.
+    points[0] += 100 - points.reduce(function (sum, p) { return sum + p; }, 0);
+    return points;
+  }
+  // What is in the board rows: {rows} or {error}. Blank points are shared out.
+  function readBoard() {
+    var rows = [], blank = 0, i;
+    for (i = 0; i < 8; i++) {
+      var t = el("bt-" + i).value.trim(), p = el("bp-" + i).value.trim();
+      if (!t) { if (p) return { error: "Answer " + (i + 1) + " has points but no words." }; continue; }
+      if (!p) blank++;
+      else if (!/^\d{1,2}$/.test(p) || Number(p) < 1) return { error: "Points go from 1 to 99." };
+      rows.push({ t: t, p: p ? Number(p) : null });
+    }
+    if (rows.length < 3) return { error: "A board needs at least three answers." };
+    if (blank && blank < rows.length) return { error: "Give every answer its points, or leave them all blank." };
+    if (blank) sharePoints(rows.length).forEach(function (p, k) { rows[k].p = p; });
+    return { rows: rows };
+  }
+  el("btn-points").addEventListener("click", function () {
+    var filled = [], i;
+    for (i = 0; i < 8; i++) if (el("bt-" + i).value.trim()) filled.push(i);
+    if (filled.length < 3) { el("q-error").textContent = "Type at least three answers first."; el("q-error").classList.remove("hidden"); return; }
+    el("q-error").classList.add("hidden");
+    var points = sharePoints(filled.length);
+    for (i = 0; i < 8; i++) el("bp-" + i).value = "";
+    filled.forEach(function (row, k) { el("bp-" + row).value = points[k]; });
+  });
+
   function resetForm() {
     editingQuestion = null;
     el("q-text").value = "";
@@ -1580,10 +2011,12 @@
     el("v-link").value = ""; el("v-start").value = ""; el("v-end").value = ""; el("v-status").textContent = "";
     el("v-preview-frame").classList.add("hidden"); stopPreview();
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
+    for (var k = 0; k < 8; k++) { el("bt-" + k).value = ""; el("bp-" + k).value = ""; }
+    el("b-answer").value = "";
     pickRadio("q-right", null);
     el("q-error").classList.add("hidden");
-    el("qform-title").textContent = "Add a question";
-    el("btn-q-save").textContent = "Add the question";
+    el("qform-title").textContent = current().kind === "survey" ? "Add a board" : "Add a question";
+    el("btn-q-save").textContent = current().kind === "survey" ? "Add the board" : "Add the question";
     el("btn-q-cancel").textContent = "Clear";
     drawEditor();
   }
@@ -1607,10 +2040,16 @@
     el("s-stop").value = q.song && q.song.stop ? clock(q.song.stop) : "";
     el("s-status").textContent = "";
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
-    for (var i = 0; i < 4; i++) el("ans-" + i).value = q.a[i] || "";
-    pickRadio("q-right", String(q.c));
+    var kind = current().kind;
+    for (var i = 0; i < 4; i++) el("ans-" + i).value = (kind !== "buzz" && q.a && q.a[i]) || "";
+    for (var k = 0; k < 8; k++) {
+      el("bt-" + k).value = q.board && q.board[k] ? q.board[k].t : "";
+      el("bp-" + k).value = q.board && q.board[k] ? q.board[k].p : "";
+    }
+    el("b-answer").value = kind === "buzz" && q.a ? q.a[0] : "";
+    pickRadio("q-right", q.board ? null : String(q.c));
     el("q-error").classList.add("hidden");
-    el("qform-title").textContent = "Edit question " + (index + 1);
+    el("qform-title").textContent = (kind === "survey" ? "Edit board " : "Edit question ") + (index + 1);
     el("btn-q-save").textContent = "Save the changes";
     el("btn-q-cancel").textContent = "Cancel";
     drawEditor();
@@ -1671,6 +2110,17 @@
       if (!text) text = ASKS.video;
     }
     if (!text) return problem("Write the question first.");
+    var question;
+    if (kind === "survey") {
+      var boardRows = readBoard();
+      if (boardRows.error) return problem(boardRows.error);
+      boardRows.rows.sort(function (x, y) { return y.p - x.p; });
+      question = { q: text, board: boardRows.rows };
+    } else if (kind === "buzz") {
+      var said = el("b-answer").value.trim();
+      if (!said) return problem("Type the answer, so you can judge what is shouted out.");
+      question = { q: text, a: [said], c: 0 };
+    } else {
     var answers = [], right = null;
     var ticked = radioValue("q-right");
     for (var i = 0; i < 4; i++) {
@@ -1681,7 +2131,8 @@
     }
     if (answers.length < 2) return problem("Give at least two answers.");
     if (right === null) return problem("Tick the right answer.");
-    var question = { q: text, a: answers, c: right };
+    question = { q: text, a: answers, c: right };
+    }
     if (song) question.song = song;
     if (video) question.video = video;
     if (image) question.image = image;

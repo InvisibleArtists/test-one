@@ -40,7 +40,8 @@
     if (!r.d.signedIn) {
       return say([
         node("h2", "", "Sign this phone in first"),
-        node("p", "", "Scan your own Quizmass QR code with this phone, then scan the code on the screen again.")
+        node("p", "", "Scan your own Quizmass QR code with this phone, then scan the code on the screen again."),
+        node("p", "muted small", "Setting Quizmass up for the very first time? The organiser’s own sign-in link is printed in the server’s log when it starts. On Render: open the quizmass service, then Logs, and look for “sign in with”. Open that link on this phone.")
       ]);
     }
     var me = r.d.you;
