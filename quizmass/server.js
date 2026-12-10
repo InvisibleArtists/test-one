@@ -13,6 +13,7 @@
 // nobody is ever sent anyone else's questions or Secret Santa match.
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -295,6 +296,90 @@ function tidyHandoffs() {
 function handoffTarget(to) {
   if (['/santa', '/people', '/host?write'].includes(to)) return to;
   return typeof to === 'string' && /^\/play\?pin=\d{4}$/.test(to) ? to : '/';
+}
+
+/* ------------------------------------------------------------------ *
+ * The site's own address
+ *
+ * Quizmass can be given its own address (QUIZMASS_HOME, say quizzmass.com)
+ * on top of the one the host hands out. Once that address really does serve
+ * this site, page visits to any other address are sent on to it, and anyone
+ * already signed in is carried across, so the links people already have keep
+ * working and nobody has to sign in again.
+ * ------------------------------------------------------------------ */
+function cleanHost(value) {
+  const host = String(value || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '');
+  return /^[a-z0-9.-]+(:\d+)?$/.test(host) ? host : '';
+}
+const home = {
+  host: cleanHost(process.env.QUIZMASS_HOME !== undefined ? process.env.QUIZMASS_HOME : (process.env.RENDER ? 'quizzmass.com' : '')),
+  live: false,      // true once the address has been seen serving this site
+  checked: 0,
+  checking: false,
+  manual: false     // tests set live by hand
+};
+const HOME_RETRY_MS = 60 * 1000;         // while waiting for the address to start working
+const HOME_RECHECK_MS = 10 * 60 * 1000;  // once it does
+
+// Every copy of the site that shares this database has the same mark, so
+// the address can be told apart from anything else that answers on it.
+function siteMark() { return (store.get('site') || {}).mark || ''; }
+async function ensureSite() {
+  if (!siteMark()) await store.set('site', { mark: crypto.randomBytes(12).toString('base64url') });
+}
+
+// Ask the address for its mark. Only ever run when somebody visits, never
+// on a timer, so it does not keep a sleeping site awake.
+function checkHome() {
+  if (!home.host || home.manual || home.checking) return;
+  home.checking = true;
+  home.checked = Date.now();
+  let settled = false;
+  const done = (ok) => {
+    if (settled) return;
+    settled = true;
+    home.checking = false;
+    if (ok !== home.live) console.log('  ' + home.host + (ok ? ' is serving this site: sending everyone there.' : ' is not serving this site (yet).'));
+    home.live = ok;
+  };
+  try {
+    const req = https.get({ host: home.host, path: '/healthz', timeout: 8000, headers: { 'User-Agent': 'quizmass' } }, (res) => {
+      let raw = '';
+      res.on('data', (c) => { raw += c; if (raw.length > 2000) req.destroy(); });
+      res.on('end', () => {
+        let ok = false;
+        try { ok = res.statusCode === 200 && !!siteMark() && JSON.parse(raw).site === siteMark(); } catch (e) {}
+        done(ok);
+      });
+      res.on('error', () => done(false));
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => done(false));
+    req.on('close', () => done(false));
+  } catch (e) { done(false); }
+}
+
+// Where a page visit should go instead, or '' to answer it here.
+function movedTo(req, url) {
+  if (!home.host || req.method !== 'GET') return '';
+  const host = (req.headers.host || '').toLowerCase();
+  if (!host || host === home.host) return '';
+  const p = url.pathname;
+  if (p.startsWith('/api/') || p.startsWith('/spotify/') || /\.[a-z0-9]+$/i.test(p)) return '';
+  if (Date.now() - home.checked > (home.live ? HOME_RECHECK_MS : HOME_RETRY_MS)) checkHome();
+  if (!home.live) return '';
+  const base = 'https://' + home.host;
+  const target = /^\/(?!\/)/.test(p) ? p + url.search : '/';
+  const who = whoIs(req);
+  // Sign-in links carry their own sign-in; everyone else signed in gets a
+  // code that signs them in at the new address, good once and briefly.
+  if (!who || /^\/(in|go)\//.test(p)) return base + target;
+  tidyHandoffs();
+  if (handoffs.size > 500) return base + target;
+  let code;
+  do { code = crypto.randomBytes(9).toString('base64url'); } while (handoffs.has(code));
+  handoffs.set(code, { created: Date.now(), personId: who.id, to: target, once: true });
+  return base + '/go/' + code;
 }
 
 function qrSvg(text) {
@@ -1739,7 +1824,12 @@ async function route(req, res) {
   const pathname = url.pathname;
   const method = req.method;
 
-  if (method === 'GET' && pathname === '/healthz') return sendJson(res, 200, { ok: true });
+  if (method === 'GET' && pathname === '/healthz') {
+    return sendJson(res, 200, { ok: true, site: siteMark(), home: home.host || undefined, homeLive: home.host ? home.live : undefined });
+  }
+
+  const moved = movedTo(req, url);
+  if (moved) return redirect(res, moved);
 
   // Each person's own link: /in/<their token>. Scanning their QR code opens
   // it, which signs that phone in and goes to the home page.
@@ -1758,6 +1848,7 @@ async function route(req, res) {
     const handoff = handoffs.get(go[1]);
     const person = handoff && personById(handoff.personId);
     if (!person) return redirect(res, '/?link=expired');
+    if (handoff.once) handoffs.delete(go[1]);
     return redirect(res, handoff.to, { 'Set-Cookie': signInCookie(req, person) });
   }
 
@@ -2326,6 +2417,7 @@ const ready = (async () => {
   await store.open();
   await ensurePeople();
   await ensurePlans();
+  await ensureSite();
 })();
 
 if (require.main === module) {
@@ -2341,6 +2433,7 @@ if (require.main === module) {
       console.log('  ' + base + '/in/' + organiser.token);
       console.log('  then open People to hand everyone else their QR code.');
       console.log('');
+      if (home.host) setTimeout(checkHome, 3000);
     });
   }).catch((e) => {
     console.error('Quizmass could not start: ' + e.message);
@@ -2348,4 +2441,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, ready, store, games, clock, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { server, ready, store, games, clock, home, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

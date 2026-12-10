@@ -19,6 +19,10 @@ services:
         value: Dan,Sonia,Autumn,Isla,Rachel,Orlando
       - key: SPOTIFY_CLIENT_ID
         sync: false
+      # The site's own address. Once it works, the onrender.com address
+      # sends everyone there. Leave the value empty to switch that off.
+      - key: QUIZMASS_HOME
+        value: quizzmass.com
 
 databases:
   - name: quizmass-db

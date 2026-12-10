@@ -380,6 +380,28 @@ there in the same shape.
      while writing, up to five).
    - On the telly laptop's host setup page, tap **Connect Spotify**.
 
+**Its own address** (optional)
+
+The site can have its own address, such as `quizzmass.com`, as well as the
+`onrender.com` one.
+
+1. Where the domain was bought, point it at Render: an **A** record for `@`
+   to `216.24.57.1`, and a **CNAME** for `www` to the service's own
+   `<your-app>.onrender.com`. Remove any AAAA records.
+2. In Render, open the service, **Settings**, **Custom Domains**,
+   **Add Custom Domain**, type the address, save, then tap **Verify**.
+3. Set `QUIZMASS_HOME` to the address (the blueprint already does).
+4. Add `https://<the address>/spotify/callback` to the Spotify app's
+   redirect URIs, and tap **Connect Spotify** once more at the new address:
+   a browser keeps the connection per address.
+
+Nothing changes until the new address really serves this site. Quizmass
+checks that itself, when someone visits, by asking the address for the
+site's own mark. From then on the old address sends page visits to the new
+one, and anyone signed in is carried across with a code that works once, so
+the links people already have keep working and nobody signs in again. If the
+address ever stops working, the old one goes back to serving pages.
+
 **Things to know about the free tier**
 
 - The site **falls asleep** after 15 minutes with nobody on it, and takes about
@@ -412,6 +434,7 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | `QUIZMASS_PEOPLE` | The people, comma separated. The first is the organiser. Default `Dan,Sonia,Autumn,Isla,Rachel,Orlando`. Add a name and that person appears in *Everyone's codes* with a code of their own; everyone else keeps theirs. Renaming someone gives them a new code. |
 | `DATABASE_URL` | Postgres to keep everything in. Without it, a JSON file. |
 | `SPOTIFY_CLIENT_ID` | Turns on the song clips. |
+| `QUIZMASS_HOME` | The site's own address, such as `quizzmass.com`. Once it serves this site, every other address sends people there. On Render the default is `quizzmass.com`; set it empty to switch that off. |
 | `QUIZMASS_DATA` | Where the JSON file goes, when there is no database. |
 | `PORT` | Default 3000. |
 

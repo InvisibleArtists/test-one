@@ -1661,6 +1661,77 @@ function fetchBytes(urlPath, who) {
     assert.ok(restoredPhoto.data.equals(png));
   });
 
+  // --- the site's own address -----------------------------------------------
+  const { home, handoffs: waiting } = require('../server.js');
+  const health = await get('/healthz');
+  check('the health check carries the site mark', () => {
+    assert.strictEqual(health.body.ok, true);
+    assert.match(health.body.site, /^[A-Za-z0-9_-]{16}$/);
+    assert.strictEqual(health.body.home, undefined);
+  });
+  const noHome = await get('/santa', isla);
+  check('with no address of its own, pages are served where they are', () => assert.strictEqual(noHome.status, 200));
+
+  home.manual = true;
+  home.host = 'quizzmass.test';
+  home.live = false;
+  const homeNotYet = await get('/santa', isla);
+  check('until the new address works, the old one carries on', () => assert.strictEqual(homeNotYet.status, 200));
+
+  home.live = true;
+  const atHome = { Host: 'quizzmass.test' };
+  const strangerMoved = await get('/');
+  const linkMoved = await get('/in/' + 'x'.repeat(24));
+  const apiStays = await get('/api/me', isla);
+  const cssStays = await get('/app.css');
+  const healthStays = await get('/healthz');
+  const postStays = await post('/api/plans/tick', { what: 'quiz', done: true }, isla);
+  const oddPath = await get('/\\evil', isla);
+  check('once it works, a stranger is sent to the new address', () => {
+    assert.strictEqual(strangerMoved.status, 303);
+    assert.strictEqual(strangerMoved.headers.location, 'https://quizzmass.test/');
+  });
+  check('a sign-in link goes across as it is', () => assert.strictEqual(linkMoved.headers.location, 'https://quizzmass.test/in/' + 'x'.repeat(24)));
+  check('the pages already open keep working: data, styles and saves stay put', () => {
+    assert.strictEqual(apiStays.status, 200);
+    assert.strictEqual(cssStays.status, 200);
+    assert.strictEqual(healthStays.status, 200);
+    assert.strictEqual(healthStays.body.homeLive, true);
+    assert.strictEqual(postStays.status, 200);
+  });
+  check('an odd path cannot send anyone to another site', () => {
+    assert.strictEqual(oddPath.status, 303);
+    assert.match(oddPath.headers.location, /^https:\/\/quizzmass\.test\/go\/[A-Za-z0-9_-]+$/);
+    assert.strictEqual(waiting.get(oddPath.headers.location.split('/go/')[1]).to, '/');
+  });
+  const carried = await get('/santa?from=old', isla);
+  const carryCode = (String(carried.headers.location).match(/^https:\/\/quizzmass\.test\/go\/([A-Za-z0-9_-]{8,20})$/) || [])[1];
+  check('someone signed in is carried across with a code', () => {
+    assert.strictEqual(carried.status, 303);
+    assert.ok(carryCode);
+    assert.strictEqual(carried.headers['set-cookie'], undefined);
+  });
+  const landed = await request('GET', '/go/' + carryCode, undefined, null, atHome);
+  const islaAtHome = cookieFrom(landed);
+  const meAtHome = await request('GET', '/api/me', undefined, islaAtHome, atHome);
+  const pageAtHome = await request('GET', '/santa', undefined, islaAtHome, atHome);
+  const carryAgain = await request('GET', '/go/' + carryCode, undefined, null, atHome);
+  check('the code signs them in at the new address, on the page they asked for', () => {
+    assert.strictEqual(landed.status, 303);
+    assert.strictEqual(landed.headers.location, '/santa?from=old');
+    assert.strictEqual(meAtHome.body.you.name, 'Isla');
+    assert.strictEqual(pageAtHome.status, 200);
+  });
+  check('a carry code works once', () => {
+    assert.strictEqual(carryAgain.headers.location, '/?link=expired');
+    assert.strictEqual(carryAgain.headers['set-cookie'], undefined);
+    assert.strictEqual(waiting.has(carryCode), false);
+  });
+  home.live = false;
+  const fellBack = await get('/santa', isla);
+  check('if the new address stops working, the old one serves pages again', () => assert.strictEqual(fellBack.status, 200));
+  home.host = '';
+
   // --- sign out -------------------------------------------------------------
   const out = await post('/api/signout', {}, autumn);
   check('signing out clears the cookie', () => assert.match(String(out.headers['set-cookie']), /Max-Age=0/));
