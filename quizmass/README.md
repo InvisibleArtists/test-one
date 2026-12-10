@@ -109,6 +109,7 @@ the calendar alerts, and the nudges Dan sends.
 | Top answers | Two teams guess the most popular answers on a board |
 | Beat the intro | A song a second at a time. The less you hear, the more you score |
 | Slow reveal | A photo that starts blurred or close up and slowly clears |
+| Timeline | A song, a film or a family event: slot it into your own line of years |
 
 The subject is music, film, food, nature, history, geography or mixed, and it
 decides which kinds of game the round joins. Stuck for questions? *Suggest
@@ -228,6 +229,38 @@ clear. The picture stops while someone is answering and carries on after a
 wrong answer. The host can also *Hold it there* and *Carry on*.
 
 There is no built-in slow reveal round: it is for your own photos.
+
+## Timeline
+
+Everyone has their own line of years on their phone, and everyone starts with
+the same one year on it. Each card is a song, a film or anything else with a
+year. The telly shows the card, and each player taps the gap on their own line
+where it belongs: before, after or in between.
+
+- **Right gap:** the card joins your line. It scores 500, plus up to 500 for
+  speed, plus 100 for every card already on your line (up to 500 extra), so a
+  long line is worth protecting.
+- **Wrong gap, or too slow:** the card is gone and your line stays as it was.
+- **Same year:** a card from the same year as one on your line fits on either
+  side of it.
+- **The telly** shows everyone's line, and the year once the host reveals it.
+
+A card can name a song. With Spotify connected on the telly, the song plays
+and its name is hidden, so it has to be placed by ear. Without Spotify the
+name is shown and no music plays. The host remote shows the year and has the
+clip buttons.
+
+To write your own, choose *Timeline* in the editor and give each card its
+year. Leave the words blank and name a song to make it a record. Cards do not
+have to be music: house moves, holidays and first cars work well.
+
+## Tips and tricks
+
+*How to play* on the home page opens `/tips`: short tips on signing in,
+writing a quiz, hosting, each kind of round, Secret Santa and what to do when
+something goes wrong. Anyone can read it without signing in. The telly's
+lobby and the phones' waiting screen take turns through one-line tips from
+the same list, `public/tips.js`.
 
 ## Top answers (two teams)
 
@@ -459,6 +492,9 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | Name Something Christmassy | Six top-answers boards for two teams |
 | Beat the Intro: Carols | Ten carols on the telly's own piano, a few notes at a time |
 | Beat the Intro: Christmas Hits | Ten Christmas songs from Spotify, a second at a time |
+| Christmas Hits: When Was That? | Twelve Christmas records to slot into your timeline |
+| Pop Through the Years | Twelve pop records from the sixties to now, for your timeline |
+| Christmas Films: When Was That? | Twelve Christmas films for your timeline. No Spotify needed |
 
 The **tune round** synthesises its melodies with the Web Audio API, so it
 needs no Spotify at all. It sounds like a posh music box.
@@ -477,7 +513,8 @@ npm test
 Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
-top answers with its strikes and steals, beat the intro, the slow reveal, the
+top answers with its strikes and steals, beat the intro, the slow reveal,
+timeline rounds, the tips, the
 host remote, noughts and crosses, the codes for opening Quizzmass on your phone
 and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
@@ -489,6 +526,7 @@ store.js             saves to Postgres (online) or a JSON file (laptop)
 data/questions.js    the built-in music and film rounds, and the tune melodies
 data/general.js      the built-in lyric, food, nature, history and geography rounds
 data/hosted.js       the built-in buzzer rounds, top-answers boards, intros and carols
+data/timeline.js     the built-in timeline rounds
 data/suggestions.js  the ready-made questions the editor suggests
 public/index.html    home page and sign-in
 public/host.html     host screen: setup, your quiz editor, the game
@@ -496,6 +534,8 @@ public/play.html     the phone buzzer
 public/remote.html   the host's own phone: answers and buttons
 public/ttt.js        noughts and crosses boards
 public/sfx.js        the telly's ding, strike and buzz noises
+public/tips.html     how to play: tips and tricks
+public/tips.js       the tips themselves, also shown in the lobby and on waiting phones
 public/santa.html    Secret Santa
 public/people.html   everyone's sign-in codes (organiser only)
 public/pair.html     signing the telly in from a phone

@@ -43,6 +43,26 @@
   .buzz.chosen { opacity: 1; box-shadow: 0 0 0 4px var(--cream), 0 0 26px 6px rgba(255, 215, 122, .55); }
   .buzz[disabled] { cursor: default; }
 
+  /* ---- timeline: your own line of years, and the gaps to slot a card into ---- */
+  .waittip { display: flex; flex-direction: column; gap: 4px; text-align: center; color: var(--muted); font-weight: 600; line-height: 1.4; padding: 10px 14px; border-radius: var(--r-big); border: 2px dashed var(--plum-hi); }
+  .slots { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .slots.many { gap: 0; }
+  .slots.many .slot { min-height: 46px; padding: 6px 14px; font-size: 1rem; }
+  .slots.many .yearchip { margin: -7px 0; position: relative; z-index: 1; padding: 0 16px; font-size: 1.1rem; }
+  .slot {
+    min-height: 54px; padding: 10px 16px; border-radius: var(--r-big); border: 2px dashed var(--frame);
+    background: rgba(36, 119, 75, .16); color: var(--cream); font-weight: 800; font-size: 1.05rem;
+    transition: opacity .2s ease, transform .1s ease;
+  }
+  .slot:active { transform: translateY(2px); }
+  .slot.chosen { border-style: solid; border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 215, 122, .45); }
+  .slot.dim { opacity: .3; }
+  .slot[disabled] { cursor: default; }
+  .yearchip { align-self: center; padding: 3px 20px; border-radius: 999px; background: var(--plum); border: 2px solid var(--plum-hi); font-family: var(--font-display); font-size: 1.35rem; line-height: 1.3; }
+  .myline { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .myline span { padding: 3px 12px; border-radius: 999px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); font-weight: 800; }
+  .myline span.new { background: var(--holly); border-color: var(--holly-hi); }
+
   .headline { font-family: var(--font-display); font-size: clamp(1.9rem, 8vw, 2.6rem); text-align: center; line-height: 1.12; text-wrap: balance; text-shadow: 3px 3px 0 var(--rasp); }
   .sub { text-align: center; color: var(--muted); font-weight: 600; line-height: 1.45; }
   .verdict { text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
@@ -110,6 +130,7 @@
 
 <script src="/bulbs.js"></script>
 <script src="/ttt.js"></script>
+<script src="/tips.js"></script>
 <script>
 (function () {
   "use strict";
@@ -208,8 +229,9 @@
     var kind = state.round && state.round.kind;
     if (state.stage === "lobby") return renderWaiting();
     var buzzed = kind === "buzz" || kind === "intro" || kind === "reveal";
-    if (state.stage === "question") return kind === "survey" ? renderBoard() : buzzed ? renderBuzz() : renderQuestion();
-    if (state.stage === "reveal") return kind === "survey" ? renderBoardResult() : buzzed ? renderBuzzResult() : renderReveal();
+    var line = kind === "timeline" && !!state.line;
+    if (state.stage === "question") return kind === "survey" ? renderBoard() : buzzed ? renderBuzz() : line ? renderLine() : renderQuestion();
+    if (state.stage === "reveal") return kind === "survey" ? renderBoardResult() : buzzed ? renderBuzzResult() : line ? renderLineResult() : renderReveal();
     return renderBreak();
   }
 
@@ -237,6 +259,15 @@
         : state.playerCount + " players so far. Waiting for the host to start a round."));
     }
     whileYouWait(s);
+    if (!busy) {
+      var tip = node("p", "waittip");
+      tip.appendChild(node("span", "eyebrow", "Tip"));
+      var words = node("span", "");
+      words.setAttribute("data-tips", "phone");
+      tip.appendChild(words);
+      s.appendChild(tip);
+      QMTips.paint();
+    }
     el("foot").textContent = "Game " + state.pin;
   }
 
@@ -421,7 +452,71 @@
       : "";
   }
 
+  /* ---------- timeline: slot the card into your own line of years ---------- */
+  function linePrompt() { return "Look at the big screen. Where does it go on your line?"; }
+  function renderLine() {
+    var s = el("stage"), years = state.line.years;
+    var key = state.progress.n + "|" + years.join(",");
+    if (!s.querySelector(".slots") || s.getAttribute("data-line") !== key) {
+      s.textContent = "";
+      s.setAttribute("data-line", key);
+      s.appendChild(node("p", "sub", linePrompt()));
+      // A long line is packed tighter, so as much of it as possible is on show.
+      var many = years.length > 4;
+      var list = node("div", "slots" + (many ? " many" : ""));
+      for (var i = 0; i <= years.length; i++) {
+        (function (index) {
+          var label = index === 0 ? "Before " + years[0]
+            : index === years.length ? "After " + years[index - 1]
+            : years[index - 1] === years[index] ? "In " + years[index]
+            : many ? years[index - 1] + " to " + years[index]
+            : "Between " + years[index - 1] + " and " + years[index];
+          var b = node("button", "slot", label);
+          b.type = "button";
+          b.addEventListener("click", function () { answer(index); });
+          list.appendChild(b);
+          if (index < years.length) list.appendChild(node("div", "yearchip tnum", String(years[index])));
+        }(i));
+      }
+      s.appendChild(list);
+    }
+    if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
+    paintSlots();
+    el("foot").textContent = state.round.name + " · " + state.progress.n + " of " + state.progress.total;
+  }
+  function paintSlots() {
+    var list = document.querySelector(".slots");
+    if (!list) return;
+    var slots = list.querySelectorAll(".slot");
+    for (var i = 0; i < slots.length; i++) {
+      slots[i].classList.toggle("chosen", pending === i);
+      slots[i].classList.toggle("dim", pending !== null && pending !== i);
+      slots[i].disabled = pending !== null;
+    }
+    var sub = document.querySelector(".stage .sub");
+    if (sub) sub.textContent = pending !== null ? "Locked in. Hold tight." : linePrompt();
+  }
+  function renderLineResult() {
+    var s = clearStage();
+    var last = state.you && state.you.last, got = !!state.correct, mine = state.line;
+    var wrap = node("div", "verdict");
+    wrap.appendChild(node("div", "mark " + (got ? "yes" : "no"), got ? "✓" : "✕"));
+    wrap.appendChild(node("p", "headline", got ? "It fits" : last && last.missed ? "Too slow" : "Not there"));
+    if (got && last) {
+      wrap.appendChild(node("p", "gained", "+" + last.points));
+      if (last.streak >= 2) wrap.appendChild(node("p", "streak", last.streak + " in a row"));
+    }
+    wrap.appendChild(node("p", "sub", mine.text + ": " + mine.year + (got ? "" : ". It does not join your line.")));
+    s.appendChild(wrap);
+    var chips = node("div", "myline tnum");
+    mine.years.forEach(function (year, i) { chips.appendChild(node("span", got && mine.at === i ? "new" : "", String(year))); });
+    s.appendChild(chips);
+    if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
+    el("foot").textContent = "Waiting for the host";
+  }
+
   function paintBuzzers() {
+    paintSlots();
     var grid = document.querySelector(".buzzers");
     if (!grid) return;
     for (var i = 0; i < grid.children.length; i++) {

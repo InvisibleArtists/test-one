@@ -1,0 +1,124 @@
+/* Tips and tricks: one list, used by the How to play page, the telly's
+   lobby and the phones' waiting screen. Plain text only. */
+(function () {
+  "use strict";
+
+  var sections = [
+    { id: "start", title: "Getting in", lead: "You only sign in once on each phone.", tips: [
+      ["First time", "Open quizzmass.com and tap your own name. That phone stays signed in."],
+      ["Another phone or a laptop", "On a device that is already signed in, tap Open on my phone and scan the code it shows. The code lasts three minutes."],
+      ["Signing the telly in", "Open quizzmass.com on the laptop plugged into the telly, scan the code on its home page with your signed-in phone, and say yes."],
+      ["Tapped the wrong name?", "Tell the organiser. They make a new code for that person on Everyone’s codes, and the name can be tapped again."],
+      ["Signed out by mistake?", "Ask the organiser to send your code. It is a link that signs you straight back in."]
+    ] },
+    { id: "write", title: "Writing your quiz", lead: "Everyone writes their own rounds. Nobody else can see them.", tips: [
+      ["Where", "On the home page, tap Write your quiz. Make a round, pick how it plays, then add questions."],
+      ["It saves by itself", "Wait for Saved to show before you close the page."],
+      ["How much to write", "Eight to ten questions make a good round. Two or three rounds is plenty for one host."],
+      ["Mix the styles", "Follow a multiple choice round with buzzers or a timeline, so the evening changes pace."],
+      ["Photos", "Add them from your phone’s camera roll. Slow reveal is made for family photos: tap the spot it starts zoomed in on."],
+      ["Keep a copy", "Under your list of rounds, Download a backup saves everything in one file. Restore from a backup puts it back."],
+      ["Try it first", "Host a game on your own to see your round on a big screen, before the family is in the room."]
+    ] },
+    { id: "host", title: "Hosting on the telly", lead: "The telly shows the game. Your phone runs it.", tips: [
+      ["Wake it up", "Open quizzmass.com a minute before you start. The site goes to sleep when nobody is using it."],
+      ["Set up", "On the laptop plugged into the telly, tap Host a quiz, pick what to play and tap Open the doors. Then start a round from the lobby."],
+      ["Your phone is the remote", "Scan the code in the lobby with your own phone. It shows you the answers and has the buttons, so you can host from the sofa."],
+      ["No sound?", "Click once anywhere on the telly’s page. Browsers keep quiet until somebody has clicked."],
+      ["Pick the pace", "Relaxed gives 35 seconds a question, Normal 25 and Quick fire 15."],
+      ["If the site restarts mid-game", "The game is lost but nothing else is. Open the doors again and everyone rejoins."]
+    ] },
+    { id: "play", title: "Playing along", lead: "Your phone is your answer pad. Keep your eyes on the telly.", tips: [
+      ["Joining", "Scan the code on the telly, or tap the game on your home page."],
+      ["Speed counts", "A right answer scores 500, plus up to 500 more the faster you were."],
+      ["One go", "Your first tap is your answer, so read all four before you press."],
+      ["Dropped out?", "Open quizzmass.com again and tap the game. You are put back in with your score."],
+      ["Keep the page open", "If your phone locks, unlock it and the game catches up by itself."]
+    ] },
+    { id: "buzz", title: "Buzzers", lead: "First to buzz says the answer out loud.", tips: [
+      ["Real buzzers", "Quizzmass cannot hear them, so the host taps who buzzed first on the remote."],
+      ["Phones", "Choose Phones when you open the doors and everyone gets a big BUZZ button."],
+      ["Wrong answers", "A wrong answer locks you out of that question. Everyone else can still buzz."],
+      ["Beat the intro", "The song starts with one second. Every time the host plays more, it is worth less: 1000, 800, 600, 400, then 200."],
+      ["Slow reveal", "The photo clears over about half a minute and the points fall from 1000 to 300. Buzz when you are sure, not before."]
+    ] },
+    { id: "timeline", title: "Timeline", lead: "When did it come out? Build your own line of years.", tips: [
+      ["How it plays", "Everyone starts with one year. Each card is a song or a film, and you tap the gap on your line where it belongs."],
+      ["Right gap", "The card joins your line. Wrong gap and it is gone."],
+      ["Longer lines score more", "A right card scores 500, plus speed, plus 100 for every card already on your line."],
+      ["Same year?", "A card from the same year as one on your line fits on either side of it."],
+      ["With Spotify", "Songs play without their name, so you have to place them by ear. Without Spotify, the name is shown on the telly."],
+      ["Write your own", "Choose Timeline in the editor and give each card its year. Family events work well: holidays, house moves, first cars."]
+    ] },
+    { id: "teams", title: "Top answers", lead: "Two teams, one board, three strikes.", tips: [
+      ["Teams", "Everyone is put into Team Holly or Team Ivy. The host can move people or shuffle before the first board."],
+      ["Stealing", "Three strikes and the other team gets one guess to steal the bank."],
+      ["Write your own", "Type three to eight answers and tap Fill in the points for me."]
+    ] },
+    { id: "music", title: "Music", lead: "Song clips play from one Spotify Premium account, on the telly’s laptop.", tips: [
+      ["Connect once", "On the telly’s laptop, tap Host a quiz, then Connect Spotify. It stays connected in that browser."],
+      ["No Spotify?", "The carol rounds are played on the telly’s own piano and need nothing."],
+      ["Test one clip", "Play a single song before the family sits down."]
+    ] },
+    { id: "wait", title: "While you wait", lead: "Noughts and crosses, phone against phone.", tips: [
+      ["How", "In the lobby and between rounds, tap Play on your phone. Two people pair off and the telly shows the game."],
+      ["Three marks only", "Placing a fourth removes your oldest, which is shown faded first. Nobody can draw."],
+      ["Just for fun", "Wins are counted for the evening, but they do not change quiz scores."]
+    ] },
+    { id: "santa", title: "Secret Santa and reminders", lead: "The draw is private. Even the organiser cannot see who has whom.", tips: [
+      ["Unwrap yours", "Tap Secret Santa on the home page, then Unwrap it. Only you are shown your match."],
+      ["Countdown", "Your home page lists what you still have to do. Tick things off as you go."],
+      ["Calendar alerts", "Tap Add reminders to my calendar and your phone nudges you before quiz night and before presents."]
+    ] },
+    { id: "help", title: "If something goes wrong", lead: "Most things are fixed by opening the page again.", tips: [
+      ["The site takes ages to open", "It was asleep. Give it a minute and it wakes up."],
+      ["My phone is stuck", "Close the page and open quizzmass.com again. You keep your place and your score."],
+      ["The telly is silent", "Click once on the telly’s page, then play the clip again. For song clips, check Spotify is connected."],
+      ["The game has vanished", "The site restarted. The host opens the doors again and everyone rejoins. Quizzes and the Secret Santa draw are safe."],
+      ["The wrong person is signed in", "At the bottom of the home page, tap Sign out of this device, then sign in as yourself."]
+    ] }
+  ];
+
+  // One-liners that take turns on the telly's lobby.
+  var telly = [
+    "Host: scan the code with your own phone and it becomes the remote, with the answers on it.",
+    "A right answer scores 500, plus up to 500 more for speed.",
+    "No sound? Click once anywhere on this page.",
+    "While you wait, tap Play on your phone for noughts and crosses.",
+    "In a timeline round, the longer your line, the more each card is worth.",
+    "Buzzer rounds: a wrong answer locks you out of that question.",
+    "Dropped out? Open quizzmass.com again and tap the game. Your score is kept.",
+    "Beat the intro: the less of the song you need, the more you score.",
+    "Read all four answers first. Your first tap is the one that counts."
+  ];
+
+  // And on the phones while they wait for a round.
+  var phone = [
+    "Speed counts: a right answer scores 500, plus up to 500 more the faster you are.",
+    "Your first tap is your answer, so read all four before you press.",
+    "If your phone locks, just unlock it. The game catches up by itself.",
+    "Buzzer rounds: a wrong answer locks you out of that question.",
+    "Timeline rounds: a card from the same year as one on your line fits on either side.",
+    "Lost the page? Open quizzmass.com and tap the game. Your score is kept.",
+    "In noughts and crosses you only have three marks. Your oldest goes when you place a fourth."
+  ];
+
+  var EVERY = 9000;
+  function now(list) { return list[Math.floor(Date.now() / EVERY) % list.length]; }
+
+  // Any element marked data-tips="telly" or data-tips="phone" shows the tip
+  // whose turn it is. Pages redraw often, so this goes by the clock.
+  function paint() {
+    var marked = document.querySelectorAll("[data-tips]");
+    for (var i = 0; i < marked.length; i++) {
+      var list = marked[i].getAttribute("data-tips") === "telly" ? telly : phone;
+      var text = now(list);
+      if (marked[i].textContent !== text) marked[i].textContent = text;
+    }
+  }
+  if (typeof document !== "undefined") setInterval(paint, 1000);
+
+  var api = { sections: sections, telly: telly, phone: phone, paint: paint, EVERY: EVERY };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else window.QMTips = api;
+}());

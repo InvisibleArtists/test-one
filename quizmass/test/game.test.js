@@ -496,10 +496,10 @@ function fetchBytes(urlPath, who) {
   // --- game types and pace --------------------------------------------------
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
-  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 8));
-  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 4));
+  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 10));
+  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 5));
   check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 7));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 17));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 20));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -579,8 +579,8 @@ function fetchBytes(urlPath, who) {
 
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
-    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 5);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 9);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 6);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 11);
     assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 7);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
@@ -631,8 +631,8 @@ function fetchBytes(urlPath, who) {
   });
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 5);
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 8);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 6);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 10);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
   const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
@@ -667,8 +667,8 @@ function fetchBytes(urlPath, who) {
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 8);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 8);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 4);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 10);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 5);
   });
   check('setup lists the five names for the answer chips', () =>
     assert.deepStrictEqual(rachelSetup.names, ['Dan', 'Sonia', 'Autumn', 'Isla', 'Rachel']));
@@ -1347,6 +1347,207 @@ function fetchBytes(urlPath, who) {
   });
   telly.close(); remote.close();
   for (const id of Object.keys(phones)) phones[id].close();
+  })();
+
+  // --- timeline rounds: a card with a year, slotted into your own line -------
+  await (async () => {
+  const lineRounds = QUIZ.rounds.filter((r) => r.kind === 'timeline');
+  const films = lineRounds.find((r) => r.id === 'timeline-christmas-films');
+  check('the built-in timeline rounds are whole, and not in date order', () => {
+    assert.strictEqual(lineRounds.length, 3);
+    for (const r of lineRounds) {
+      assert.strictEqual(r.questions.length, 12);
+      const years = r.questions.map((q) => q.year);
+      for (const q of r.questions) {
+        assert.ok(Number.isInteger(q.year) && q.year > 1900 && q.year < 2030, q.q);
+        assert.deepStrictEqual(q.a, [String(q.year)]);
+        assert.strictEqual(!!q.song, r.topic === 'music', q.q);
+      }
+      assert.notDeepStrictEqual(years, years.slice().sort((x, y) => x - y));
+    }
+  });
+  check('everyone starts on the middle year of the round, tidied to a five', () => {
+    assert.strictEqual(app.anchorFor(films), 1990);
+    assert.strictEqual(app.anchorFor({ questions: [] }), 2000);
+  });
+  check('a card fits between its neighbours, and a tie goes either way', () => {
+    const line = [1970, 1990, 1990, 2005];
+    assert.strictEqual(app.fitsLine(line, 0, 1960), true);
+    assert.strictEqual(app.fitsLine(line, 0, 1971), false);
+    assert.strictEqual(app.fitsLine(line, 1, 1980), true);
+    assert.strictEqual(app.fitsLine(line, 1, 1990), true);
+    assert.strictEqual(app.fitsLine(line, 2, 1990), true);
+    assert.strictEqual(app.fitsLine(line, 3, 1990), true);
+    assert.strictEqual(app.fitsLine(line, 3, 1989), false);
+    assert.strictEqual(app.fitsLine(line, 4, 2005), true);
+    assert.strictEqual(app.fitsLine(line, 4, 2004), false);
+  });
+  check('your own timeline cards need a year and a name, and a song names itself', () => {
+    const tidyBank = app.tidyBank;
+    const ok = tidyBank({ rounds: [{ name: 'Us', kind: 'timeline', questions: [
+      { q: 'We moved house', year: '2011', note: 'In the snow.' },
+      { year: 1984, song: { title: 'Last Christmas', artist: 'Wham!', start: 20 } }
+    ] }] });
+    assert.strictEqual(ok.error, undefined);
+    assert.deepStrictEqual(ok.bank.rounds[0].questions[0], { q: 'We moved house', year: 2011, a: ['2011'], c: 0, note: 'In the snow.' });
+    assert.deepStrictEqual(ok.bank.rounds[0].questions[1], { q: 'Last Christmas, Wham!', year: 1984, a: ['1984'], c: 0, song: { title: 'Last Christmas', artist: 'Wham!', start: 20 } });
+    assert.match(tidyBank({ rounds: [{ kind: 'timeline', questions: [{ q: 'When?' }] }] }).error, /needs its year/);
+    assert.match(tidyBank({ rounds: [{ kind: 'timeline', questions: [{ q: 'When?', year: 12 }] }] }).error, /needs its year/);
+    assert.match(tidyBank({ rounds: [{ kind: 'timeline', questions: [{ year: 1999 }] }] }).error, /say what it is/);
+  });
+
+  const g = await post('/api/host', { type: 'film', pace: 'normal' }, rachelAgain);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seats = { dan: (await post('/api/join', { pin }, dan)).body.token, sonia: (await post('/api/join', { pin }, sonia)).body.token };
+  const rTok = (await post('/api/remote', { pin }, rachelAgain)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok);
+  const phones = { dan: stream(pin, seats.dan), sonia: stream(pin, seats.sonia) };
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const lineFor = (name) => telly.latest().line.players.find((p) => p.name === name);
+  await wait(120);
+  const index = telly.latest().rounds.find((r) => r.id === 'timeline-christmas-films').index;
+  await act(hTok, { action: 'startRound', round: index });
+  await wait(100);
+  check('a card goes up with no year, and everyone on the same starting year', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.kind, 'timeline');
+    assert.strictEqual(v.round.hosted, false);
+    assert.strictEqual(v.question.text, 'Home Alone');
+    assert.deepStrictEqual(v.question.options, []);
+    assert.ok(v.deadline);
+    assert.strictEqual(v.line.anchor, 1990);
+    assert.strictEqual(v.line.year, undefined);
+    assert.strictEqual(v.answerText, undefined);
+    assert.deepStrictEqual(v.line.players.map((p) => p.years), [[1990], [1990]]);
+    assert.strictEqual(v.line.players[0].ok, undefined);
+  });
+  check('a phone gets its own line and its gaps, and no word of the card', () => {
+    const v = phones.dan.latest();
+    assert.strictEqual(v.optionCount, 2);
+    assert.deepStrictEqual(v.line, { anchor: 1990, years: [1990] });
+    assert.ok(!JSON.stringify(v).includes('Home Alone'));
+  });
+  check('the host remote is shown the year', () => assert.strictEqual(remote.latest().secret.answerText, '1990'));
+  const offLine = await act(seats.dan, { action: 'answer', choice: 2 });
+  check('a gap that is not on your line is refused', () => {
+    assert.strictEqual(offLine.status, 409);
+    assert.match(offLine.body.error, /not a gap on your line/);
+  });
+  // Home Alone is 1990 and so is the starting year: either side is right.
+  await act(seats.dan, { action: 'answer', choice: 0 });
+  await act(seats.sonia, { action: 'answer', choice: 1 });
+  await wait(500);
+  check('the same year as a card on your line fits either side of it', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.line.year, 1990);
+    assert.strictEqual(v.answerText, '1990');
+    assert.deepStrictEqual(lineFor('Dan'), { id: lineFor('Dan').id, name: 'Dan', years: [1990, 1990], at: 0, ok: true });
+    assert.deepStrictEqual(lineFor('Sonia').years, [1990, 1990]);
+    assert.strictEqual(lineFor('Sonia').at, 1);
+  });
+  check('the phone is told how it went, and what the card was', () => {
+    const v = phones.dan.latest();
+    assert.strictEqual(v.correct, true);
+    assert.deepStrictEqual(v.line, { anchor: 1990, years: [1990, 1990], year: 1990, text: 'Home Alone', at: 0 });
+    assert.ok(v.you.last.points >= 500 && v.you.last.points <= 1000);
+    assert.strictEqual(v.you.last.cards, 2);
+  });
+  const danAfterOne = phones.dan.latest().you.score;
+
+  // It's a Wonderful Life, 1946: Dan puts it first, Sonia puts it last.
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('a longer line has more gaps', () => assert.strictEqual(phones.dan.latest().optionCount, 3));
+  await act(seats.dan, { action: 'answer', choice: 0 });
+  await act(seats.sonia, { action: 'answer', choice: 2 });
+  await wait(500);
+  check('a card in the right gap joins the line and is worth more on a longer line', () => {
+    assert.deepStrictEqual(lineFor('Dan').years, [1946, 1990, 1990]);
+    assert.strictEqual(lineFor('Dan').at, 0);
+    const got = phones.dan.latest().you.score - danAfterOne;
+    assert.ok(got >= 600 && got <= 1100, String(got));
+  });
+  check('a card in the wrong gap is lost, and so is the streak', () => {
+    assert.deepStrictEqual(lineFor('Sonia').years, [1990, 1990]);
+    assert.strictEqual(lineFor('Sonia').ok, false);
+    assert.strictEqual(lineFor('Sonia').at, null);
+    const v = phones.sonia.latest();
+    assert.strictEqual(v.correct, false);
+    assert.strictEqual(v.line.year, 1946);
+    assert.strictEqual(v.you.last.points, 0);
+    assert.strictEqual(v.you.last.streak, 0);
+  });
+
+  // Elf, 2003: Dan puts it last. Sonia does not answer, and the host moves on.
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(seats.dan, { action: 'answer', choice: 3 });
+  await wait(60);
+  await act(rTok, { action: 'next' });
+  await wait(100);
+  check('nobody is made to place a card', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.deepStrictEqual(lineFor('Dan').years, [1946, 1990, 1990, 2003]);
+    assert.strictEqual(lineFor('Sonia').ok, null);
+    assert.strictEqual(phones.sonia.latest().you.last.missed, true);
+    assert.strictEqual(phones.dan.latest().you.last.cards, 4);
+  });
+  await act(hTok, { action: 'menu' });
+  await act(hTok, { action: 'startRound', round: index });
+  await wait(100);
+  check('playing the round again starts everyone’s line afresh', () =>
+    assert.deepStrictEqual(telly.latest().line.players.map((p) => p.years), [[1990], [1990]]));
+  telly.close(); remote.close(); phones.dan.close(); phones.sonia.close();
+  })();
+
+  // --- tips and tricks: one list, for a page, the telly and the phones ------
+  await (async () => {
+  const tips = require('../public/tips.js');
+  const tipsPage = await get('/tips');
+  check('anyone can open the tips page', () => {
+    assert.strictEqual(tipsPage.status, 200);
+    assert.ok(/How to play/.test(tipsPage.raw));
+    assert.ok(/src="\/tips\.js"/.test(tipsPage.raw));
+  });
+  const tipsHome = await get('/');
+  check('the home page links to the tips', () => assert.ok(/href="\/tips"/.test(tipsHome.raw)));
+  check('every subject has a name, a lead and at least three tips', () => {
+    assert.ok(tips.sections.length >= 8);
+    const ids = new Set();
+    for (const s of tips.sections) {
+      assert.ok(/^[a-z]+$/.test(s.id) && !ids.has(s.id), s.id);
+      ids.add(s.id);
+      assert.ok(s.title && s.lead && s.tips.length >= 3, s.id);
+      for (const tip of s.tips) assert.strictEqual(tip.length, 2);
+    }
+  });
+  check('tips are short, and spell the name the new way', () => {
+    const all = [];
+    for (const s of tips.sections) { all.push(s.title, s.lead); for (const tip of s.tips) all.push(tip[0], tip[1]); }
+    for (const text of all) {
+      assert.ok(typeof text === 'string' && text.length >= 3 && text.length < 220, text);
+      assert.ok(!/[—–]|Quizmass\b/.test(text), text);
+    }
+    for (const list of [tips.telly, tips.phone]) {
+      assert.ok(list.length >= 5);
+      for (const text of list) assert.ok(text.length < 110 && !/[—–]/.test(text), text);
+    }
+  });
+  const tipsHost = await get('/host'), tipsPlay = await get('/play');
+  check('the telly lobby and the phones take turns through the short tips', () => {
+    assert.ok(/data-tips="telly"/.test(tipsHost.raw) && /src="\/tips\.js"/.test(tipsHost.raw));
+    assert.ok(/data-tips/.test(tipsPlay.raw) && /src="\/tips\.js"/.test(tipsPlay.raw));
+  });
+  check('the tips agree with the scoring', () => {
+    assert.strictEqual(app.BASE_POINTS, 500);
+    assert.strictEqual(app.SPEED_POINTS, 500);
+    assert.strictEqual(app.PACES.relaxed.question, 35);
+    assert.strictEqual(app.PACES.normal.question, 25);
+    assert.strictEqual(app.PACES.quick.question, 15);
+    assert.deepStrictEqual(app.INTRO_STEPS.map((s) => s.points), [1000, 800, 600, 400, 200]);
+    assert.deepStrictEqual([app.REVEAL_TOP, app.REVEAL_FLOOR, app.LINE_BONUS], [1000, 300, 100]);
+  });
   })();
 
   // --- open on my phone: a short-lived code from a signed-in screen ----------

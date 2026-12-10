@@ -22,6 +22,8 @@
   .badge .val { display: block; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.1; letter-spacing: .06em; }
 
   /* ---- lobby ---- */
+  .lobbytip { display: flex; align-items: baseline; gap: 12px; padding: 10px 16px; border-radius: var(--r-big); border: 2px dashed var(--plum-hi); color: var(--cream); font-weight: 600; min-height: 2.6em; }
+  .lobbytip .eyebrow { flex: none; }
   .lobby { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 22px; align-items: start; }
   .bigpin { font-family: var(--font-display); font-size: clamp(3.4rem, 12vw, 7rem); color: var(--cream); letter-spacing: .1em; line-height: 1.05; text-shadow: 4px 4px 0 var(--orange), 8px 8px 0 var(--rasp); }
   .joinrow { display: flex; align-items: center; gap: clamp(14px, 2vw, 24px); flex-wrap: wrap; }
@@ -78,6 +80,20 @@
   .opt .count { margin-left: auto; font-family: var(--font-display); font-weight: 400; font-variant-numeric: tabular-nums; font-size: 1.1em; }
   .opt.right { box-shadow: 0 0 0 4px var(--cream), 0 0 28px 6px rgba(255, 215, 122, .55); transform: scale(1.015); }
   .opt.faded { opacity: .3; }
+  /* ---- timeline: everyone's line of years ---- */
+  .lines { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .lines.few { grid-template-columns: 1fr; }
+  .lrow { display: flex; align-items: center; gap: 12px; padding: 7px 14px; min-width: 0; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid rgba(134, 207, 160, .4); }
+  .lrow .nm { flex: 0 0 5.2em; font-weight: 800; font-size: clamp(1rem, 1.5vw, 1.25rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow .n { margin-left: auto; color: var(--muted); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+  .lrow .mk { margin-left: auto; font-weight: 800; font-size: 1.4rem; line-height: 1; }
+  .lrow.hit { border-color: var(--holly-hi); }
+  .lrow.hit .mk { color: var(--holly-hi); }
+  .lrow.miss .mk { color: var(--orange); }
+  .lrow.none .mk { color: var(--muted); }
+  .lchips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+  .lchip { padding: 2px 9px; border-radius: 999px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); font-weight: 800; font-size: clamp(.85rem, 1.25vw, 1.1rem); }
+  .lchip.new { background: var(--holly); border-color: var(--holly-hi); color: var(--cream); box-shadow: 0 0 14px rgba(134, 207, 160, .6); animation: pop .35s ease; }
 
   /* A question with a picture or a video: the answers stand beside it, so
      the whole thing fits on the telly with nothing to scroll. */
@@ -525,6 +541,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="survey"><span>Top answers</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="intro"><span>Beat the intro</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="reveal"><span>Slow reveal</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="timeline"><span>Timeline</span></label>
             </div>
           </div>
           <div class="field" style="flex:1 1 100%">
@@ -616,6 +633,11 @@
             <input id="b-answer" type="text" maxlength="90" placeholder="Paris" autocomplete="off">
             <p class="muted small">It is shouted out, so there are no wrong answers to write. Only your own phone shows this, on the host remote.</p>
           </div>
+          <div class="field hidden" id="year-field">
+            <label for="y-year">The year</label>
+            <input id="y-year" type="text" inputmode="numeric" maxlength="4" placeholder="1984" autocomplete="off" style="max-width:9em">
+            <p class="muted small">Everyone slots the card into their own line of years, on their phone. The year stays off the telly until the reveal.</p>
+          </div>
           <div class="field hidden" id="survey-fields">
             <label>The board: three to eight answers, most popular first</label>
             <div class="brows" id="board-rows"></div>
@@ -673,6 +695,7 @@
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
+    <p class="lobbytip"><span class="eyebrow">Tip</span><span data-tips="telly"></span></p>
     <div>
       <div class="spread" style="margin-bottom:10px">
         <p class="eyebrow">Start a round</p>
@@ -747,6 +770,7 @@
       <p class="answernote hidden" id="answernote"></p>
       </div>
       <div class="options" id="options"></div>
+      <div class="lines hidden" id="lines"></div>
       <div class="timer" id="timer"></div>
     </div>
 
@@ -809,12 +833,13 @@
 <script src="/tiktok.js"></script>
 <script src="/ttt.js"></script>
 <script src="/sfx.js"></script>
+<script src="/tips.js"></script>
 <script>
 (function () {
   "use strict";
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
-  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal" };
+  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -1048,7 +1073,7 @@
       add(card, "span", "t", r.name);
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
-      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal" }[r.kind];
+      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline" }[r.kind];
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
       if (r.own) {
@@ -1058,6 +1083,7 @@
       }
       add(meta, "span", "", r.kind === "survey"
         ? r.questions + (r.questions === 1 ? " board" : " boards")
+        : r.kind === "timeline" ? r.questions + (r.questions === 1 ? " card" : " cards")
         : r.questions + (r.questions === 1 ? " question" : " questions"));
       if (r.played) {
         var done = document.createElement("span");
@@ -1086,7 +1112,7 @@
     var q = state.question;
     var revealed = state.stage === "reveal";
     el("play-round").textContent = state.round.name;
-    el("play-counter").textContent = "Question " + state.progress.n + " of " + state.progress.total;
+    el("play-counter").textContent = (state.round.kind === "timeline" ? "Card " : "Question ") + state.progress.n + " of " + state.progress.total;
     el("answered-n").textContent = state.answered;
     el("answered-of").textContent = state.playerCount;
 
@@ -1096,7 +1122,11 @@
 
     var kind = state.round.kind;
     var isTune = kind === "tune";
-    var isSong = kind === "song" && !!q.song;
+    var isLine = kind === "timeline";
+    // A timeline record plays unnamed when the telly has Spotify. Without
+    // it, the record's name is the card.
+    var mystery = isLine && !!q.song && QMSpotify.available() && QMSpotify.connected();
+    var isSong = (kind === "song" || mystery) && !!q.song;
     var isVideo = kind === "video" && !!q.video;
     var isLyric = kind === "lyric" && !!q.song;
     var isIntro = kind === "intro", isReveal = kind === "reveal";
@@ -1105,9 +1135,12 @@
     var isBuzz = kind === "buzz" || isIntro || isReveal;
     var b = state.buzz || { buzzed: null, out: [] };
     el("answered-n").parentNode.classList.toggle("hidden", isBuzz);
-    el("options").classList.toggle("hidden", isBuzz);
+    el("options").classList.toggle("hidden", isBuzz || isLine);
+    el("lines").classList.toggle("hidden", !isLine);
+    if (isLine) drawLines(revealed);
     el("buzzline").classList.toggle("hidden", !isBuzz);
-    el("bigans").classList.toggle("hidden", !(isBuzz && revealed));
+    el("bigans").classList.toggle("hidden", !((isBuzz || isLine) && revealed));
+    if (isLine) el("bigans").textContent = revealed ? state.answerText : "";
     el("buzzrow").classList.toggle("hidden", !isBuzz || (revealed && !isIntro));
     el("introbox").classList.toggle("hidden", !isIntro);
     el("worth").classList.toggle("hidden", !(isIntro || isReveal) || revealed);
@@ -1154,9 +1187,10 @@
     if (isReveal && isPhoto) clearing(q.image, revealed); else stopClearing();
     // The close-up pulls back to the whole photo once the answer is out.
     if (isPhoto && revealed) el("pimg").style.transform = "scale(1)";
-    el("firstline").classList.toggle("hidden", !firstWins);
+    el("firstline").classList.toggle("hidden", !firstWins && !(isLine && !revealed));
     el("firstline").classList.toggle("won", firstWins && revealed && !!state.winner);
-    el("firstline").textContent = !firstWins ? "" : !revealed ? "First right answer wins. One guess each."
+    el("firstline").textContent = isLine ? "Where does it go on your line? Before, after or in between."
+      : !firstWins ? "" : !revealed ? "First right answer wins. One guess each."
       : state.winner ? state.winner + " got it first!" : "Nobody got it.";
     if (isLyric) {
       el("btn-lon").classList.toggle("hidden", !revealed);
@@ -1168,12 +1202,12 @@
       if (revealed && !videoBusy) videoHint("Play on to see what happens next.");
     }
     if (isSong) {
-      el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed);
+      el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed && !isLine);
       if (revealed) songHint("It’s " + q.song.title + (q.song.artist ? " by " + q.song.artist : "") + ".");
     }
     el("qtext").classList.toggle("hidden", isTune);
     if (!isTune) {
-      el("qtext").textContent = q.text;
+      el("qtext").textContent = mystery && !revealed ? "When did this come out?" : q.text;
       el("qtext").classList.toggle("quote", !!q.quote);
     } else if (fresh) {
       Tunes.stop();
@@ -1207,12 +1241,28 @@
     if (revealed && isTune) el("tune-hint").textContent = "The answer is " + LETTERS[state.answer] + ".";
 
     el("btn-advance").textContent = revealed
-      ? (state.progress.n >= state.progress.total ? "Finish the round" : "Next question")
-      : isBuzz ? "Nobody knows: show the answer" : "Show the answer";
+      ? (state.progress.n >= state.progress.total ? "Finish the round" : isLine ? "Next card" : "Next question")
+      : isBuzz ? "Nobody knows: show the answer" : isLine ? "Show the year" : "Show the answer";
 
     el("timer").classList.toggle("hidden", revealed || !state.deadline);
     if (revealed || !state.deadline) stopClock();
     else startClock();
+  }
+
+  // Timeline: everyone's line of years is on show. At the reveal the card
+  // drops into the lines it fitted.
+  function drawLines(revealed) {
+    var box = el("lines"), players = (state.line && state.line.players) || [];
+    box.textContent = "";
+    box.classList.toggle("few", players.length < 4);
+    players.forEach(function (p) {
+      var row = add(box, "div", "lrow" + (!revealed ? "" : p.ok ? " hit" : p.ok === false ? " miss" : " none"), "");
+      add(row, "span", "nm", p.name);
+      var chips = add(row, "span", "lchips", "");
+      p.years.forEach(function (year, i) { add(chips, "span", "lchip tnum" + (revealed && p.at === i ? " new" : ""), String(year)); });
+      if (revealed) add(row, "span", "mk", p.ok ? "✓" : p.ok === false ? "✕" : "–");
+      else add(row, "span", "n tnum", p.years.length + (p.years.length === 1 ? " card" : " cards"));
+    });
   }
 
   // For a host with no phone to hand: who buzzed, and were they right?
@@ -1687,7 +1737,7 @@
       pick.className = "roundpick" + (i === openRound ? " on" : "");
       add(pick, "span", "t", r.name || "Untitled round");
       var n = r.questions.length;
-      add(pick, "span", "m", (r.kind === "survey" ? (n === 1 ? "1 board" : n + " boards") : n === 1 ? "1 question" : n + " questions") + " · " + (r.kind === "quiz" ? "" : KINDS[r.kind] + " · ") + (TOPICS[r.topic] || "Mixed"));
+      add(pick, "span", "m", (r.kind === "survey" ? (n === 1 ? "1 board" : n + " boards") : r.kind === "timeline" ? (n === 1 ? "1 card" : n + " cards") : n === 1 ? "1 question" : n + " questions") + " · " + (r.kind === "quiz" ? "" : KINDS[r.kind] + " · ") + (TOPICS[r.topic] || "Mixed"));
       pick.addEventListener("click", function () { openRound = i; drawEditor(); resetForm(); });
       list.appendChild(pick);
     });
@@ -1762,11 +1812,15 @@
     var intro = kind === "intro", reveal = kind === "reveal";
     var closeUp = reveal && radioValue("p-fx") === "zoom";
     var hair = kind === "hair", photo = kind === "photo" || hair || reveal;
-    el("song-fields").classList.toggle("hidden", !(song || lyric || intro));
+    var line = kind === "timeline";
+    el("song-fields").classList.toggle("hidden", !(song || lyric || intro || line));
+    el("year-field").classList.toggle("hidden", !line);
     el("s-stop-field").classList.toggle("hidden", !lyric);
     el("btn-s-answer").classList.toggle("hidden", !song);
     el("btn-s-test").textContent = lyric ? "Hear it" : "Hear 2 seconds";
-    el("s-help").textContent = lyric
+    el("s-help").textContent = line
+      ? "Optional, for a record: type the song and the telly plays it from Spotify without saying what it is. Leave it blank for a film, an event or anything else."
+      : lyric
       ? "Optional: to play the song up to the line, type it here and say where to start and stop. Leave it blank to just show the words."
       : intro ? "Type the song, and where its intro starts if that is not the very beginning. The telly plays 1 second, then 2, 4, 8 and 15. The less they hear, the more it is worth. The song is the answer."
       : "Type the song and Quizzmass finds it on Spotify when you play. The phones never see it.";
@@ -1786,9 +1840,10 @@
     var buzz = kind === "buzz" || reveal, survey = kind === "survey";
     el("buzz-fields").classList.toggle("hidden", !buzz);
     el("survey-fields").classList.toggle("hidden", !survey);
-    el("answers-field").classList.toggle("hidden", buzz || survey || intro);
-    el("q-label").textContent = lyric ? "The line, up to where they take over" : ASKS[kind] ? "Question (optional)" : "Question";
-    el("q-text").placeholder = lyric ? "“Daisy, Daisy, give me your answer, do…”"
+    el("answers-field").classList.toggle("hidden", buzz || survey || intro || line);
+    el("q-label").textContent = line ? "What is it? (leave blank for a record)" : lyric ? "The line, up to where they take over" : ASKS[kind] ? "Question (optional)" : "Question";
+    el("q-text").placeholder = line ? "The year we moved to this house"
+      : lyric ? "“Daisy, Daisy, give me your answer, do…”"
       : survey ? "Name something Dad says every Christmas"
       : buzz ? "Which year did we all go to Cornwall?"
       : ASKS[kind] || "Which film do we watch every Christmas Eve?";
@@ -2242,10 +2297,11 @@
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
     for (var k = 0; k < 8; k++) { el("bt-" + k).value = ""; el("bp-" + k).value = ""; }
     el("b-answer").value = "";
+    el("y-year").value = "";
     pickRadio("q-right", null);
     el("q-error").classList.add("hidden");
-    el("qform-title").textContent = current().kind === "survey" ? "Add a board" : "Add a question";
-    el("btn-q-save").textContent = current().kind === "survey" ? "Add the board" : "Add the question";
+    el("qform-title").textContent = current().kind === "survey" ? "Add a board" : current().kind === "timeline" ? "Add a card" : "Add a question";
+    el("btn-q-save").textContent = current().kind === "survey" ? "Add the board" : current().kind === "timeline" ? "Add the card" : "Add the question";
     el("btn-q-cancel").textContent = "Clear";
     drawEditor();
   }
@@ -2271,7 +2327,8 @@
     el("s-status").textContent = "";
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     var kind = current().kind;
-    var spoken = kind === "buzz" || kind === "intro" || kind === "reveal";
+    var spoken = kind === "buzz" || kind === "intro" || kind === "reveal" || kind === "timeline";
+    el("y-year").value = q.year || "";
     for (var i = 0; i < 4; i++) el("ans-" + i).value = (!spoken && q.a && q.a[i]) || "";
     for (var k = 0; k < 8; k++) {
       el("bt-" + k).value = q.board && q.board[k] ? q.board[k].t : "";
@@ -2280,7 +2337,7 @@
     el("b-answer").value = spoken && q.a ? q.a[0] : "";
     pickRadio("q-right", q.board ? null : String(q.c));
     el("q-error").classList.add("hidden");
-    el("qform-title").textContent = (kind === "survey" ? "Edit board " : "Edit question ") + (index + 1);
+    el("qform-title").textContent = (kind === "survey" ? "Edit board " : kind === "timeline" ? "Edit card " : "Edit question ") + (index + 1);
     el("btn-q-save").textContent = "Save the changes";
     el("btn-q-cancel").textContent = "Cancel";
     drawEditor();
@@ -2299,7 +2356,7 @@
     var kind = current().kind;
     var song = null;
     if (kind === "lyric" && !text) return problem("Type the line they have to finish.");
-    if (kind === "song" || kind === "intro" || (kind === "lyric" && el("s-title").value.trim())) {
+    if (kind === "song" || kind === "intro" || ((kind === "lyric" || kind === "timeline") && el("s-title").value.trim())) {
       var title = el("s-title").value.trim();
       if (!title) return problem("Type the song’s title, so Spotify can find it.");
       var start = parseClock(el("s-start").value);
@@ -2313,7 +2370,7 @@
         if (stop - start > 60) return problem("That plays for more than a minute. Start it nearer the line.");
         song.stop = stop;
       }
-      if (!text) text = ASKS[kind] || ASKS.song;
+      if (!text) text = kind === "timeline" ? song.title + (song.artist ? ", " + song.artist : "") : ASKS[kind] || ASKS.song;
     }
     var image = null;
     if (kind === "photo" || kind === "hair" || kind === "reveal") {
@@ -2342,9 +2399,13 @@
       }
       if (!text) text = ASKS.video;
     }
-    if (!text) return problem("Write the question first.");
+    if (!text) return problem(kind === "timeline" ? "Say what it is, or name a song." : "Write the question first.");
     var question;
-    if (kind === "survey") {
+    if (kind === "timeline") {
+      var typed = el("y-year").value.trim(), year = Number(typed);
+      if (!/^\d{4}$/.test(typed) || year < 1000 || year > 2100) return problem("Type the year, like 1984.");
+      question = { q: text, year: year, a: [String(year)], c: 0 };
+    } else if (kind === "survey") {
       var boardRows = readBoard();
       if (boardRows.error) return problem(boardRows.error);
       boardRows.rows.sort(function (x, y) { return y.p - x.p; });

@@ -98,7 +98,7 @@
   "use strict";
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
-  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal" };
+  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -217,7 +217,8 @@
   function question(main) {
     var q = state.question, revealed = state.stage === "reveal", secret = state.secret || {};
     var card = node("div", "panel");
-    card.appendChild(progress("Question"));
+    var line = state.round.kind === "timeline";
+    card.appendChild(progress(line ? "Card" : "Question"));
     if (state.round.kind !== "tune") card.appendChild(node("p", "qtext", q.text));
     var opts = node("div", "opts");
     q.options.forEach(function (text, i) {
@@ -227,19 +228,23 @@
       if (revealed && state.tally) row.appendChild(node("span", "n", String(state.tally[i])));
       opts.appendChild(row);
     });
-    card.appendChild(opts);
-    card.appendChild(node("p", "muted small", "Only you can see which is right. " + state.answered + " of " + state.playerCount + " have answered."));
-    if (secret.note) card.appendChild(node("p", "muted small", secret.note));
+    if (!line) card.appendChild(opts);
+    card.appendChild(node("p", "muted small", line
+      ? "Everyone slots it into their own line of years. " + state.answered + " of " + state.playerCount + " have placed it."
+      : "Only you can see which is right. " + state.answered + " of " + state.playerCount + " have answered."));
+    if (secret.note && !line) card.appendChild(node("p", "muted small", secret.note));
     main.appendChild(card);
+    if (line) main.appendChild(secretBox("The year (only you can see this)", secret.answerText, secret.note));
 
     // The sound and pictures come from the telly, so these press its buttons.
     var kind = state.round.kind, row;
     if (kind === "tune") main.appendChild(cue("Play the tune on the telly", "tune", "big"));
-    if (kind === "song" && q.song) {
+    if ((kind === "song" || kind === "timeline") && q.song) {
       row = node("div", "grid3");
       row.appendChild(cue("1 second", "song:1000")); row.appendChild(cue("2 seconds", "song:2000")); row.appendChild(cue("5 seconds", "song:5000"));
       main.appendChild(row);
-      if (revealed) main.appendChild(cue("Play more of it", "song:20000"));
+      if (revealed || kind === "timeline") main.appendChild(cue("Play more of it", "song:20000"));
+      if (kind === "timeline") main.appendChild(node("p", "muted small", "These play on the telly once Spotify is connected there. Without it, the telly shows the card’s name instead."));
     }
     if (kind === "video" && q.video) {
       main.appendChild(cue(revealed ? "Play the clip again" : "Play the clip on the telly", "vplay", "big"));
@@ -249,7 +254,7 @@
       main.appendChild(cue("Play the song on the telly", "lplay", "big"));
       if (revealed) main.appendChild(cue("Hear what comes next", "lon"));
     }
-    main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel("question") : "Show the answer"));
+    main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel(line ? "card" : "question") : line ? "Show the year" : "Show the answer"));
     main.appendChild(endRound());
   }
 
@@ -463,7 +468,7 @@
         act({ action: "startRound", round: r.index });
       });
       b.appendChild(node("span", "t", r.name));
-      b.appendChild(node("span", "m", [STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : " question") + (r.questions === 1 ? "" : "s"), r.played ? "played" : ""].filter(Boolean).join(" · ")));
+      b.appendChild(node("span", "m", [STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s"), r.played ? "played" : ""].filter(Boolean).join(" · ")));
       pick.appendChild(b);
     });
     main.appendChild(pick);

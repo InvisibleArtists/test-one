@@ -23,6 +23,7 @@ const QRCode = require('qrcode');
 const BASE_QUIZ = require('./data/questions.js');
 const MORE_QUIZ = require('./data/general.js');
 const HOSTED_QUIZ = require('./data/hosted.js');
+const TIMELINE_QUIZ = require('./data/timeline.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 const { makeStore } = require('./store.js');
 
@@ -77,11 +78,12 @@ const GAME_TYPES = [
 //   survey a board of top answers, played in two teams
 //   intro  beat the intro: a song a little at a time, worth less the more you hear
 //   reveal a photo that starts out blurred or close up and slowly clears
-const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal'];
+//   timeline  a card with a year, slotted into your own line of years
+const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline'];
 const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed'];
 const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
 const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
-const LISTENING = ['tune', 'song', 'video', 'lyric'];
+const LISTENING = ['tune', 'song', 'video', 'lyric', 'timeline'];   // rounds that get the longer clock
 const FIRST_WINS = ['hair'];
 // Rounds the host runs by hand, from the remote on their phone: no clock,
 // no letters to tap, and the answers are said out loud.
@@ -96,6 +98,9 @@ const INTRO_STEPS = [
 ];
 // Slow reveal: worth this while it is a blur, falling to this once it is clear.
 const REVEAL_TOP = 1000, REVEAL_FLOOR = 300;
+// Timeline: a card that lands is worth this much more for every card already
+// on your line, because the gaps it has to fit keep getting smaller.
+const LINE_BONUS = 100, LINE_BONUS_MAX = 500;
 const TEAM_NAMES = { a: 'Holly', b: 'Ivy' };
 const SURVEY_SCALE = 10;        // a board's points, times this, for each of the winning team
 const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and crosses
@@ -114,7 +119,7 @@ function shapeOf(round) {
 
 const QUIZ = {
   tunes: Object.assign({}, BASE_QUIZ.tunes, HOSTED_QUIZ.tunes),
-  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds).map((r) => {
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
@@ -443,7 +448,7 @@ function tidyBank(input) {
       let song = null;
       // A song round must name its song. A lyric round may, to play the
       // lead-in from Spotify, and then says where the lead-in stops.
-      if (kind === 'song' || kind === 'intro' || (kind === 'lyric' && item.song && clean(item.song.title, 120))) {
+      if (kind === 'song' || kind === 'intro' || ((kind === 'lyric' || kind === 'timeline') && item.song && clean(item.song.title, 120))) {
         const s = item.song || {};
         const title = clean(s.title, 120);
         if (!title) return { error: where + ' needs the song’s title, so Spotify can find it.' };
@@ -487,6 +492,19 @@ function tidyBank(input) {
           image.y = Number.isFinite(y) ? unit(y) : 0.25;
           image.zoom = Number.isFinite(zoom) ? Math.round(Math.min(8, Math.max(1.5, zoom)) * 10) / 10 : 4;
         }
+      }
+      if (kind === 'timeline') {
+        // A card: what it is, and its year. The year is the answer.
+        const year = Math.round(Number(item.year));
+        if (!Number.isInteger(year) || year < 1000 || year > 2100) return { error: where + ' needs its year, like 1984.' };
+        const what = clean(item.q, BANK_LIMITS.q) || (song ? clean(song.title + (song.artist ? ', ' + song.artist : ''), BANK_LIMITS.q) : '');
+        if (!what) return { error: where + ' needs to say what it is.' };
+        const card = { q: what, year, a: [String(year)], c: 0 };
+        const cardNote = clean(item.note, BANK_LIMITS.note);
+        if (cardNote) card.note = cardNote;
+        if (song) card.song = song;
+        questions.push(card);
+        continue;
       }
       if (kind === 'survey') {
         // A board: a question and three to eight answers with points.
@@ -996,7 +1014,7 @@ function hostView(game) {
     view.question = {
       text: question.q,
       // A buzzer question's one "option" is its answer, so it is not sent.
-      options: hosted ? [] : question.a,
+      options: hosted || round.kind === 'timeline' ? [] : question.a,
       tune: question.tune || null,
       song: question.song || null,
       video: question.video || null,
@@ -1015,9 +1033,15 @@ function hostView(game) {
     if (round.kind === 'survey') view.survey = surveyView(game, question, false);
     if (round.kind === 'intro') view.intro = introView(game);
     if (round.kind === 'reveal') view.reveal = revealView(game);
+    if (round.kind === 'timeline') {
+      view.line = { anchor: game.anchor, players: linesView(game, game.stage === 'reveal') };
+      if (game.stage === 'reveal') { view.line.year = question.year; view.answerText = String(question.year); }
+    }
     if (game.stage === 'reveal') {
       view.note = question.note || '';
-      if (BUZZED.includes(round.kind)) {
+      if (round.kind === 'timeline') {
+        // The year is the answer, and it is up with the lines already.
+      } else if (BUZZED.includes(round.kind)) {
         view.answerText = question.a[0];
         view.winner = nameOf(game, game.winner);
       } else if (round.kind !== 'survey') {
@@ -1046,6 +1070,36 @@ function remoteView(game) {
     }
   }
   return view;
+}
+
+/* Timeline rounds. Everyone has a line of years, starting with the same
+ * one. A card fits a gap if its year is no earlier than the year before the
+ * gap and no later than the year after it, so two cards from the same year
+ * may go either way round. */
+function anchorFor(round) {
+  const years = round.questions.map((q) => q.year).filter(Number.isInteger).sort((a, b) => a - b);
+  if (!years.length) return 2000;
+  // The middle year of the round, tidied to a five, so the first card is a fair toss-up.
+  return Math.round(years[Math.floor(years.length / 2)] / 5) * 5;
+}
+function lineOf(game, playerToken) {
+  if (!game.lines) game.lines = new Map();
+  if (!game.lines.has(playerToken)) game.lines.set(playerToken, [game.anchor]);
+  return game.lines.get(playerToken);
+}
+function fitsLine(line, slot, year) {
+  const before = slot > 0 ? line[slot - 1] : -Infinity;
+  const after = slot < line.length ? line[slot] : Infinity;
+  return before <= year && year <= after;
+}
+// Everyone's lines, for the telly: they are no secret.
+function linesView(game, revealed) {
+  return leaderboard(game).map((p) => {
+    const playerToken = [...game.players.keys()].find((t) => game.players.get(t).id === p.id);
+    const placed = revealed && game.placed ? game.placed.get(playerToken) : null;
+    return { id: p.id, name: p.name, years: lineOf(game, playerToken).slice(), at: placed && placed.ok ? placed.slot : null,
+      ok: revealed ? (placed ? placed.ok : null) : undefined };
+  });
 }
 
 function tally(game, question) {
@@ -1080,7 +1134,10 @@ function playerView(game, playerToken) {
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
     const hosted = HOSTED.includes(round.kind);
     // Deliberately no question text and no options: the phone is a buzzer.
-    view.optionCount = hosted ? 0 : question.a.length;
+    const timeline = round.kind === 'timeline';
+    view.optionCount = hosted ? 0 : timeline ? lineOf(game, playerToken).length + 1 : question.a.length;
+    // Your own line of years. Still no word of what the card is.
+    if (timeline) view.line = { anchor: game.anchor, years: lineOf(game, playerToken).slice() };
     view.deadline = game.limitMs ? game.askedAt + game.limitMs : null;
     view.limitMs = game.limitMs;
     const mineAnswer = game.answers.get(playerToken);
@@ -1097,7 +1154,14 @@ function playerView(game, playerToken) {
       };
     }
     if (round.kind === 'intro') view.intro = { step: game.intro.step, worth: introView(game).worth };
-    if (game.stage === 'reveal') {
+    if (game.stage === 'reveal' && timeline) {
+      // Up on the telly by now, so the phone may know what it was.
+      const placed = game.placed ? game.placed.get(playerToken) : null;
+      view.line.year = question.year;
+      view.line.text = question.q;
+      view.line.at = placed && placed.ok ? placed.slot : null;
+      view.correct = !!(placed && placed.ok);
+    } else if (game.stage === 'reveal') {
       if (BUZZED.includes(round.kind)) {
         // Said out loud and up on the telly by now, so the phone may know.
         view.answerText = question.a[0];
@@ -1310,6 +1374,12 @@ function askQuestion(game) {
   game.sv = null;
   game.intro = null;
   game.rv = null;
+  game.placed = new Map();
+  // A timeline round starts everyone off with the same single year.
+  if (round.kind === 'timeline' && (game.questionIndex === 0 || !game.lines)) {
+    game.lines = new Map();
+    game.anchor = anchorFor(round);
+  }
   game.askedAt = Date.now();
   for (const p of game.players.values()) p.last = null;
   if (HOSTED.includes(round.kind)) {
@@ -1463,6 +1533,25 @@ function revealAnswer(game) {
         player.score += points;
         player.streak += 1;
         player.last = { correct: true, points, streak: player.streak, first: true };
+      } else {
+        player.streak = 0;
+        player.last = { correct: false, points: 0, streak: 0 };
+      }
+    } else if (kind === 'timeline') {
+      // In the right gap, the card joins your line, and it is worth more
+      // the longer your line already was.
+      const line = lineOf(game, playerToken);
+      const ok = fitsLine(line, answer.choice, question.year);
+      game.placed.set(playerToken, { slot: answer.choice, ok });
+      if (ok) {
+        const elapsed = Math.max(0, answer.at - game.askedAt);
+        const remaining = Math.max(0, 1 - elapsed / game.limitMs);
+        const bonus = Math.min(LINE_BONUS_MAX, LINE_BONUS * (line.length - 1));
+        const points = BASE_POINTS + Math.round(SPEED_POINTS * remaining) + bonus;
+        line.splice(answer.choice, 0, question.year);
+        player.score += points;
+        player.streak += 1;
+        player.last = { correct: true, points, streak: player.streak, cards: line.length };
       } else {
         player.streak = 0;
         player.last = { correct: false, points: 0, streak: 0 };
@@ -1672,8 +1761,10 @@ function playerAnswer(game, playerToken, body) {
   if (game.answers.has(playerToken)) return { error: 'You have already answered.' };
   const question = currentQuestion(game);
   const choice = Number(body.choice);
-  if (!question || !Number.isInteger(choice) || choice < 0 || choice >= question.a.length) {
-    return { error: 'That is not one of the options.' };
+  const timeline = (currentRound(game) || {}).kind === 'timeline';
+  const options = !question ? 0 : timeline ? lineOf(game, playerToken).length + 1 : question.a.length;
+  if (!question || !Number.isInteger(choice) || choice < 0 || choice >= options) {
+    return { error: timeline ? 'That is not a gap on your line.' : 'That is not one of the options.' };
   }
   const at = Date.now();
   if (at > game.askedAt + game.limitMs + 1500) return { error: 'Time is up.' };
@@ -1781,6 +1872,7 @@ const PAGES = {
   '/remote': 'remote.html',
   '/santa': 'santa.html',
   '/people': 'people.html',
+  '/tips': 'tips.html',
   '/spotify/callback': 'spotify-callback.html'
 };
 
@@ -2444,4 +2536,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, ready, store, games, clock, home, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to play · Quizzmass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  html { scroll-behavior: smooth; }
+  .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 20px; max-width: 720px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 40px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar .wordmark h1 { font-size: 1.9rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
+  .title { font-family: var(--font-display); font-size: clamp(2rem, 9vw, 3rem); text-align: center; line-height: 1.05; text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .jump a { text-decoration: none; }
+  .tipcard { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 14px; }
+  .tipcard h2 { font-size: 1.45rem; }
+  .tiplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .tiplist li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; line-height: 1.45; }
+  .tiplist .n { width: 26px; height: 26px; border-radius: 50%; background: var(--plum, #5b2a52); color: var(--cream); font-weight: 800; font-size: .8rem; display: grid; place-items: center; }
+  .tiplist b { color: var(--cream); display: block; }
+  .tiplist span.t { color: var(--muted); }
+  .top { align-self: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="wordmark"><h1>Quizzmass</h1></div>
+    <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
+  </div>
+  <p class="title" id="top">How to play</p>
+  <p class="muted center" style="text-align:center">Tips and tricks for writing, hosting and playing. Tap a subject to jump to it.</p>
+  <nav class="jump" id="jump" aria-label="Subjects"></nav>
+  <div id="sections" style="display:flex;flex-direction:column;gap:20px"></div>
+  <a class="btn-ghost small top" href="#top" style="text-decoration:none">Back to the top</a>
+</div>
+<script src="/tips.js"></script>
+<script>
+(function () {
+  "use strict";
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  var jump = document.getElementById("jump"), out = document.getElementById("sections");
+  QMTips.sections.forEach(function (s) {
+    var a = node("a", "lozenge", s.title);
+    a.href = "#" + s.id;
+    jump.appendChild(a);
+
+    var card = node("section", "card tipcard");
+    card.id = s.id;
+    card.appendChild(node("h2", "", s.title));
+    card.appendChild(node("p", "muted", s.lead));
+    var list = node("ol", "tiplist");
+    s.tips.forEach(function (tip, i) {
+      var li = node("li");
+      li.appendChild(node("span", "n tnum", String(i + 1)));
+      var body = node("div");
+      body.appendChild(node("b", "", tip[0]));
+      body.appendChild(node("span", "t", tip[1]));
+      li.appendChild(body);
+      list.appendChild(li);
+    });
+    card.appendChild(list);
+    out.appendChild(card);
+  });
+}());
+</script>
+</body>
+</html>

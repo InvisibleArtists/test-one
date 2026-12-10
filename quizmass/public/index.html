@@ -57,6 +57,9 @@
 
   .qr { width: min(260px, 70vw); aspect-ratio: 1; margin: 6px auto 0; border-radius: 18px; background: var(--cream); padding: 8px; display: block; }
   .center { text-align: center; }
+  .tipslink { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: var(--r-big); border: 2px dashed var(--plum-hi); text-decoration: none; color: var(--cream); text-align: center; }
+  .tipslink .t { font-weight: 800; }
+  .tipslink .d { color: var(--muted); font-size: .88rem; }
   .foot { display: flex; justify-content: center; gap: 18px; margin-top: auto; padding-top: 8px; }
   @media (max-width: 380px) { .tiles { grid-template-columns: 1fr; } }
 </style>
@@ -93,6 +96,7 @@
       <p class="muted" id="organiser-text">Sign in with your PIN.</p>
       <div id="organiser-form"></div>
     </div>
+    <p class="center small"><a href="/tips" style="color:var(--label);font-weight:700">How to play: tips and tricks</a></p>
     <div class="card stack center" id="pair-card">
       <h2 id="pair-title">On the telly or a laptop?</h2>
       <p class="muted" id="pair-text">Scan this with a phone that is already signed in, and say yes.</p>
@@ -138,6 +142,8 @@
       <a class="tile" href="/santa"><span class="t">Secret Santa</span><span class="d" id="santa-note">Who are you buying for?</span><span class="flag hidden" id="santa-flag">Ready to unwrap</span></a>
       <a class="tile hidden" href="/people" id="people-tile"><span class="t">Everyone’s codes</span><span class="d">Who has signed in, and a code for each person.</span></a>
     </div>
+
+    <a class="tipslink" href="/tips"><span class="t">How to play</span><span class="d">Tips and tricks for writing, hosting and playing.</span></a>
 
     <div class="foot">
       <button class="btn phonebtn" id="btn-phone" type="button">Open on my phone</button>
