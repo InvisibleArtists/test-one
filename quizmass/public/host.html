@@ -298,6 +298,32 @@
   .clearbar { width: min(100%, 460px); height: 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
   .clearbar i { display: block; height: 100%; width: 0; background: var(--teal-hi); }
   .firstline { font-weight: 800; color: var(--muted); text-align: center; }
+  /* ---- the party rounds ---- */
+  .qtext.emoji { font-family: inherit; font-size: clamp(3.2rem, 10vw, 7rem); letter-spacing: .1em; line-height: 1.15; max-width: none; }
+  .party { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .party.one { grid-template-columns: 1fr; max-width: 46rem; width: 100%; margin: 0 auto; }
+  .prow { display: flex; align-items: center; gap: 12px; padding: 9px 16px; min-width: 0; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid rgba(134, 207, 160, .4); }
+  .prow .nm { font-weight: 800; font-size: clamp(1.05rem, 1.7vw, 1.4rem); min-width: 0; overflow-wrap: anywhere; }
+  .prow .sub { display: block; color: var(--muted); font-weight: 700; font-size: clamp(.85rem, 1.2vw, 1rem); margin-top: 2px; }
+  .prow .txt { flex: 1; min-width: 0; }
+  .prow .big { margin-left: auto; font-family: var(--font-display); font-size: clamp(1.3rem, 2.4vw, 2rem); line-height: 1; white-space: nowrap; color: var(--cream); }
+  .prow .pts { margin-left: auto; font-weight: 800; white-space: nowrap; color: var(--holly-hi); }
+  .prow .pts.down { color: var(--orange); }
+  .prow .big + .pts { margin-left: 0; }
+  .prow.top { border-color: var(--bulb); box-shadow: 0 0 0 2px var(--bulb), 0 0 22px 4px rgba(255, 215, 122, .4); }
+  .prow.dim { opacity: .62; }
+  .prow .num { flex: 0 0 auto; width: 1.9em; height: 1.9em; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--plum, #5b2a4e); color: var(--cream); }
+  /* With a board of who said what, the question steps back to make room. */
+  .qbody.board .screen { flex: 0 1 auto; min-height: 0; padding: 12px 30px; gap: 4px; }
+  .qbody.board .spark { display: none; }
+  .qbody.board .qtext { font-size: clamp(1.15rem, 2.1vw, 1.7rem); max-width: 52ch; }
+  .qbody.board .bigans { font-size: clamp(1.4rem, 2.8vw, 2.1rem); }
+  .qbody.board .answernote { font-size: 1rem; }
+  .qbody.board .options { gap: 8px 14px; }
+  .qbody.board .opt { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
+  .qbody.board .prow { padding: 6px 16px; }
+  .pchips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .pchips span { padding: 6px 16px; border-radius: 999px; font-weight: 800; background: rgba(26, 13, 8, .86); border: 2px solid rgba(134, 207, 160, .4); }
   .firstline.won { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.4rem, 3vw, 2.2rem); color: var(--bulb); }
   .pedit { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
   .pedit .pframe { width: min(100%, calc(240px * var(--ratio)), 420px); border-radius: 14px; box-shadow: 0 0 0 2px var(--line); }
@@ -555,6 +581,12 @@
               <label class="choice"><input type="radio" name="round-kind" value="intro"><span>Beat the intro</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="reveal"><span>Slow reveal</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="timeline"><span>Timeline</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="emoji"><span>Emojis</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="closest"><span>Closest wins</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="likely"><span>Most likely to</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="bluff"><span>Bluff</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="charades"><span>Charades</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="wager"><span>Double or nothing</span></label>
             </div>
           </div>
           <div class="field" style="flex:1 1 100%">
@@ -667,7 +699,25 @@
           <div class="field hidden" id="buzz-fields">
             <label for="b-answer">The answer</label>
             <input id="b-answer" type="text" maxlength="90" placeholder="Paris" autocomplete="off">
-            <p class="muted small">It is shouted out, so there are no wrong answers to write. Only your own phone shows this, on the host remote.</p>
+            <p class="muted small" id="b-help">It is shouted out, so there are no wrong answers to write. Only your own phone shows this, on the host remote.</p>
+          </div>
+          <div class="field hidden" id="lie-fields">
+            <label for="d-0">Two fakes of your own (optional)</label>
+            <input id="d-0" type="text" maxlength="90" placeholder="A small Tudor biscuit" autocomplete="off">
+            <input id="d-1" type="text" maxlength="90" placeholder="The knot at the end of a thread" autocomplete="off" style="margin-top:8px">
+            <p class="muted small">Everyone writes a fake on their phone. Yours only go in to make the list up to four when few are playing.</p>
+          </div>
+          <div class="field hidden" id="num-fields">
+            <label for="n-answer">The answer, as a number</label>
+            <div class="row" style="gap:10px;align-items:center">
+              <input id="n-answer" type="text" inputmode="numeric" maxlength="11" placeholder="364" autocomplete="off" style="max-width:9em">
+              <input id="n-unit" type="text" maxlength="20" placeholder="gifts (optional)" autocomplete="off" aria-label="What it is counted in (optional)" style="max-width:14em">
+            </div>
+            <p class="muted small">Everyone types a guess on their phone. The nearest scores 1000, the next 600, the next 300, and a guess that is spot on gets 250 more.</p>
+          </div>
+          <div class="field hidden" id="hint-field">
+            <label for="h-hint" id="h-label">The clue everyone is told (optional)</label>
+            <input id="h-hint" type="text" maxlength="40" placeholder="A film" autocomplete="off">
           </div>
           <div class="field hidden" id="year-field">
             <label for="y-year">The year</label>
@@ -807,6 +857,7 @@
       </div>
       <div class="options" id="options"></div>
       <div class="lines hidden" id="lines"></div>
+      <div class="party hidden" id="party"></div>
       <div class="timer" id="timer"></div>
     </div>
 
@@ -877,7 +928,8 @@
   "use strict";
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
-  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline" };
+  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -1112,7 +1164,8 @@
       add(card, "span", "t", r.name);
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
-      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline" }[r.kind];
+      var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
+        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
       if (r.own) {
@@ -1153,7 +1206,7 @@
     QMIcons.label(el("play-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
     el("play-counter").textContent = (state.round.kind === "timeline" ? "Card " : "Question ") + state.progress.n + " of " + state.progress.total;
     el("answered-n").textContent = state.answered;
-    el("answered-of").textContent = state.playerCount;
+    el("answered-of").textContent = state.expected != null ? state.expected : state.playerCount;
 
     var key = state.round.name + "|" + state.progress.n;
     var fresh = key !== lastQuestionKey;
@@ -1173,14 +1226,15 @@
     var firstWins = !!state.round.firstWins;
     var isBuzz = kind === "buzz" || isIntro || isReveal;
     var b = state.buzz || { buzzed: null, out: [] };
-    el("answered-n").parentNode.classList.toggle("hidden", isBuzz);
+    var party = state.party || null;
+    el("answered-n").parentNode.classList.toggle("hidden", isBuzz || kind === "charades");
     el("options").classList.toggle("hidden", isBuzz || isLine);
     el("lines").classList.toggle("hidden", !isLine);
     if (isLine) drawLines(revealed);
     el("buzzline").classList.toggle("hidden", !isBuzz);
     el("bigans").classList.toggle("hidden", !((isBuzz || isLine) && revealed));
     if (isLine) el("bigans").textContent = revealed ? state.answerText : "";
-    el("buzzrow").classList.toggle("hidden", !isBuzz || (revealed && !isIntro));
+    el("buzzrow").classList.toggle("hidden", (!isBuzz || (revealed && !isIntro)) && !(party && (kind === "charades" || kind === "santa")));
     el("introbox").classList.toggle("hidden", !isIntro);
     el("worth").classList.toggle("hidden", !(isIntro || isReveal) || revealed);
     el("clearbar").classList.toggle("hidden", !isReveal || revealed);
@@ -1248,6 +1302,7 @@
     if (!isTune) {
       el("qtext").textContent = mystery && !revealed ? "When did this come out?" : q.text;
       el("qtext").classList.toggle("quote", !!q.quote);
+      el("qtext").classList.toggle("emoji", kind === "emoji");
     } else if (fresh) {
       Tunes.stop();
       el("tune-hint").textContent = "Press play. As many times as you like.";
@@ -1282,10 +1337,150 @@
     el("btn-advance").textContent = revealed
       ? (state.progress.n >= state.progress.total ? "Finish the round" : isLine ? "Next card" : "Next question")
       : isBuzz ? "Nobody knows: show the answer" : isLine ? "Show the year" : "Show the answer";
+    if (party) drawParty(kind, party, q, revealed);
+    else { el("party").classList.add("hidden"); el("party").parentNode.classList.remove("board"); }
 
     el("timer").classList.toggle("hidden", revealed || !state.deadline);
     if (revealed || !state.deadline) stopClock();
     else startClock();
+  }
+
+  // The party rounds. Each has a line of help under the question, and most
+  // have a board of who said what once the answer is out.
+  function drawParty(kind, party, q, revealed) {
+    var box = el("party"), help = "", text = q.text, row;
+    box.textContent = "";
+    box.className = "party";
+    var line = function (cls, name, sub) {
+      var node = add(box, "div", "prow" + (cls ? " " + cls : ""), "");
+      var txt = add(node, "span", "txt", "");
+      add(txt, "span", "nm", name);
+      if (sub) add(txt, "span", "sub", sub);
+      return node;
+    };
+    var points = function (node, n) {
+      add(node, "span", "pts" + (n < 0 ? " down" : ""), n > 0 ? "+" + n : n < 0 ? "−" + (-n) : "0");
+    };
+    var list = function (names) { return names.join(", "); };
+
+    if (kind === "closest") {
+      help = revealed ? "" : "Type your best guess on your phone. The nearest takes the points.";
+      if (revealed) {
+        if (!party.guesses.length) help = "Nobody had a guess.";
+        party.guesses.forEach(function (g, i) {
+          row = line(g.off === party.guesses[0].off ? "top" : "", g.name, g.off === 0 ? "Spot on!" : "Out by " + g.off);
+          add(row, "span", "big", String(g.guess));
+          points(row, g.points);
+        });
+      }
+    } else if (kind === "likely") {
+      if (!revealed) {
+        help = "Vote on your phone. You score if the room agrees with you.";
+        var chips = add(box, "div", "pchips", "");
+        party.names.forEach(function (n) { add(chips, "span", "", n); });
+      } else {
+        var tops = party.rows.filter(function (r) { return r.top; }).map(function (r) { return r.name; });
+        help = tops.length ? "The room says: " + list(tops) + "." : "The room could not agree. No points this time.";
+        party.rows.forEach(function (r) {
+          if (!r.votes) return;
+          row = line(r.top ? "top" : "", r.name, "Voted for by " + list(r.voters));
+          add(row, "span", "big", r.votes + (r.votes === 1 ? " vote" : " votes"));
+        });
+      }
+    } else if (kind === "bluff") {
+      // One column reads best, until there are too many to fit.
+      if (!party.options || party.options.length <= 4) box.classList.add("one");
+      if (party.phase === "write") help = "Nobody knows this. Write a fake answer on your phone, and make it believable.";
+      else if (!revealed) {
+        help = "One of these is real. Pick it on your phone.";
+        party.options.forEach(function (o, i) { row = line("", o.text, ""); row.insertBefore(add(row, "span", "num", String(i + 1)), row.firstChild); });
+      } else {
+        party.options.forEach(function (o, i) {
+          var who = o.truth ? "The real answer" : o.house ? "A fake of the house’s" : "A fake by " + list(o.by);
+          var took = o.picked.length ? (o.truth ? ". Spotted by " : ". Fooled ") + list(o.picked) : o.truth ? ". Nobody spotted it" : "";
+          row = line(o.truth ? "top" : o.picked.length ? "" : "dim", o.text, who + took);
+          row.insertBefore(add(row, "span", "num", String(i + 1)), row.firstChild);
+        });
+      }
+    } else if (kind === "charades") {
+      var actor = party.actor ? party.actor.name : "";
+      if (!revealed) {
+        text = actor ? actor + " is acting" : "Nobody to act this one";
+        help = "No talking! " + (party.hint ? "The clue: " + party.hint + ". " : "") + "Shout it out when you know.";
+      } else {
+        text = state.winner ? state.winner + " got it!" : "Time’s up";
+        help = state.winner && actor ? state.winner + " and " + actor + " both score." : "";
+      }
+      drawGotIt(party, revealed);
+    } else if (kind === "wager") {
+      if (party.phase === "stake" && !revealed) {
+        text = "Double or nothing";
+        help = (party.hint ? "The next question is about: " + party.hint + ". " : "") + "How sure are you? Stake your points on your phone.";
+      } else if (!revealed) {
+        help = "Your stake is riding on this one.";
+      } else {
+        party.rows.forEach(function (r) {
+          row = line(r.points > 0 ? "top" : r.staked ? "" : "dim", r.name, r.staked ? "Staked " + r.staked : "Staked nothing");
+          points(row, r.points);
+        });
+      }
+    } else if (kind === "santa") {
+      if (!revealed) help = "Pick on your phone. Nobody else sees your guess.";
+      else {
+        var right = party.rows.filter(function (r) { return r.right; }).length;
+        help = party.unmasked ? "Here is the whole draw." : !party.rows.length ? "Nobody here was in the draw."
+          : right ? right + (right === 1 ? " person" : " people") + " worked it out." : "Nobody worked it out!";
+        if (party.unmasked) {
+          party.pairs.forEach(function (p) { line("", p.receiver, "Secret Santa was " + p.giver); });
+        } else {
+          party.rows.forEach(function (r) {
+            row = line(r.right ? "top" : "dim", r.name, r.right ? "Guessed right" : r.guessed ? "Guessed wrong" : "No guess");
+            add(row, "span", "big", r.right ? "✓" : "✕");
+          });
+        }
+      }
+      drawUnmask(party, revealed);
+    }
+
+    box.classList.toggle("hidden", !box.children.length);
+    box.parentNode.classList.toggle("board", !!box.querySelector(".prow"));
+    el("qtext").textContent = text;
+    el("firstline").classList.toggle("hidden", !help);
+    el("firstline").classList.remove("won");
+    el("firstline").textContent = help;
+    var answer = revealed && state.answerText && kind !== "santa" ? state.answerText : "";
+    el("bigans").classList.toggle("hidden", !answer);
+    el("bigans").textContent = answer;
+    if (!revealed) {
+      el("btn-advance").textContent = kind === "bluff" && party.phase === "write" ? "Everyone’s done: show the fakes"
+        : kind === "wager" && party.phase === "stake" ? "Stakes are in: show the question"
+        : kind === "charades" ? "Nobody got it: show the answer"
+        : kind === "likely" ? "Count the votes" : "Show the answer";
+    }
+  }
+  // Charades: the host taps whoever shouted it first.
+  function drawGotIt(party, revealed) {
+    var row = el("buzzrow");
+    row.textContent = "";
+    row.classList.toggle("hidden", revealed);
+    if (revealed) return;
+    add(row, "span", "lbl", "Who got it?");
+    state.players.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (p) {
+      if (party.actor && p.id === party.actor.id) return;
+      handButton(row, p.name, "", { action: "gotit", id: p.id });
+    });
+  }
+  // Guess your Secret Santa: the whole draw only goes up if the host says so.
+  function drawUnmask(party, revealed) {
+    var row = el("buzzrow");
+    row.textContent = "";
+    row.classList.toggle("hidden", !revealed || party.unmasked);
+    if (!revealed || party.unmasked) return;
+    var btn = add(row, "button", "btn", "Show who had whom");
+    btn.type = "button";
+    btn.addEventListener("click", function () {
+      if (confirm("Show everyone’s Secret Santa on the telly? There is no taking it back.")) act({ action: "unmask" });
+    });
   }
 
   // Timeline: everyone's line of years is on show. At the reveal the card
@@ -1804,7 +1999,11 @@
       else if (round.kind === "lyric") add(text, "p", "q", "♪ " + q.q + (q.song ? " (" + q.song.title + ", " + clock(q.song.start) + " to " + clock(q.song.stop) + ")" : ""));
       else add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
       if (q.board) add(text, "p", "r", q.board.map(function (r) { return r.t + " " + r.p; }).join(" · "));
-      else add(text, "p", "r", (round.kind === "lyric" ? "Next: " : "Answer: ") + q.a[q.c]);
+      else if (round.kind === "likely") add(text, "p", "r", "No right answer: the room votes.");
+      else if (round.kind === "charades") add(text, "p", "r", q.hint ? "The clue: " + q.hint : "Acted out, with no clue.");
+      else if (round.kind === "closest") add(text, "p", "r", "Answer: " + q.n + (q.unit ? " " + q.unit : ""));
+      else if (round.kind === "bluff") add(text, "p", "r", "Real answer: " + q.a[0] + (q.d && q.d.length ? " · Fakes: " + q.d.join(" · ") : ""));
+      else add(text, "p", "r", (round.kind === "lyric" ? "Next: " : "Answer: ") + q.a[q.c] + (q.hint ? " · Subject: " + q.hint : ""));
       if (q.image) {
         var holder = document.createElement("div");
         holder.className = "withthumb";
@@ -1878,11 +2077,28 @@
     el("name-chips").classList.toggle("hidden", !photo);
     el("suggest-row").classList.toggle("hidden", kind !== "quiz");
     var buzz = kind === "buzz" || reveal, survey = kind === "survey";
-    el("buzz-fields").classList.toggle("hidden", !buzz);
+    var emoji = kind === "emoji", closest = kind === "closest", likely = kind === "likely", bluff = kind === "bluff";
+    var charades = kind === "charades", wager = kind === "wager";
+    el("buzz-fields").classList.toggle("hidden", !(buzz || bluff));
+    el("b-help").textContent = bluff
+      ? "The real one. On the night it is mixed in with everyone’s fakes, and they try to pick it out."
+      : "It is shouted out, so there are no wrong answers to write. Only your own phone shows this, on the host remote.";
+    el("lie-fields").classList.toggle("hidden", !bluff);
+    el("num-fields").classList.toggle("hidden", !closest);
+    el("hint-field").classList.toggle("hidden", !(charades || wager));
+    el("h-label").textContent = wager ? "The subject, shown while they stake (optional)" : "The clue everyone is told (optional)";
+    el("h-hint").placeholder = wager ? "Christmas films" : "A film";
     el("survey-fields").classList.toggle("hidden", !survey);
-    el("answers-field").classList.toggle("hidden", buzz || survey || intro || line);
-    el("q-label").textContent = line ? "What is it? (leave blank for a record)" : lyric ? "The line, up to where they take over" : ASKS[kind] ? "Question (optional)" : "Question";
-    el("q-text").placeholder = line ? "The year we moved to this house"
+    el("answers-field").classList.toggle("hidden", buzz || survey || intro || line || closest || likely || bluff || charades);
+    el("q-label").textContent = line ? "What is it? (leave blank for a record)" : lyric ? "The line, up to where they take over"
+      : emoji ? "The emojis" : charades ? "What to act out" : ASKS[kind] ? "Question (optional)" : "Question";
+    el("q-text").placeholder = emoji ? "🏠👦😱🎄"
+      : closest ? "How many miles is it from our front door to Grandma’s?"
+      : likely ? "Who is most likely to fall asleep before the King’s speech?"
+      : bluff ? "What is a tittle?"
+      : charades ? "Dad untangling the fairy lights"
+      : wager ? "In Home Alone, where is the family flying to for Christmas?"
+      : line ? "The year we moved to this house"
       : lyric ? "“Daisy, Daisy, give me your answer, do…”"
       : survey ? "Name something Dad says every Christmas"
       : buzz ? "Which year did we all go to Cornwall?"
@@ -2438,6 +2654,7 @@
     for (var k = 0; k < 8; k++) { el("bt-" + k).value = ""; el("bp-" + k).value = ""; }
     el("b-answer").value = "";
     el("y-year").value = "";
+    el("n-answer").value = ""; el("n-unit").value = ""; el("d-0").value = ""; el("d-1").value = ""; el("h-hint").value = "";
     pickRadio("q-right", null);
     el("q-error").classList.add("hidden");
     el("qform-title").textContent = current().kind === "survey" ? "Add a board" : current().kind === "timeline" ? "Add a card" : "Add a question";
@@ -2467,8 +2684,13 @@
     el("s-status").textContent = "";
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     var kind = current().kind;
-    var spoken = kind === "buzz" || kind === "intro" || kind === "reveal" || kind === "timeline";
+    var spoken = kind === "buzz" || kind === "intro" || kind === "reveal" || kind === "timeline" ||
+      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "charades";
     el("y-year").value = q.year || "";
+    el("n-answer").value = q.n == null ? "" : q.n;
+    el("n-unit").value = q.unit || "";
+    el("d-0").value = (q.d && q.d[0]) || ""; el("d-1").value = (q.d && q.d[1]) || "";
+    el("h-hint").value = q.hint || "";
     for (var i = 0; i < 4; i++) el("ans-" + i).value = (!spoken && q.a && q.a[i]) || "";
     for (var k = 0; k < 8; k++) {
       el("bt-" + k).value = q.board && q.board[k] ? q.board[k].t : "";
@@ -2539,7 +2761,8 @@
       }
       if (!text) text = ASKS.video;
     }
-    if (!text) return problem(kind === "timeline" ? "Say what it is, or name a song." : "Write the question first.");
+    if (!text) return problem(kind === "timeline" ? "Say what it is, or name a song." : kind === "emoji" ? "Put the emojis in first."
+      : kind === "charades" ? "Say what is to be acted out." : "Write the question first.");
     var question;
     if (kind === "timeline") {
       var typed = el("y-year").value.trim(), year = Number(typed);
@@ -2556,6 +2779,21 @@
       question = { q: text, a: [said], c: 0 };
     } else if (kind === "intro") {
       question = { q: text, a: [song.title + (song.artist ? " by " + song.artist : "")], c: 0 };
+    } else if (kind === "closest") {
+      var figure = el("n-answer").value.replace(/[,\s]/g, "");
+      if (!/^-?\d{1,9}$/.test(figure)) return problem("Type the answer as a whole number, like 364.");
+      question = { q: text, n: Number(figure), a: [String(Number(figure))], c: 0 };
+      if (el("n-unit").value.trim()) question.unit = el("n-unit").value.trim();
+    } else if (kind === "likely") {
+      question = { q: text, a: [], c: 0 };
+    } else if (kind === "bluff") {
+      var real = el("b-answer").value.trim();
+      if (!real) return problem("Type the real answer.");
+      question = { q: text, a: [real], c: 0 };
+      var fakes = [el("d-0").value.trim(), el("d-1").value.trim()].filter(function (x) { return x; });
+      if (fakes.length) question.d = fakes;
+    } else if (kind === "charades") {
+      question = { q: text, a: [text], c: 0 };
     } else {
     var answers = [], right = null;
     var ticked = radioValue("q-right");
@@ -2569,6 +2807,7 @@
     if (right === null) return problem("Tick the right answer.");
     question = { q: text, a: answers, c: right };
     }
+    if ((kind === "charades" || kind === "wager") && el("h-hint").value.trim()) question.hint = el("h-hint").value.trim();
     if (song) question.song = song;
     if (video) question.video = video;
     if (image) question.image = image;

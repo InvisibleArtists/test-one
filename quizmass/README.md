@@ -254,6 +254,34 @@ To write your own, choose *Timeline* in the editor and give each card its
 year. Leave the words blank and name a song to make it a record. Cards do not
 have to be music: house moves, holidays and first cars work well.
 
+## Party games
+
+Seven rounds that are more game than quiz. Six of them are styles in the
+editor, so you can write your own; the seventh is dealt in by the game.
+
+| Game | How it plays | Scoring |
+|---|---|---|
+| **Emojis** | A film or a song told in emojis on the telly, four answers on the phones | As an ordinary question |
+| **Closest wins** | A number nobody quite knows. Everyone types a guess | Nearest 1000, next 600, next 300; spot on adds 250. Level guesses share a place |
+| **Most likely to** | "Who is most likely to…?" Everyone votes for someone in the room, the host included | 500 for voting with the room. With three or more voting it takes two votes to count |
+| **Bluff** | Everyone writes a fake answer, then all try to pick the real one from the fakes | 1000 for the real one, 500 for each person your fake takes in |
+| **Charades** | One phone shows what to act. The host taps whoever shouts it first | 500 plus up to 500 for speed, to the guesser and the actor alike |
+| **Double or nothing** | The subject goes up, everyone stakes points, then the question | Right wins your stake, wrong loses it. Never below nothing, and someone on nothing may still stake 500 |
+| **Guess your Secret Santa** | Each phone lists everyone else in the draw | 1000 for a right guess |
+
+- **Bluff** turns away the real answer and a copy of someone else's fake.
+  With few people playing, the question's own fakes make the list up to four.
+- **Charades** keeps what is being acted off the telly. Only the actor's
+  phone and the host remote show it. Turns go round the players in order.
+- **Guess your Secret Santa** appears in the Christmas game once the names
+  are drawn, and is meant for after the presents. Nobody is sent the draw:
+  not the telly, not the host remote. A right guess is told it was right; a
+  wrong one learns nothing. The telly shows who was right, and the whole draw
+  only if the host taps **Show who had whom**. Anyone not in the draw sits out.
+- **Most likely to**, **Charades** and **Double or nothing** are built in for
+  the Christmas game only. The emoji rounds also join film and music night,
+  and closest wins and bluff join general knowledge.
+
 ## Icons
 
 Every kind of round has its own small picture (a buzzer, a stopwatch, a
@@ -523,6 +551,14 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | Christmas Hits: When Was That? | Twelve Christmas records to slot into your timeline |
 | Pop Through the Years | Twelve pop records from the sixties to now, for your timeline |
 | Christmas Films: When Was That? | Twelve Christmas films for your timeline. No Spotify needed |
+| Emoji Films | Twelve Christmas films told in emojis |
+| Emoji Christmas Songs | Twelve Christmas songs told in emojis |
+| Closest Wins | Twelve numbers nobody quite knows |
+| Most Likely To | Twelve Christmas votes on the people in the room |
+| Bluff: Odd Words | Twelve odd words and facts to make up answers for |
+| Christmas Charades | Twelve things to act out |
+| Double or Nothing | Five questions to stake your points on, for the end |
+| Guess Your Secret Santa | One question, once the names are drawn |
 
 The **tune round** synthesises its melodies with the Web Audio API, so it
 needs no Spotify at all. It sounds like a posh music box.
@@ -542,7 +578,7 @@ Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
 top answers with its strikes and steals, beat the intro, the slow reveal,
-timeline rounds, the tips, the icons, the famous faces, the
+timeline rounds, the party games, the tips, the icons, the famous faces, the
 host remote, noughts and crosses, the codes for opening Quizzmass on your phone
 and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
@@ -555,6 +591,7 @@ data/questions.js    the built-in music and film rounds, and the tune melodies
 data/general.js      the built-in lyric, food, nature, history and geography rounds
 data/hosted.js       the built-in buzzer rounds, top-answers boards, intros and carols
 data/timeline.js     the built-in timeline rounds
+data/party.js        the built-in party rounds: emojis, closest wins, bluff and the rest
 data/suggestions.js  the ready-made questions the editor suggests
 public/index.html    home page and sign-in
 public/host.html     host screen: setup, your quiz editor, the game

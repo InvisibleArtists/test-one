@@ -51,6 +51,16 @@
       ["With Spotify", "Songs play without their name, so you have to place them by ear. Without Spotify, the name is shown on the telly."],
       ["Write your own", "Choose Timeline in the editor and give each card its year. Family events work well: holidays, house moves, first cars."]
     ] },
+    { id: "party", icon: "dice", title: "Party games", lead: "Less quiz, more game. Most need no writing at all.", tips: [
+      ["Emojis", "A film or a song told in little pictures on the telly. Four answers, tap the right one."],
+      ["Closest wins", "Nobody knows the number, so type your best guess. The nearest scores 1000, the next 600, the next 300, and spot on adds 250."],
+      ["Most likely to", "No right answer. Vote for someone in the room, the host included, and score 500 if the room agrees with you."],
+      ["Bluff", "Write a fake answer, then pick the real one out of everyone’s fakes. 1000 for spotting it, and 500 for each person your fake takes in."],
+      ["Charades", "One phone shows what to act. No talking! The host taps who shouts it first, and they and the actor score the same."],
+      ["Double or nothing", "You see the subject and stake your points before the question. Right wins your stake, wrong loses it. You cannot go below nothing."],
+      ["Guess your Secret Santa", "It joins the Christmas game once the names are drawn. 1000 if you are right. The whole draw only goes on the telly if the host chooses to show it."],
+      ["Write your own", "Each of these, bar the Secret Santa one, is a style in the editor. Family in-jokes make the best bluffs and charades."]
+    ] },
     { id: "teams", icon: "people", title: "Top answers", lead: "Two teams, one board, three strikes.", tips: [
       ["Teams", "Everyone is put into Team Holly or Team Ivy. The host can move people or shuffle before the first board."],
       ["Stealing", "Three strikes and the other team gets one guess to steal the bank."],
@@ -82,6 +92,8 @@
 
   // One-liners that take turns on the telly's lobby.
   var telly = [
+    "Bluff: your fake scores 500 for every person it takes in.",
+    "Closest wins: nobody knows the answer, so any guess beats no guess.",
     "Host: scan the code with your own phone and it becomes the remote, with the answers on it.",
     "A right answer scores 500, plus up to 500 more for speed.",
     "No sound? Click once anywhere on this page.",
@@ -95,6 +107,8 @@
 
   // And on the phones while they wait for a round.
   var phone = [
+    "Charades: if it is your turn, only your phone shows what to act.",
+    "Double or nothing: you never go below nothing, so the last place can afford to be brave.",
     "Speed counts: a right answer scores 500, plus up to 500 more the faster you are.",
     "Your first tap is your answer, so read all four before you press.",
     "If your phone locks, just unlock it. The game catches up by itself.",

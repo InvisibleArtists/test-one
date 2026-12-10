@@ -496,10 +496,10 @@ function fetchBytes(urlPath, who) {
   // --- game types and pace --------------------------------------------------
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
-  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 10));
-  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 5));
-  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 7));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 20));
+  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
+  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 6));
+  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 9));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 27));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -579,9 +579,9 @@ function fetchBytes(urlPath, who) {
 
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
-    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 6);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 11);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 7);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 7);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 9);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
 
@@ -631,8 +631,8 @@ function fetchBytes(urlPath, who) {
   });
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 6);
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 10);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 7);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 11);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
   const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
@@ -666,9 +666,9 @@ function fetchBytes(urlPath, who) {
   const rachelSetup = (await get('/api/setup', rachelAgain)).body;
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 8);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 10);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 5);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 10);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 6);
   });
   check('setup lists the five names for the answer chips', () =>
     assert.deepStrictEqual(rachelSetup.names, ['Dan', 'Sonia', 'Autumn', 'Isla', 'Rachel']));
@@ -1547,6 +1547,8 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(app.PACES.quick.question, 15);
     assert.deepStrictEqual(app.INTRO_STEPS.map((s) => s.points), [1000, 800, 600, 400, 200]);
     assert.deepStrictEqual([app.REVEAL_TOP, app.REVEAL_FLOOR, app.LINE_BONUS], [1000, 300, 100]);
+    assert.deepStrictEqual([app.CLOSEST_POINTS, app.CLOSEST_EXACT], [[1000, 600, 300], 250]);
+    assert.deepStrictEqual([app.LIKELY_POINTS, app.BLUFF_TRUTH, app.BLUFF_FOOL, app.SANTA_POINTS, app.WAGER_FLOOR], [500, 1000, 500, 1000, 500]);
   });
   })();
 
@@ -1925,6 +1927,435 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(afterRedraw.body.you.quizReady, true);
   });
   app.clock.today = null;
+
+  // --- the party rounds -----------------------------------------------------
+  await (async () => {
+  const { tidyBank, roundsFor, QUIZ } = app;
+  const built = (id) => QUIZ.rounds.find((r) => r.id === id);
+  check('the built-in party rounds are whole', () => {
+    for (const id of ['emoji-films', 'emoji-songs']) {
+      const r = built(id);
+      assert.strictEqual(r.kind, 'emoji');
+      assert.ok(r.questions.length >= 10);
+      for (const q of r.questions) {
+        assert.strictEqual(q.a.length, 4, q.q);
+        assert.ok(q.c >= 0 && q.c < 4 && new Set(q.a).size === 4, q.q);
+        // Plain emojis only: no flags and no joined-up figures, which some screens cannot draw.
+        assert.ok(!/[‍\u{1F1E6}-\u{1F1FF}]/u.test(q.q) && !/[A-Za-z0-9]/.test(q.q), q.q);
+      }
+    }
+    for (const q of built('closest-wins').questions) assert.ok(Number.isInteger(q.n) && q.a[0] === String(q.n), q.q);
+    for (const q of built('most-likely').questions) assert.match(q.q, /^Who is most likely to .+\?$/);
+    for (const q of built('bluff-words').questions) {
+      assert.strictEqual(q.a.length, 1);
+      assert.strictEqual(q.d.length, 2);
+      assert.ok(!q.d.includes(q.a[0]) && q.d.concat(q.a).every((x) => x.length <= 60), q.q);
+    }
+    for (const q of built('christmas-charades').questions) assert.ok(q.hint && q.a[0] === q.q, q.q);
+    for (const q of built('double-or-nothing').questions) assert.ok(q.hint && q.a.length === 4 && q.c >= 0 && q.c < 4, q.q);
+  });
+  check('the Christmas-only party rounds stay out of the other nights', () => {
+    const ids = (type) => roundsFor(type, 'dan').map((r) => r.id);
+    for (const id of ['most-likely', 'christmas-charades', 'double-or-nothing']) {
+      assert.ok(ids('christmas').includes(id), id);
+      assert.ok(!ids('general').includes(id) && !ids('film').includes(id) && !ids('music').includes(id), id);
+    }
+    assert.ok(ids('general').includes('closest-wins') && ids('general').includes('bluff-words'));
+    assert.ok(ids('film').includes('emoji-films') && !ids('film').includes('emoji-songs'));
+    assert.ok(ids('music').includes('emoji-songs'));
+  });
+  check('your own party rounds are checked, and kept in the shape they play in', () => {
+    const one = (kind, q) => tidyBank({ rounds: [{ name: 'Mine', kind, questions: [q] }] });
+    const kept = (kind, q) => { const r = one(kind, q); assert.ok(r.bank, kind + ': ' + r.error); assert.strictEqual(r.bank.rounds[0].kind, kind); return r.bank.rounds[0].questions[0]; };
+    assert.deepStrictEqual(kept('emoji', { q: '🎄🏠', a: ['Home Alone', 'Elf'], c: 0 }), { q: '🎄🏠', a: ['Home Alone', 'Elf'], c: 0 });
+    assert.match(one('emoji', { q: '🎄🏠', a: ['Home Alone'], c: 0 }).error, /two to four answers/);
+    assert.deepStrictEqual(kept('closest', { q: 'How far to Gran’s?', n: '212', unit: 'miles' }), { q: 'How far to Gran’s?', n: 212, a: ['212'], c: 0, unit: 'miles' });
+    assert.match(one('closest', { q: 'How far?' }).error, /as a number/);
+    assert.match(one('closest', { q: 'How far?', n: 'lots' }).error, /as a number/);
+    assert.deepStrictEqual(kept('likely', { q: 'Who is most likely to nod off?', a: ['ignored'], c: 3 }), { q: 'Who is most likely to nod off?', a: [], c: 0 });
+    assert.deepStrictEqual(kept('bluff', { q: 'What is a tittle?', a: ['A dot'], d: ['A biscuit', '', 'A knot'] }), { q: 'What is a tittle?', a: ['A dot'], c: 0, d: ['A biscuit', 'A knot'] });
+    assert.match(one('bluff', { q: 'What is a tittle?', a: [] }).error, /real answer/);
+    assert.deepStrictEqual(kept('charades', { q: 'Dad carving', hint: 'A sight' }), { q: 'Dad carving', a: ['Dad carving'], c: 0, hint: 'A sight' });
+    assert.match(one('charades', { hint: 'A film' }).error, /nothing to act out/);
+    assert.deepStrictEqual(kept('wager', { q: 'Capital of France?', a: ['Paris', 'Rome'], c: 0, hint: 'Capitals' }), { q: 'Capital of France?', a: ['Paris', 'Rome'], c: 0, hint: 'Capitals' });
+    assert.match(one('wager', { q: 'Capital of France?', a: ['Paris', 'Rome'] }).error, /no right answer/);
+    // Guess your Secret Santa is dealt in by the game, never written.
+    assert.strictEqual(tidyBank({ rounds: [{ name: 'Sneaky', kind: 'santa', questions: [{ q: 'Who?', a: ['A', 'B'], c: 0 }] }] }).bank.rounds[0].kind, 'quiz');
+  });
+
+  const santaBefore = app.store.get('santa');
+  check('guess your Secret Santa waits for the draw', () => {
+    assert.ok(!roundsFor('christmas', 'dan').some((r) => r.kind === 'santa'));
+  });
+  // Dan bought for Sonia, Sonia for Isla, Isla for Dan. Orlando is not in it.
+  await app.store.set('santa', Object.assign({}, santaBefore || { budget: '', date: '', note: '', pairs: [], opened: {} },
+    { matches: { dan: 'sonia', sonia: 'isla', isla: 'dan' }, drawnAt: Date.now() }));
+  check('once the names are drawn it joins the Christmas game, and only that', () => {
+    assert.strictEqual(roundsFor('christmas', 'dan').filter((r) => r.kind === 'santa').length, 1);
+    assert.ok(!roundsFor('general', 'dan').some((r) => r.kind === 'santa'));
+  });
+
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const joined = { sonia: await post('/api/join', { pin }, sonia), isla: await post('/api/join', { pin }, isla), orlando: await post('/api/join', { pin }, orlando) };
+  const seats = { sonia: joined.sonia.body.token, isla: joined.isla.body.token, orlando: joined.orlando.body.token };
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok);
+  const phones = { sonia: stream(pin, seats.sonia), isla: stream(pin, seats.isla), orlando: stream(pin, seats.orlando) };
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const you = (name) => phones[name].latest().you;
+  const start = async (id) => {
+    await act(hTok, { action: 'menu' });
+    await wait(60);
+    const round = telly.latest().rounds.find((r) => r.id === id);
+    await act(hTok, { action: 'startRound', round: round.index });
+    await wait(100);
+  };
+  await wait(120);
+  check('everyone is in for the party rounds', () => {
+    assert.ok(seats.sonia && seats.isla && seats.orlando);
+    assert.strictEqual(telly.latest().playerCount, 3);
+  });
+
+  // ---- closest wins
+  await start('closest-wins');
+  check('closest wins: the telly asks, the phones get a box to type in, the remote gets the answer', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.kind, 'closest');
+    assert.match(v.question.text, /Twelve Days of Christmas/);
+    assert.deepStrictEqual(v.question.options, []);
+    assert.deepStrictEqual(v.party, { kind: 'closest', unit: 'gifts' });
+    assert.strictEqual(v.answerText, undefined);
+    assert.ok(v.deadline);
+    const p = phones.sonia.latest();
+    assert.strictEqual(p.optionCount, 0);
+    assert.deepStrictEqual(p.party, { kind: 'closest', unit: 'gifts', guess: null });
+    assert.ok(!JSON.stringify(p).includes('364'));
+    assert.strictEqual(remote.latest().secret.answerText, '364 gifts');
+  });
+  const notNumber = await act(seats.sonia, { action: 'answer', guess: 'loads' });
+  check('a guess has to be a number', () => { assert.strictEqual(notNumber.status, 409); assert.match(notNumber.body.error, /Type a number/); });
+  await act(seats.sonia, { action: 'answer', guess: '364' });
+  await act(seats.isla, { action: 'answer', guess: 300 });
+  const twice = await act(seats.isla, { action: 'answer', guess: 364 });
+  await act(seats.orlando, { action: 'answer', guess: 400 });
+  await wait(500);
+  check('the nearest three score 1000, 600 and 300, and spot on adds 250', () => {
+    assert.strictEqual(twice.status, 409);
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.answerText, '364 gifts');
+    assert.deepStrictEqual(v.party.guesses, [
+      { name: 'Sonia', guess: 364, off: 0, points: app.CLOSEST_POINTS[0] + app.CLOSEST_EXACT },
+      { name: 'Orlando', guess: 400, off: 36, points: app.CLOSEST_POINTS[1] },
+      { name: 'Isla', guess: 300, off: 64, points: app.CLOSEST_POINTS[2] }]);
+    assert.strictEqual(you('sonia').score, 1250);
+    assert.strictEqual(you('orlando').score, 600);
+    assert.strictEqual(you('isla').score, 300);
+    assert.strictEqual(phones.sonia.latest().correct, true);
+    assert.strictEqual(phones.isla.latest().correct, false);
+    assert.strictEqual(you('isla').last.place, 3);
+    assert.strictEqual(phones.isla.latest().answerText, '364 gifts');
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(seats.sonia, { action: 'answer', guess: 1840 });
+  await act(seats.isla, { action: 'answer', guess: 1846 });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('level guesses share a place, and no guess scores nothing', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(you('sonia').score, 2250);
+    assert.strictEqual(you('isla').score, 1300);
+    assert.strictEqual(you('orlando').score, 600);
+    assert.strictEqual(you('orlando').last.missed, true);
+    assert.strictEqual(telly.latest().party.guesses.length, 2);
+  });
+
+  // ---- most likely to
+  await start('most-likely');
+  check('most likely to: the host is fair game, and nothing is right or wrong', () => {
+    const v = telly.latest();
+    assert.deepStrictEqual(v.party, { kind: 'likely', names: ['Dan', 'Isla', 'Orlando', 'Sonia'] });
+    assert.strictEqual(phones.isla.latest().optionCount, 4);
+    assert.deepStrictEqual(phones.isla.latest().party.names, ['Dan', 'Isla', 'Orlando', 'Sonia']);
+    assert.strictEqual(remote.latest().secret.answerText, undefined);
+    assert.strictEqual(remote.latest().secret.answer, undefined);
+  });
+  await act(seats.sonia, { action: 'answer', choice: 0 });
+  await act(seats.isla, { action: 'answer', choice: 0 });
+  await act(seats.orlando, { action: 'answer', choice: 3 });
+  await wait(500);
+  check('voting with the room scores, and voting alone does not', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.deepStrictEqual(v.party.rows[0], { name: 'Dan', votes: 2, top: true, voters: ['Sonia', 'Isla'] });
+    assert.deepStrictEqual(v.party.rows[1], { name: 'Sonia', votes: 1, top: false, voters: ['Orlando'] });
+    assert.strictEqual(you('sonia').score, 2250 + app.LIKELY_POINTS);
+    assert.strictEqual(you('isla').score, 1300 + app.LIKELY_POINTS);
+    assert.strictEqual(you('orlando').score, 600);
+    assert.deepStrictEqual(phones.orlando.latest().party.top, ['Dan']);
+    assert.strictEqual(phones.orlando.latest().correct, false);
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(seats.sonia, { action: 'answer', choice: 1 });
+  await act(seats.isla, { action: 'answer', choice: 2 });
+  await act(seats.orlando, { action: 'answer', choice: 3 });
+  await wait(500);
+  check('a room that cannot agree scores nobody', () => {
+    assert.deepStrictEqual(phones.sonia.latest().party.top, []);
+    assert.strictEqual(you('sonia').score, 2750);
+    assert.strictEqual(you('sonia').last.points, 0);
+  });
+
+  // ---- bluff
+  await start('bluff-words');
+  check('bluff: fakes are written first, and nothing gives the answer away', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.question.text, 'What is a tittle?');
+    assert.deepStrictEqual(v.party, { kind: 'bluff', phase: 'write' });
+    assert.ok(!JSON.stringify(v).includes('dot over'));
+    assert.deepStrictEqual(phones.sonia.latest().party, { kind: 'bluff', phase: 'write', lie: null });
+    assert.strictEqual(remote.latest().secret.answerText, 'The dot over an i or a j');
+  });
+  const truthAsLie = await act(seats.sonia, { action: 'lie', text: 'the dot over an I, or a J!' });
+  const early = await act(seats.sonia, { action: 'answer', choice: 0 });
+  await act(seats.sonia, { action: 'lie', text: 'A baby robin' });
+  const copied = await act(seats.isla, { action: 'lie', text: 'a baby robin.' });
+  await act(seats.isla, { action: 'lie', text: 'A tiny teaspoon' });
+  await wait(60);
+  check('the real answer and a copy of someone else’s fake are both turned away', () => {
+    assert.match(truthAsLie.body.error, /real answer/);
+    assert.match(early.body.error, /fake first/);
+    assert.match(copied.body.error, /already written that/);
+    assert.strictEqual(telly.latest().answered, 2);
+    assert.strictEqual(phones.sonia.latest().party.lie, 'A baby robin');
+  });
+  await act(seats.orlando, { action: 'lie', text: 'A Welsh hill' });
+  await wait(500);
+  const options = () => phones.sonia.latest().party.options;
+  check('then the fakes go up among the real answer, unmarked', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.party.phase, 'vote');
+    assert.strictEqual(v.answered, 0);
+    assert.deepStrictEqual(v.party.options.map((o) => o.text).sort(), ['A Welsh hill', 'A baby robin', 'A tiny teaspoon', 'The dot over an i or a j']);
+    assert.ok(v.party.options.every((o) => Object.keys(o).join() === 'text'));
+    assert.strictEqual(phones.sonia.latest().optionCount, 4);
+    assert.strictEqual(options()[phones.sonia.latest().party.yours], 'A baby robin');
+    assert.strictEqual(phones.sonia.latest().party.truth, undefined);
+  });
+  const own = await act(seats.sonia, { action: 'answer', choice: phones.sonia.latest().party.yours });
+  await act(seats.sonia, { action: 'answer', choice: options().indexOf('The dot over an i or a j') });
+  await act(seats.isla, { action: 'answer', choice: options().indexOf('A baby robin') });
+  await act(seats.orlando, { action: 'answer', choice: options().indexOf('A baby robin') });
+  await wait(500);
+  check('spotting the real one scores, and so does every person your fake takes in', () => {
+    assert.match(own.body.error, /your own fake/);
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.answerText, 'The dot over an i or a j');
+    const robin = v.party.options.find((o) => o.text === 'A baby robin');
+    assert.deepStrictEqual(robin, { text: 'A baby robin', truth: false, house: false, by: ['Sonia'], picked: ['Isla', 'Orlando'] });
+    assert.deepStrictEqual(v.party.options.find((o) => o.truth).picked, ['Sonia']);
+    assert.strictEqual(you('sonia').score, 2750 + app.BLUFF_TRUTH + 2 * app.BLUFF_FOOL);
+    assert.strictEqual(you('sonia').last.fooled, 2);
+    assert.strictEqual(you('isla').last.points, 0);
+    assert.strictEqual(phones.isla.latest().party.truth, options().indexOf('The dot over an i or a j'));
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(seats.isla, { action: 'lie', text: 'A baby eagle' });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('with few fakes in, the house adds its own to make four', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'question');
+    assert.strictEqual(v.party.phase, 'vote');
+    assert.strictEqual(v.party.options.length, 4);
+  });
+  await act(seats.sonia, { action: 'answer', choice: options().indexOf('A baby eagle') });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('a fake still scores when its writer does not vote', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.party.options.filter((o) => o.house).length, 2);
+    assert.strictEqual(you('isla').last.points, app.BLUFF_FOOL);
+    assert.strictEqual(you('orlando').last.missed, true);
+  });
+
+  // ---- charades
+  await start('christmas-charades');
+  check('charades: only the actor and the host know what it is', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.question.text, '');
+    assert.deepStrictEqual(v.party, { kind: 'charades', actor: { id: v.party.actor.id, name: 'Sonia' }, hint: 'A film' });
+    assert.ok(!JSON.stringify(v).includes('Home Alone'));
+    assert.strictEqual(v.expected, 0);
+    const actor = phones.sonia.latest(), watcher = phones.isla.latest();
+    assert.strictEqual(actor.party.acting, true);
+    assert.strictEqual(actor.party.prompt, 'Home Alone');
+    assert.strictEqual(watcher.party.acting, false);
+    assert.strictEqual(watcher.party.actor, 'Sonia');
+    assert.ok(!JSON.stringify(watcher).includes('Home Alone'));
+    assert.strictEqual(remote.latest().secret.answerText, 'Home Alone');
+  });
+  const idOf = (name) => telly.latest().players.find((p) => p.name === name).id;
+  const tapped = await act(seats.isla, { action: 'answer', choice: 0 });
+  const actorGotIt = await act(hTok, { action: 'gotit', id: idOf('Sonia') });
+  const scoresBefore = { sonia: you('sonia').score, isla: you('isla').score, orlando: you('orlando').score };
+  await act(hTok, { action: 'gotit', id: idOf('Isla') });
+  await wait(100);
+  check('whoever shouts it and whoever acted it score the same', () => {
+    assert.match(tapped.body.error, /shouted out/);
+    assert.match(actorGotIt.body.error, /the one acting/);
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.answerText, 'Home Alone');
+    assert.strictEqual(v.winner, 'Isla');
+    const got = you('isla').score - scoresBefore.isla;
+    assert.ok(got >= 500 && got <= 1000, String(got));
+    assert.strictEqual(you('sonia').score - scoresBefore.sonia, got);
+    assert.strictEqual(you('orlando').score, scoresBefore.orlando);
+    assert.strictEqual(you('sonia').last.acted, true);
+    assert.strictEqual(phones.orlando.latest().party.prompt, 'Home Alone');
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('the next turn goes to the next person', () => {
+    assert.strictEqual(telly.latest().party.actor.name, 'Isla');
+    assert.strictEqual(phones.isla.latest().party.prompt, 'Wrapping a present');
+    assert.strictEqual(phones.sonia.latest().party.prompt, undefined);
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('time up, or nobody getting it, scores nobody', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(telly.latest().winner, null);
+    assert.strictEqual(you('isla').last.points, 0);
+  });
+
+  // ---- double or nothing
+  await start('double-or-nothing');
+  const bank = { sonia: you('sonia').score, isla: you('isla').score, orlando: you('orlando').score };
+  check('double or nothing: only the subject is up while the stakes go in', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.question.text, '');
+    assert.deepStrictEqual(v.question.options, []);
+    assert.deepStrictEqual(v.party, { kind: 'wager', phase: 'stake', hint: 'Christmas films' });
+    assert.ok(!JSON.stringify(v).includes('Paris'));
+    const p = phones.isla.latest();
+    assert.strictEqual(p.optionCount, 0);
+    assert.deepStrictEqual(p.party, { kind: 'wager', phase: 'stake', hint: 'Christmas films', max: bank.isla, stake: null });
+  });
+  const tooMuch = await act(seats.isla, { action: 'stake', amount: bank.isla + 1 });
+  const tooSoon = await act(seats.isla, { action: 'answer', choice: 1 });
+  await act(seats.sonia, { action: 'stake', amount: 1000 });
+  await act(seats.isla, { action: 'stake', amount: bank.isla });
+  await wait(60);
+  check('a stake is anything up to what you have, and comes before the question', () => {
+    assert.match(tooMuch.body.error, /from 0 to/);
+    assert.match(tooSoon.body.error, /Stakes first/);
+    assert.strictEqual(telly.latest().answered, 2);
+    assert.strictEqual(phones.isla.latest().party.stake, bank.isla);
+  });
+  await act(seats.orlando, { action: 'stake', amount: 0 });
+  await wait(500);
+  check('then the question goes up as usual', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.party.phase, 'ask');
+    assert.match(v.question.text, /Home Alone/);
+    assert.strictEqual(v.question.options.length, 4);
+    assert.strictEqual(v.answered, 0);
+    assert.strictEqual(phones.isla.latest().optionCount, 4);
+    assert.strictEqual(remote.latest().secret.answer, 1);
+  });
+  const lateStake = await act(seats.orlando, { action: 'stake', amount: 100 });
+  await act(seats.sonia, { action: 'answer', choice: 1 });
+  await act(seats.isla, { action: 'answer', choice: 0 });
+  await act(seats.orlando, { action: 'answer', choice: 1 });
+  await wait(500);
+  check('right wins the stake, wrong loses it, and nothing staked is nothing risked', () => {
+    assert.match(lateStake.body.error, /Not taking stakes/);
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.answer, 1);
+    assert.strictEqual(you('sonia').score, bank.sonia + 1000);
+    assert.strictEqual(you('isla').score, 0);
+    assert.strictEqual(you('isla').last.points, -bank.isla);
+    assert.strictEqual(you('orlando').score, bank.orlando);
+    assert.deepStrictEqual(v.party.rows[0], { name: 'Sonia', staked: 1000, points: 1000 });
+    assert.strictEqual(phones.isla.latest().answer, 1);
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('someone with nothing may still stake a little', () => assert.strictEqual(phones.isla.latest().party.max, app.WAGER_FLOOR));
+  await act(seats.isla, { action: 'stake', amount: app.WAGER_FLOOR });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(seats.isla, { action: 'answer', choice: 0 });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('and nobody goes below nothing', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(you('isla').score, 0);
+    assert.strictEqual(you('isla').last.staked, app.WAGER_FLOOR);
+    assert.strictEqual(you('isla').last.points, 0);
+  });
+
+  // ---- guess your Secret Santa
+  await start('guess-your-santa');
+  check('guess your Secret Santa: each phone lists everyone else in the draw', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.kind, 'santa');
+    assert.strictEqual(v.expected, 2);
+    assert.deepStrictEqual(v.party, { kind: 'santa', unmasked: false });
+    assert.deepStrictEqual(phones.sonia.latest().party, { kind: 'santa', playing: true, names: ['Dan', 'Isla'] });
+    assert.deepStrictEqual(phones.isla.latest().party.names, ['Dan', 'Sonia']);
+    assert.deepStrictEqual(phones.orlando.latest().party, { kind: 'santa', playing: false, names: [] });
+    assert.strictEqual(phones.orlando.latest().optionCount, 0);
+  });
+  check('nobody is told the draw, not even the host’s own phone', () => {
+    assert.deepStrictEqual(remote.latest().secret, { note: '' });
+    for (const view of [telly.latest(), remote.latest(), phones.sonia.latest(), phones.isla.latest()]) {
+      assert.ok(!/matches|giver/.test(JSON.stringify(view)));
+    }
+  });
+  const outsider = await act(seats.orlando, { action: 'answer', choice: 0 });
+  const scoreBefore = { sonia: you('sonia').score, isla: you('isla').score };
+  await act(seats.sonia, { action: 'answer', choice: 0 });
+  await act(seats.isla, { action: 'answer', choice: 0 });
+  await wait(500);
+  check('a right guess scores and names them; a wrong one learns nothing', () => {
+    assert.match(outsider.body.error, /sitting this one out/);
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.deepStrictEqual(v.party.rows, [{ name: 'Isla', right: false, guessed: true }, { name: 'Sonia', right: true, guessed: true }]);
+    assert.strictEqual(v.party.pairs, undefined);
+    assert.strictEqual(v.answerText, undefined);
+    assert.strictEqual(you('sonia').score, scoreBefore.sonia + app.SANTA_POINTS);
+    assert.strictEqual(phones.sonia.latest().party.giver, 'Dan');
+    assert.strictEqual(you('isla').score, scoreBefore.isla);
+    assert.strictEqual(phones.isla.latest().party.giver, undefined);
+    assert.strictEqual(you('orlando').last.sitOut, true);
+  });
+  await act(hTok, { action: 'unmask' });
+  await wait(100);
+  check('the whole draw only goes up when the host says so', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.party.unmasked, true);
+    assert.deepStrictEqual(v.party.pairs, [{ giver: 'Isla', receiver: 'Dan' }, { giver: 'Sonia', receiver: 'Isla' }, { giver: 'Dan', receiver: 'Sonia' }]);
+    assert.strictEqual(phones.isla.latest().party.giver, 'Sonia');
+  });
+  await act(hTok, { action: 'menu' });
+  await wait(60);
+  const unmaskLate = await act(hTok, { action: 'unmask' });
+  check('and not at any other time', () => assert.strictEqual(unmaskLate.status, 409));
+
+  for (const s of [telly, remote, phones.sonia, phones.isla, phones.orlando]) s.close();
+  await app.store.set('santa', santaBefore);
+  })();
 
   // --- a backup of your own quiz ------------------------------------------
   const backupStranger = await get('/api/backup');

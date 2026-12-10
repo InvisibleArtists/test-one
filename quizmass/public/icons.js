@@ -19,6 +19,12 @@
     stopwatch: '<circle cx="12" cy="14" r="7"/><path d="M12 14v-3.5M10 3h4M12 3v4M18.5 7.5l-1.3 1.3"/>',
     magnifier: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>',
     timeline: '<path d="M2.5 16h19"/><circle cx="6" cy="16" r="1.9"' + F + '/><circle cx="18" cy="16" r="1.9"' + F + '/><rect x="8.5" y="3" width="7" height="6" rx="1.2"/><path d="M12 9v6.5M10 13.5l2 2 2-2"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.3 14.2c1 1.6 2.3 2.4 3.7 2.4s2.7-.8 3.7-2.4"/><circle cx="9" cy="9.8" r="1.1"' + F + '/><circle cx="15" cy="9.8" r="1.1"' + F + '/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"' + F + '/>',
+    crown: '<path d="M4.5 19h15M5 15.5 3.5 7l5 4L12 5l3.5 6 5-4L19 15.5z"/>',
+    mask: '<path d="M4 5c5.2 1.6 10.8 1.6 16 0v6.5c0 5-3.8 8.5-8 8.5s-8-3.5-8-8.5z"/><path d="M7.5 10.2h3M13.5 10.2h3M9 15c2 1.4 4 1.4 6 0"/>',
+    act: '<circle cx="12" cy="5.2" r="2.2"/><path d="M12 7.8v6.7M12 14.5l-3.5 6M12 14.5l3.5 6M4.5 5.5 8.5 10h7l4-4.5"/>',
+    dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.1"' + F + '/><circle cx="15.5" cy="8.5" r="1.1"' + F + '/><circle cx="12" cy="12" r="1.1"' + F + '/><circle cx="8.5" cy="15.5" r="1.1"' + F + '/><circle cx="15.5" cy="15.5" r="1.1"' + F + '/>',
     // ---- what a round is about
     clapper: '<path d="M3.5 10.5h17V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M3.5 10.5 20 6l-.8-2.9L2.7 7.6zM8 6.2l2 3.2M13 4.8l2 3.2"/>',
     food: '<path d="M6 3v6.5a2 2 0 0 0 4 0V3M8 3v18M17.5 3C15.5 5 14.5 8 14.5 12h3zM17.5 3v18"/>',
@@ -43,7 +49,8 @@
 
   // Which picture goes with which kind of round, subject and kind of game.
   var KIND = { quiz: "quiz", tune: "piano", song: "note", lyric: "mic", video: "video", photo: "camera", hair: "scissors",
-    buzz: "buzzer", survey: "people", intro: "stopwatch", reveal: "magnifier", timeline: "timeline" };
+    buzz: "buzzer", survey: "people", intro: "stopwatch", reveal: "magnifier", timeline: "timeline",
+    emoji: "smile", closest: "target", likely: "crown", bluff: "mask", charades: "act", wager: "dice", santa: "gift" };
   var TOPIC = { music: "note", film: "clapper", food: "food", nature: "leaf", history: "hourglass", geography: "globe", mixed: "star" };
   var GAME = { christmas: "tree", music: "note", film: "clapper", general: "globe", own: "pencil" };
 

@@ -100,7 +100,8 @@
   "use strict";
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
-  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline" };
+  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -189,6 +190,7 @@
       stopWorth();
       if (kind === "survey") board(main);
       else if (kind === "buzz" || kind === "intro" || kind === "reveal") buzzer(main);
+      else if (state.party) partyRound(main);
       else question(main);
     } else {
       stopWorth();
@@ -259,6 +261,74 @@
       if (revealed) main.appendChild(cue("Hear what comes next", "lon"));
     }
     main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel(line ? "card" : "question") : line ? "Show the year" : "Show the answer"));
+    main.appendChild(endRound());
+  }
+
+  /* ----- the party rounds ----- */
+  function partyRound(main) {
+    var q = state.question, p = state.party, kind = p.kind, revealed = state.stage === "reveal", secret = state.secret || {};
+    var of = state.expected != null ? state.expected : state.playerCount;
+    var card = node("div", "panel");
+    card.appendChild(progress(kind === "charades" ? "Turn" : "Question"));
+    var help = "", label = "Show the answer";
+
+    if (kind === "closest") {
+      card.appendChild(node("p", "qtext", q.text));
+      help = revealed ? "The telly shows every guess, nearest first." : state.answered + " of " + of + " have guessed.";
+    } else if (kind === "likely") {
+      card.appendChild(node("p", "qtext", q.text));
+      help = revealed ? "No right answer here: whoever the room chose is up on the telly." : state.answered + " of " + of + " have voted.";
+      label = "Count the votes";
+    } else if (kind === "bluff") {
+      card.appendChild(node("p", "qtext", q.text));
+      if (p.phase === "write") { help = state.answered + " of " + of + " have written a fake."; label = "Everyone’s done: show the fakes"; }
+      else help = revealed ? "The telly shows who wrote what, and who fell for it." : state.answered + " of " + of + " have picked.";
+    } else if (kind === "charades") {
+      card.appendChild(node("p", "qtext", p.actor ? p.actor.name + " is acting" : "Nobody to act this one"));
+      help = revealed ? (state.winner ? state.winner + " got it." : "Nobody got it.") : "Tap whoever shouts it first. They and the actor both score.";
+      label = "Nobody got it: show the answer";
+    } else if (kind === "wager") {
+      if (p.phase === "stake" && !revealed) {
+        card.appendChild(node("p", "qtext", p.hint ? "Stakes for: " + p.hint : "Stakes going in"));
+        help = state.answered + " of " + of + " have staked.";
+        label = "Stakes are in: show the question";
+      } else {
+        card.appendChild(node("p", "qtext", q.text));
+        var opts = node("div", "opts");
+        q.options.forEach(function (text, i) {
+          var row = node("div", "optrow" + (i === secret.answer ? " right" : ""));
+          row.appendChild(node("span", "dot c" + i, LETTERS[i]));
+          row.appendChild(node("span", "", text + (i === secret.answer ? "  ✓" : "")));
+          if (revealed && state.tally) row.appendChild(node("span", "n", String(state.tally[i])));
+          opts.appendChild(row);
+        });
+        card.appendChild(opts);
+        help = revealed ? "The telly shows who won and lost their stake." : state.answered + " of " + of + " have answered.";
+      }
+    } else if (kind === "santa") {
+      card.appendChild(node("p", "qtext", q.text));
+      help = revealed ? (p.unmasked ? "The whole draw is up on the telly." : "The telly shows who was right, not who had whom.")
+        : state.answered + " of " + of + " have guessed. Even you are not shown the answers.";
+    }
+    card.appendChild(node("p", "muted small", help));
+    main.appendChild(card);
+    if (secret.answerText) {
+      main.appendChild(secretBox(kind === "charades" ? "Being acted (only you and the actor can see this)" : "The answer (only you can see this)", secret.answerText, secret.note));
+    }
+    if (kind === "charades" && !revealed) {
+      var grid = node("div", "grid2");
+      state.players.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (pl) {
+        if (p.actor && pl.id === p.actor.id) return;
+        grid.appendChild(doing({ action: "gotit", id: pl.id }, "", pl.name + " got it"));
+      });
+      main.appendChild(grid);
+    }
+    if (kind === "santa" && revealed && !p.unmasked) {
+      main.appendChild(button("Show who had whom on the telly", "", function () {
+        if (confirm("Show everyone’s Secret Santa on the telly? There is no taking it back.")) act({ action: "unmask" });
+      }));
+    }
+    main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel(kind === "charades" ? "turn" : "question") : label));
     main.appendChild(endRound());
   }
 

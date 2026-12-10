@@ -24,6 +24,7 @@ const BASE_QUIZ = require('./data/questions.js');
 const MORE_QUIZ = require('./data/general.js');
 const HOSTED_QUIZ = require('./data/hosted.js');
 const TIMELINE_QUIZ = require('./data/timeline.js');
+const PARTY_QUIZ = require('./data/party.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 const { makeStore } = require('./store.js');
 
@@ -79,7 +80,29 @@ const GAME_TYPES = [
 //   intro  beat the intro: a song a little at a time, worth less the more you hear
 //   reveal a photo that starts out blurred or close up and slowly clears
 //   timeline  a card with a year, slotted into your own line of years
-const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline'];
+//   emoji     a film or a song written in emojis, four answers
+//   closest   a number question: everyone types a guess, and the nearest win
+//   likely    who is most likely to: vote for someone in the room
+//   bluff     everyone writes a fake answer, then all try to pick the real one
+//   charades  one phone gets the prompt, and its owner acts it out
+//   wager     double or nothing: stake your points, then answer
+// One more is never written, only dealt in by the game itself:
+//   santa     guess who your Secret Santa was
+const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline',
+  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager'];
+// The party rounds: each has its own way of answering and of scoring.
+const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'santa'];
+const PARTY_STYLES = PARTY.filter((k) => k !== 'santa');
+const CLOSEST_POINTS = [1000, 600, 300];   // nearest, second nearest, third
+const CLOSEST_EXACT = 250;                 // on top, for a guess that is spot on
+const CLOSEST_MAX = 1e9;
+const LIKELY_POINTS = 500;                 // for voting with the room
+const BLUFF_TRUTH = 1000;                  // for picking the real answer
+const BLUFF_FOOL = 500;                    // for each person your fake takes in
+const SANTA_POINTS = 1000;
+const WAGER_FLOOR = 500;                   // what someone with nothing may still stake
+const STAKE_SECONDS = 25;
+const CHARADES_EXTRA = 20;                 // seconds on top of the longer clock
 const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed'];
 const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
 const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
@@ -119,7 +142,7 @@ function shapeOf(round) {
 
 const QUIZ = {
   tunes: Object.assign({}, BASE_QUIZ.tunes, HOSTED_QUIZ.tunes),
-  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds).map((r) => {
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
@@ -130,6 +153,8 @@ const QUIZ = {
 function suits(type, round, own) {
   if (type === 'own') return !!own;
   if (type === 'christmas') return true;
+  // Some rounds only make sense on the night itself.
+  if (round.only) return round.only.includes(type);
   if (round.also && round.also.includes(type)) return true;
   if (type === 'general') return GENERAL_TOPICS.includes(round.topic);
   return round.topic === type;
@@ -445,6 +470,12 @@ function tidyBank(input) {
     for (let i = 0; i < list.length; i++) {
       const item = list[i] || {};
       const where = '“' + name + '” question ' + (i + 1);
+      if (PARTY_STYLES.includes(kind)) {
+        const made = partyQuestion(kind, item, where);
+        if (made.error) return made;
+        questions.push(made.question);
+        continue;
+      }
       let song = null;
       // A song round must name its song. A lyric round may, to play the
       // lead-in from Spotify, and then says where the lead-in stops.
@@ -555,6 +586,55 @@ function tidyBank(input) {
   return { bank: { rounds } };
 }
 
+// A question for one of the party rounds, as the editor sends it.
+function partyQuestion(kind, item, where) {
+  const q = clean(item.q, BANK_LIMITS.q);
+  if (!q) return { error: where + (kind === 'charades' ? ' has nothing to act out.' : ' has no question.') };
+  const answers = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
+  let out;
+  if (kind === 'closest') {
+    const n = Number(item.n);
+    if (item.n === '' || item.n == null || !Number.isFinite(n) || Math.abs(n) > CLOSEST_MAX) {
+      return { error: where + ' needs its answer as a number.' };
+    }
+    out = { q, n: Math.round(n), a: [String(Math.round(n))], c: 0 };
+    const unit = clean(item.unit, 20);
+    if (unit) out.unit = unit;
+  } else if (kind === 'likely') {
+    out = { q, a: [], c: 0 };
+  } else if (kind === 'bluff') {
+    if (!answers[0]) return { error: where + ' needs its real answer.' };
+    out = { q, a: [answers[0]], c: 0 };
+    // Fakes of the host's own, to pad the list out when few are playing.
+    const lies = (Array.isArray(item.d) ? item.d : []).map((x) => clean(x, BANK_LIMITS.answer)).filter(Boolean).slice(0, 3);
+    if (lies.length) out.d = lies;
+  } else if (kind === 'charades') {
+    out = { q, a: [q], c: 0 };
+  } else {
+    const c = Number(item.c);
+    if (answers.length < 2 || answers.length > 4 || answers.some((x) => !x)) return { error: where + ' needs two to four answers, none blank.' };
+    if (!Number.isInteger(c) || c < 0 || c >= answers.length) return { error: where + ' has no right answer marked.' };
+    out = { q, a: answers, c };
+  }
+  if (kind === 'charades' || kind === 'wager') {
+    const hint = clean(item.hint, 40);
+    if (hint) out.hint = hint;
+  }
+  const note = clean(item.note, BANK_LIMITS.note);
+  if (note) out.note = note;
+  return { question: out };
+}
+
+// Guess your Secret Santa is dealt into the Christmas game once the names
+// are drawn. With fewer than three in the draw there is nothing to guess.
+function santaRound() {
+  const s = santa();
+  if (!s.matches || Object.keys(s.matches).length < 3) return null;
+  return { id: 'guess-your-santa', name: 'Guess Your Secret Santa', kind: 'santa', topic: 'mixed',
+    blurb: 'For after the presents are open. Everyone guesses who bought theirs.',
+    questions: [{ q: 'Who was your Secret Santa?', a: [], c: 0 }] };
+}
+
 // The rounds a game of this type plays, copied so that editing a bank
 // mid-game cannot pull a question out from under the players.
 function roundsFor(type, personId) {
@@ -565,7 +645,8 @@ function roundsFor(type, personId) {
       questions: JSON.parse(JSON.stringify(r.questions)) }));
   const builtIn = QUIZ.rounds.filter((r) => suits(type, r, false))
     .map((r) => Object.assign({}, r, { quote: QUOTE_ROUNDS.includes(r.id) }));
-  return builtIn.concat(own);
+  const guess = type === 'christmas' ? santaRound() : null;
+  return builtIn.concat(guess ? [guess] : [], own);
 }
 
 function setupInfo(person) {
@@ -912,6 +993,8 @@ function createGame(config, joinHost) {
     rv: null,                  // slow reveal: {ms, done, since}, how clear the picture is
     svTotals: { a: 0, b: 0 },  // what each team has banked this round
     ttt: { boards: [], waiting: null, wins: new Map() },   // noughts and crosses
+    party: null,               // a party round's own state, see partyStart
+    actTurn: 0,                // charades: whose go it is to act
     timer: null,
     playedRounds: []
   };
@@ -1014,7 +1097,7 @@ function hostView(game) {
     view.question = {
       text: question.q,
       // A buzzer question's one "option" is its answer, so it is not sent.
-      options: hosted || round.kind === 'timeline' ? [] : question.a,
+      options: hosted || round.kind === 'timeline' || PARTY.includes(round.kind) ? [] : question.a,
       tune: question.tune || null,
       song: question.song || null,
       video: question.video || null,
@@ -1044,12 +1127,13 @@ function hostView(game) {
       } else if (BUZZED.includes(round.kind)) {
         view.answerText = question.a[0];
         view.winner = nameOf(game, game.winner);
-      } else if (round.kind !== 'survey') {
+      } else if (round.kind !== 'survey' && !PARTY.includes(round.kind)) {
         view.answer = question.c;
         view.tally = tally(game, question);
         if (FIRST_WINS.includes(round.kind)) view.winner = nameOf(game, game.winner);
       }
     }
+    if (PARTY.includes(round.kind)) partyHost(game, round, question, view);
   }
   return view;
 }
@@ -1064,7 +1148,11 @@ function remoteView(game) {
   if (round && question && (game.stage === 'question' || game.stage === 'reveal')) {
     view.secret = { note: question.note || '' };
     if (round.kind === 'survey') view.secret.board = surveyView(game, question, true).board;
-    else {
+    else if (round.kind === 'likely' || round.kind === 'santa') {
+      // No right answer to give away, or one that is nobody's business.
+    } else if (PARTY.includes(round.kind) && round.kind !== 'wager') {
+      view.secret.answerText = round.kind === 'closest' ? closestText(question) : question.a[0];
+    } else {
       view.secret.answer = question.c;
       view.secret.answerText = question.a[question.c];
     }
@@ -1102,6 +1190,414 @@ function linesView(game, revealed) {
   });
 }
 
+/* ------------------------------------------------------------------ *
+ *  Party rounds. Each keeps what it needs in game.party:
+ *    closest   {results}                 after the reveal: token -> {guess, off, points}
+ *    likely    {names, counts, top}      who can be voted for, and how it went
+ *    bluff     {phase, lies, options}    write a fake, then vote
+ *    charades  {actor, gotAt}            whose phone has the prompt
+ *    wager     {phase, stakes}           stake first, then the question
+ *    santa     {matches, ids, guesses, unmasked}
+ * ------------------------------------------------------------------ */
+
+function plain(text) {
+  return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function shuffled(list) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+function closestText(question) {
+  return String(question.n) + (question.unit ? ' ' + question.unit : '');
+}
+function stakeMax(player) {
+  return Math.max(player.score, WAGER_FLOOR);
+}
+// Who a player may guess as their Secret Santa, and who it really was.
+// Null for anyone who is not in the draw: they sit the round out.
+function santaChoices(game, playerToken) {
+  const me = game.players.get(playerToken);
+  const party = game.party;
+  if (!me || !me.personId || !party || !party.ids || !party.ids.includes(me.personId)) return null;
+  const giver = party.ids.find((id) => party.matches[id] === me.personId);
+  if (!giver) return null;
+  const list = party.ids.filter((id) => id !== me.personId)
+    .map((id) => ({ id, name: personById(id).name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { giver, list };
+}
+// How many answers make "everyone".
+function expected(game) {
+  const round = currentRound(game);
+  if (round && round.kind === 'santa') return [...game.players.keys()].filter((t) => santaChoices(game, t)).length;
+  if (round && round.kind === 'charades') return 0;
+  return game.players.size;
+}
+
+function partyStart(game, round) {
+  const pace = PACES[game.pace] || PACES.normal;
+  const kind = round.kind;
+  let then = () => revealAnswer(game);
+  game.limitMs = pace.question * 1000;
+  if (kind === 'closest') {
+    game.party = {};
+    game.limitMs = pace.tune * 1000;
+  } else if (kind === 'likely') {
+    const names = [...game.players.values()].map((p) => ({ id: p.id, name: p.name }));
+    // The host is in the room too, and fair game.
+    const hostPlays = [...game.players.values()].some((p) => p.personId && game.host && p.personId === game.host.id);
+    if (game.host && game.host.name && !hostPlays) names.push({ id: 'host', name: game.host.name });
+    names.sort((a, b) => a.name.localeCompare(b.name));
+    game.party = { names, counts: null, top: [] };
+  } else if (kind === 'bluff') {
+    game.party = { phase: 'write', lies: new Map(), options: null };
+    game.limitMs = pace.tune * 1000;
+    then = () => bluffVote(game);
+  } else if (kind === 'charades') {
+    const tokens = [...game.players.keys()];
+    const actor = tokens.length ? tokens[game.actTurn % tokens.length] : null;
+    game.actTurn += 1;
+    game.party = { actor, gotAt: 0 };
+    game.limitMs = (pace.tune + CHARADES_EXTRA) * 1000;
+  } else if (kind === 'wager') {
+    game.party = { phase: 'stake', stakes: new Map() };
+    game.limitMs = STAKE_SECONDS * 1000;
+    then = () => wagerAsk(game);
+  } else if (kind === 'santa') {
+    const matches = Object.assign({}, santa().matches || {});
+    const ids = Object.keys(matches).filter((id) => personById(id) && personById(matches[id]));
+    game.party = { matches, ids, guesses: new Map(), unmasked: false };
+    game.limitMs = pace.tune * 1000;
+  }
+  game.timer = setTimeout(then, game.limitMs + 400);
+}
+
+// Bluff, second half: the fakes go up among the real answer.
+function bluffVote(game) {
+  const round = currentRound(game), question = currentQuestion(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'bluff' || !party || party.phase !== 'write') return;
+  clearTimer(game);
+  const options = [{ text: question.a[0], truth: true, by: [] }];
+  for (const [playerToken, text] of party.lies) {
+    if (game.players.has(playerToken)) options.push({ text, by: [playerToken] });
+  }
+  // The house's own fakes fill the list out to four.
+  for (const text of question.d || []) {
+    if (options.length >= 4) break;
+    if (!options.some((o) => plain(o.text) === plain(text))) options.push({ text, house: true, by: [] });
+  }
+  party.options = shuffled(options);
+  party.phase = 'vote';
+  game.answers = new Map();
+  game.askedAt = Date.now();
+  game.limitMs = (PACES[game.pace] || PACES.normal).tune * 1000;
+  game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+  broadcast(game);
+}
+
+// Double or nothing, second half: the stakes are in, so here is the question.
+function wagerAsk(game) {
+  const round = currentRound(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'wager' || !party || party.phase !== 'stake') return;
+  clearTimer(game);
+  party.phase = 'ask';
+  game.answers = new Map();
+  game.askedAt = Date.now();
+  game.limitMs = limitFor(game, round);
+  game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+  broadcast(game);
+}
+
+function playerLie(game, playerToken, body) {
+  const round = currentRound(game), question = currentQuestion(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'bluff' || !party || party.phase !== 'write') {
+    return { error: 'Not taking fakes right now.' };
+  }
+  if (party.lies.has(playerToken)) return { error: 'Your fake is already in.' };
+  const text = clean(body.text, 60);
+  if (!plain(text)) return { error: 'Write a fake answer first.' };
+  if (plain(text) === plain(question.a[0])) return { error: 'That is the real answer! Keep it to yourself and write a fake.' };
+  for (const other of party.lies.values()) {
+    if (plain(other) === plain(text)) return { error: 'Somebody has already written that. Try another.' };
+  }
+  party.lies.set(playerToken, text);
+  if (party.lies.size >= game.players.size) setTimeout(() => bluffVote(game), 350);
+  broadcast(game);
+  return { ok: true };
+}
+
+function playerStake(game, playerToken, body) {
+  const round = currentRound(game), party = game.party, me = game.players.get(playerToken);
+  if (game.stage !== 'question' || !round || round.kind !== 'wager' || !party || party.phase !== 'stake') {
+    return { error: 'Not taking stakes right now.' };
+  }
+  if (party.stakes.has(playerToken)) return { error: 'Your stake is already in.' };
+  const amount = Math.round(Number(body.amount));
+  const most = stakeMax(me);
+  if (body.amount === '' || body.amount == null || !Number.isFinite(amount) || amount < 0 || amount > most) {
+    return { error: 'You can stake anything from 0 to ' + most + '.' };
+  }
+  party.stakes.set(playerToken, amount);
+  if (party.stakes.size >= game.players.size) setTimeout(() => wagerAsk(game), 350);
+  broadcast(game);
+  return { ok: true, amount };
+}
+
+// How many things a phone can pick from in a party round. None means
+// there is nothing to tap: the answer is typed, shouted or not theirs to give.
+function partyCount(game, playerToken, kind, question) {
+  const party = game.party || {};
+  if (kind === 'likely') return party.names ? party.names.length : 0;
+  if (kind === 'bluff') return party.options ? party.options.length : 0;
+  if (kind === 'wager') return party.phase === 'ask' ? question.a.length : 0;
+  if (kind === 'santa') { const c = santaChoices(game, playerToken); return c ? c.list.length : 0; }
+  return 0;
+}
+
+function partyAnswer(game, playerToken, body, kind) {
+  const question = currentQuestion(game), party = game.party;
+  if (!question || !party) return { error: 'Not taking answers right now.' };
+  if (kind === 'charades') return { error: 'This one is shouted out.' };
+  if (kind === 'bluff' && party.phase !== 'vote') return { error: 'Write your fake first.' };
+  if (kind === 'wager' && party.phase !== 'ask') return { error: 'Stakes first.' };
+  if (game.answers.has(playerToken)) return { error: 'You have already answered.' };
+  const at = Date.now();
+  if (at > game.askedAt + game.limitMs + 1500) return { error: 'Time is up.' };
+  let entry;
+  if (kind === 'closest') {
+    const guess = Number(body.guess);
+    if (body.guess === '' || body.guess == null || !Number.isFinite(guess) || Math.abs(guess) > CLOSEST_MAX) return { error: 'Type a number.' };
+    entry = { choice: -1, guess: Math.round(guess), at };
+  } else {
+    const count = partyCount(game, playerToken, kind, question);
+    const choice = Number(body.choice);
+    if (!count) return { error: 'You are sitting this one out.' };
+    if (!Number.isInteger(choice) || choice < 0 || choice >= count) return { error: 'That is not one of the options.' };
+    if (kind === 'bluff' && party.options[choice].by.includes(playerToken)) return { error: 'That one is your own fake.' };
+    entry = { choice, at };
+  }
+  game.answers.set(playerToken, entry);
+  if (game.answers.size >= expected(game)) setTimeout(() => revealAnswer(game), 350);
+  broadcast(game);
+  return { ok: true, choice: entry.choice };
+}
+
+function partyReveal(game, kind, question) {
+  const party = game.party || {};
+  // "Show the answer" pressed early only moves a two-part round on.
+  if (kind === 'bluff' && party.phase === 'write') return bluffVote(game);
+  if (kind === 'wager' && party.phase === 'stake') return wagerAsk(game);
+  const speed = (at) => Math.max(0, 1 - Math.max(0, at - game.askedAt) / (game.limitMs || 1));
+
+  if (kind === 'closest') {
+    // Ranked by how far out each guess was. Level guesses share a place.
+    const offs = [...new Set([...game.answers.values()].map((a) => Math.abs(a.guess - question.n)))].sort((a, b) => a - b);
+    party.results = new Map();
+    for (const [playerToken, player] of game.players) {
+      const answer = game.answers.get(playerToken);
+      if (!answer) { player.streak = 0; player.last = { correct: false, points: 0, streak: 0, missed: true }; continue; }
+      const off = Math.abs(answer.guess - question.n);
+      const place = offs.indexOf(off);
+      const points = (CLOSEST_POINTS[place] || 0) + (off === 0 ? CLOSEST_EXACT : 0);
+      player.score += points;
+      player.streak = place === 0 ? player.streak + 1 : 0;
+      player.last = { correct: place === 0, points, streak: player.streak, place: place + 1, off };
+      party.results.set(playerToken, { guess: answer.guess, off, points });
+    }
+  } else if (kind === 'likely') {
+    // No right answer: you score for voting with the room. With three or
+    // more voting, it takes two votes to count as the room's choice.
+    const counts = party.names.map(() => 0);
+    for (const a of game.answers.values()) counts[a.choice]++;
+    const most = Math.max(0, ...counts);
+    const need = game.answers.size >= 3 ? 2 : 1;
+    party.counts = counts;
+    party.top = most >= need ? counts.map((n, i) => (n === most ? i : -1)).filter((i) => i >= 0) : [];
+    for (const [playerToken, player] of game.players) {
+      const answer = game.answers.get(playerToken);
+      if (!answer) { player.last = { correct: false, points: 0, streak: player.streak, missed: true }; continue; }
+      const agreed = party.top.includes(answer.choice);
+      const points = agreed ? LIKELY_POINTS : 0;
+      player.score += points;
+      player.last = { correct: agreed, points, streak: player.streak, vote: true };
+    }
+  } else if (kind === 'bluff') {
+    const options = party.options || [];
+    for (const [playerToken, player] of game.players) {
+      const answer = game.answers.get(playerToken);
+      const right = !!answer && !!options[answer.choice] && !!options[answer.choice].truth;
+      // Everyone else who fell for your fake.
+      let fooled = 0;
+      for (const [otherToken, other] of game.answers) {
+        if (otherToken !== playerToken && options[other.choice] && options[other.choice].by.includes(playerToken)) fooled++;
+      }
+      const points = (right ? BLUFF_TRUTH : 0) + fooled * BLUFF_FOOL;
+      player.score += points;
+      player.streak = right ? player.streak + 1 : 0;
+      player.last = { correct: right, points, streak: player.streak, fooled, missed: !answer && !fooled };
+    }
+  } else if (kind === 'charades') {
+    // Got in time: the one who shouted it and the one who acted it share
+    // the glory, and score the same.
+    const won = game.winner && game.players.has(game.winner);
+    const points = won ? BASE_POINTS + Math.round(SPEED_POINTS * speed(party.gotAt || Date.now())) : 0;
+    for (const [playerToken, player] of game.players) {
+      const acted = playerToken === party.actor;
+      if (won && (acted || playerToken === game.winner)) {
+        player.score += points;
+        player.streak += 1;
+        player.last = { correct: true, points, streak: player.streak, acted, first: !acted };
+      } else {
+        player.last = { correct: false, points: 0, streak: player.streak, acted, watched: !acted };
+      }
+    }
+  } else if (kind === 'wager') {
+    for (const [playerToken, player] of game.players) {
+      const staked = party.stakes.get(playerToken) || 0;
+      const answer = game.answers.get(playerToken);
+      const right = !!answer && answer.choice === question.c;
+      // Nobody goes below nothing.
+      const points = right ? staked : -Math.min(staked, player.score);
+      player.score += points;
+      player.streak = right ? player.streak + 1 : 0;
+      player.last = { correct: right, points, streak: player.streak, staked, missed: !answer };
+    }
+  } else if (kind === 'santa') {
+    for (const [playerToken, player] of game.players) {
+      const mine = santaChoices(game, playerToken);
+      if (!mine) { player.last = { correct: false, points: 0, streak: player.streak, sitOut: true }; continue; }
+      const answer = game.answers.get(playerToken);
+      const guessed = answer ? mine.list[answer.choice] : null;
+      const right = !!guessed && guessed.id === mine.giver;
+      const points = right ? SANTA_POINTS : 0;
+      player.score += points;
+      player.streak = right ? player.streak + 1 : 0;
+      player.last = { correct: right, points, streak: player.streak, missed: !answer };
+      party.guesses.set(playerToken, { id: guessed ? guessed.id : null, right });
+    }
+  }
+  game.stage = 'reveal';
+  broadcast(game);
+}
+
+// What the telly shows of a party round, on top of the usual.
+function partyHost(game, round, question, view) {
+  const kind = round.kind, party = game.party || {}, revealed = game.stage === 'reveal';
+  const names = (tokens) => tokens.map((t) => nameOf(game, t)).filter(Boolean);
+  const pickers = (i) => names([...game.answers].filter((pair) => pair[1].choice === i).map((pair) => pair[0]));
+  const out = { kind };
+  view.expected = expected(game);
+  if (kind === 'closest') {
+    out.unit = question.unit || '';
+    if (revealed) {
+      view.answerText = closestText(question);
+      out.guesses = [...game.players].map((pair) => {
+        const r = party.results && party.results.get(pair[0]);
+        return r ? { name: pair[1].name, guess: r.guess, off: r.off, points: r.points } : null;
+      }).filter(Boolean).sort((a, b) => a.off - b.off || a.name.localeCompare(b.name));
+    }
+  } else if (kind === 'likely') {
+    out.names = (party.names || []).map((n) => n.name);
+    if (revealed) {
+      out.rows = (party.names || []).map((n, i) => ({ name: n.name, votes: party.counts ? party.counts[i] : 0,
+        top: party.top.includes(i), voters: pickers(i) }))
+        .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+    }
+  } else if (kind === 'bluff') {
+    out.phase = party.phase;
+    if (party.phase === 'write') view.answered = party.lies.size;
+    else if (!revealed) out.options = party.options.map((o) => ({ text: o.text }));
+    else {
+      view.answerText = question.a[0];
+      out.options = party.options.map((o, i) => ({ text: o.text, truth: !!o.truth, house: !!o.house, by: names(o.by), picked: pickers(i) }));
+    }
+  } else if (kind === 'charades') {
+    const actor = party.actor && game.players.get(party.actor);
+    out.actor = actor ? { id: actor.id, name: actor.name } : null;
+    out.hint = question.hint || '';
+    // What is being acted stays off the telly until it is over.
+    view.question.text = '';
+    if (revealed) { view.answerText = question.a[0]; view.winner = nameOf(game, game.winner); }
+  } else if (kind === 'wager') {
+    out.phase = party.phase;
+    out.hint = question.hint || '';
+    if (party.phase === 'stake') {
+      // Only the subject is up while the stakes go in.
+      view.question.text = '';
+      view.answered = party.stakes.size;
+    } else {
+      view.question.options = question.a;
+      if (revealed) {
+        view.answer = question.c;
+        view.tally = tally(game, question);
+        out.rows = [...game.players.values()].filter((p) => p.last && p.last.staked !== undefined)
+          .map((p) => ({ name: p.name, staked: p.last.staked, points: p.last.points }))
+          .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+      }
+    }
+  } else if (kind === 'santa') {
+    out.unmasked = !!party.unmasked;
+    if (revealed) {
+      // Who was right is fair to show. Who had whom waits for the host.
+      out.rows = [...game.players].map((pair) => {
+        const g = party.guesses && party.guesses.get(pair[0]);
+        return g ? { name: pair[1].name, right: g.right, guessed: g.id !== null } : null;
+      }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+      if (party.unmasked) {
+        out.pairs = party.ids.map((id) => ({ giver: personById(id).name, receiver: personById(party.matches[id]).name }))
+          .sort((a, b) => a.receiver.localeCompare(b.receiver));
+      }
+    }
+  }
+  view.party = out;
+}
+
+// What one phone shows of a party round.
+function partyPlayer(game, playerToken, round, question, view) {
+  const kind = round.kind, party = game.party || {}, revealed = game.stage === 'reveal';
+  const me = game.players.get(playerToken);
+  const mine = game.answers.get(playerToken);
+  const out = { kind };
+  if (revealed) view.correct = !!(me && me.last && me.last.correct);
+  if (kind === 'closest') {
+    out.unit = question.unit || '';
+    out.guess = mine ? mine.guess : null;
+    if (revealed) { out.answer = question.n; view.answerText = closestText(question); }
+  } else if (kind === 'likely') {
+    out.names = (party.names || []).map((n) => n.name);
+    if (revealed) out.top = party.top.map((i) => party.names[i].name);
+  } else if (kind === 'bluff') {
+    out.phase = party.phase;
+    if (party.phase === 'write') out.lie = party.lies.get(playerToken) || null;
+    else {
+      out.options = party.options.map((o) => o.text);
+      out.yours = party.options.findIndex((o) => o.by.includes(playerToken));
+      if (revealed) { out.truth = party.options.findIndex((o) => o.truth); view.answerText = question.a[0]; }
+    }
+  } else if (kind === 'charades') {
+    out.actor = nameOf(game, party.actor);
+    out.acting = !!party.actor && party.actor === playerToken;
+    out.hint = question.hint || '';
+    // Only the one acting is told what it is, until it is over.
+    if (out.acting || revealed) out.prompt = question.a[0];
+    if (revealed) { view.winner = nameOf(game, game.winner); view.youWon = game.winner === playerToken; }
+  } else if (kind === 'wager') {
+    out.phase = party.phase;
+    out.hint = question.hint || '';
+    out.max = me ? stakeMax(me) : 0;
+    out.stake = party.stakes.has(playerToken) ? party.stakes.get(playerToken) : null;
+    if (revealed) view.answer = question.c;
+  } else if (kind === 'santa') {
+    const choices = santaChoices(game, playerToken);
+    out.playing = !!choices;
+    out.names = choices ? choices.list.map((x) => x.name) : [];
+    // You learn who yours was by guessing it, or when the host shows all.
+    if (revealed && choices && (view.correct || party.unmasked)) out.giver = personById(choices.giver).name;
+  }
+  view.party = out;
+}
+
 function tally(game, question) {
   const counts = question.a.map(() => 0);
   for (const a of game.answers.values()) {
@@ -1135,7 +1631,8 @@ function playerView(game, playerToken) {
     const hosted = HOSTED.includes(round.kind);
     // Deliberately no question text and no options: the phone is a buzzer.
     const timeline = round.kind === 'timeline';
-    view.optionCount = hosted ? 0 : timeline ? lineOf(game, playerToken).length + 1 : question.a.length;
+    view.optionCount = hosted ? 0 : timeline ? lineOf(game, playerToken).length + 1
+      : PARTY.includes(round.kind) ? partyCount(game, playerToken, round.kind, question) : question.a.length;
     // Your own line of years. Still no word of what the card is.
     if (timeline) view.line = { anchor: game.anchor, years: lineOf(game, playerToken).slice() };
     view.deadline = game.limitMs ? game.askedAt + game.limitMs : null;
@@ -1167,7 +1664,7 @@ function playerView(game, playerToken) {
         view.answerText = question.a[0];
         view.winner = nameOf(game, game.winner);
         view.youWon = game.winner === playerToken;
-      } else if (round.kind !== 'survey') {
+      } else if (round.kind !== 'survey' && !PARTY.includes(round.kind)) {
         view.answer = question.c;
         view.correct = !!mineAnswer && mineAnswer.choice === question.c;
         if (FIRST_WINS.includes(round.kind)) {
@@ -1176,6 +1673,7 @@ function playerView(game, playerToken) {
         }
       }
     }
+    if (PARTY.includes(round.kind)) partyPlayer(game, playerToken, round, question, view);
   }
   return view;
 }
@@ -1375,6 +1873,7 @@ function askQuestion(game) {
   game.intro = null;
   game.rv = null;
   game.placed = new Map();
+  game.party = null;
   // A timeline round starts everyone off with the same single year.
   if (round.kind === 'timeline' && (game.questionIndex === 0 || !game.lines)) {
     game.lines = new Map();
@@ -1390,6 +1889,8 @@ function askQuestion(game) {
     if (round.kind === 'intro') game.intro = { step: -1 };
     // The picture starts clearing a moment after it goes up.
     if (round.kind === 'reveal') game.rv = { ms: revealMs(game), done: 0, since: Date.now() + 1500 };
+  } else if (PARTY.includes(round.kind)) {
+    partyStart(game, round);
   } else {
     game.limitMs = limitFor(game, round);
     game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
@@ -1499,6 +2000,7 @@ function revealAnswer(game) {
   const kind = (currentRound(game) || {}).kind;
   // A board put away early: nobody takes the points.
   if (kind === 'survey') return surveyDone(game, null);
+  if (PARTY.includes(kind)) return partyReveal(game, kind, question);
   if (BUZZED.includes(kind)) {
     // Whoever the host said was right takes the lot. A wrong answer only
     // costs you your streak and the rest of that question.
@@ -1687,6 +2189,26 @@ function hostAction(game, body) {
     }
     case 'survey':
       return surveyAction(game, body);
+    // ---- charades: the host says who shouted it first
+    case 'gotit': {
+      const round = currentRound(game);
+      if (game.stage !== 'question' || !round || round.kind !== 'charades') return { error: 'Nobody is acting right now.' };
+      const entry = [...game.players].find((pair) => pair[1].id === body.id);
+      if (!entry) return { error: 'No such player.' };
+      if (entry[0] === game.party.actor) return { error: entry[1].name + ' is the one acting.' };
+      game.winner = entry[0];
+      game.party.gotAt = Date.now();
+      revealAnswer(game);
+      return { ok: true };
+    }
+    // ---- guess your Secret Santa: show the whole draw, once everyone agrees
+    case 'unmask': {
+      const round = currentRound(game);
+      if (game.stage !== 'reveal' || !round || round.kind !== 'santa') return { error: 'Nothing to show right now.' };
+      game.party.unmasked = true;
+      broadcast(game);
+      return { ok: true };
+    }
     case 'reveal':
       revealAnswer(game);
       return { ok: true };
@@ -1706,6 +2228,8 @@ function hostAction(game, body) {
           game.players.delete(playerToken);
           game.answers.delete(playerToken);
           game.lockedOut.delete(playerToken);
+          if (game.party && game.party.lies) game.party.lies.delete(playerToken);
+          if (game.party && game.party.stakes) game.party.stakes.delete(playerToken);
           if (game.buzzed === playerToken) game.buzzed = null;
           tttDrop(game, playerToken);
           for (const client of game.clients) {
@@ -1737,6 +2261,8 @@ function hostAction(game, body) {
 function playerAction(game, playerToken, body) {
   if (body.action === 'ttt') return tttAction(game, playerToken, body);
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
+  if (body.action === 'lie') return playerLie(game, playerToken, body);
+  if (body.action === 'stake') return playerStake(game, playerToken, body);
   return playerAnswer(game, playerToken, body);
 }
 
@@ -1758,6 +2284,8 @@ function playerBuzz(game, playerToken) {
 function playerAnswer(game, playerToken, body) {
   if (game.stage !== 'question') return { error: 'Not taking answers right now.' };
   if (HOSTED.includes((currentRound(game) || {}).kind)) return { error: 'This one is said out loud.' };
+  const partyKind = (currentRound(game) || {}).kind;
+  if (PARTY.includes(partyKind)) return partyAnswer(game, playerToken, body, partyKind);
   if (game.answers.has(playerToken)) return { error: 'You have already answered.' };
   const question = currentQuestion(game);
   const choice = Number(body.choice);
@@ -2536,4 +3064,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

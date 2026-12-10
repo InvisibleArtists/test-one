@@ -43,6 +43,28 @@
   .buzz.chosen { opacity: 1; box-shadow: 0 0 0 4px var(--cream), 0 0 26px 6px rgba(255, 215, 122, .55); }
   .buzz[disabled] { cursor: default; }
 
+  /* ---- the party rounds: a list to pick from, or a box to type in ---- */
+  .picks { display: flex; flex-direction: column; gap: 10px; }
+  .pick {
+    min-height: 56px; padding: 10px 18px; border-radius: var(--r-big); border: 2px solid var(--frame);
+    background: rgba(36, 119, 75, .2); color: var(--cream); font-weight: 800; font-size: 1.1rem; line-height: 1.25; text-align: left;
+    transition: opacity .2s ease, transform .1s ease;
+  }
+  .pick:active { transform: translateY(2px); }
+  .pick.chosen { border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 215, 122, .45); }
+  .pick.dim { opacity: .35; }
+  .pick.mine { border-style: dashed; opacity: .55; }
+  .pick[disabled] { cursor: default; }
+  .pick small { display: block; font-weight: 700; font-size: .8rem; opacity: .8; }
+  .typed { display: flex; flex-direction: column; gap: 10px; }
+  .typed input {
+    width: 100%; min-height: 60px; padding: 10px 16px; border-radius: var(--r-big); border: 2px solid var(--frame);
+    background: rgba(26, 13, 8, .88); color: var(--cream); font: inherit; font-weight: 800; font-size: 1.5rem; text-align: center;
+  }
+  .typed input.words { font-size: 1.15rem; }
+  .typed .oops { color: var(--orange); font-weight: 700; text-align: center; min-height: 1.3em; }
+  .secret { font-family: var(--font-display); font-size: clamp(1.9rem, 9vw, 3rem); line-height: 1.15; text-align: center; color: var(--bulb); text-wrap: balance; }
+
   /* ---- timeline: your own line of years, and the gaps to slot a card into ---- */
   .waittip { display: flex; flex-direction: column; gap: 4px; text-align: center; color: var(--muted); font-weight: 600; line-height: 1.4; padding: 10px 14px; border-radius: var(--r-big); border: 2px dashed var(--plum-hi); }
   .slots { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
@@ -214,6 +236,8 @@
       state.progress && next.progress && state.progress.n === next.progress.n &&
       state.round && next.round && state.round.name === next.round.name;
     if (next.stage === "question" && !sameQuestion) pending = null;
+    // A two-part round starts its second part with a clean slate.
+    if (sameQuestion && next.party && state.party && next.party.phase !== state.party.phase) pending = null;
     state = next;
 
     if (state.you) {
@@ -231,9 +255,13 @@
     var buzzed = kind === "buzz" || kind === "intro" || kind === "reveal";
     var line = kind === "timeline" && !!state.line;
     var live = state.stage === "question" || state.stage === "reveal";
+    // The party rounds have screens of their own, bar the plain question
+    // that double or nothing ends on.
+    var party = state.party ? state.party.kind : "";
+    var partyAsk = party && !(party === "wager" && state.party.phase === "ask");
     if (state.stage === "lobby") renderWaiting();
-    else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else renderQuestion(); }
-    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else renderReveal(); }
+    else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
+    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else renderReveal(); }
     else renderBreak();
     // The picture for this kind of round sits beside its name.
     if (live && state.round && el("foot").textContent) QMIcons.lead(el("foot"), QMIcons.forRound(kind, state.round.topic));
@@ -461,6 +489,194 @@
       : "";
   }
 
+  /* ---------- the party rounds ---------- */
+  var partyKey = "";
+  function foot() {
+    el("foot").textContent = state.round ? state.round.name + " · " + state.progress.n + " of " + state.progress.total : "";
+  }
+  function paintPicks() {
+    var list = document.querySelector(".picks");
+    if (!list) return;
+    for (var i = 0; i < list.children.length; i++) {
+      var b = list.children[i], chosen = pending === i;
+      b.classList.toggle("chosen", chosen);
+      b.classList.toggle("dim", pending !== null && !chosen);
+      b.disabled = pending !== null || b.classList.contains("mine");
+    }
+  }
+  // A list of names or answers to pick one from.
+  function pickList(s, labels, mine) {
+    var list = node("div", "picks");
+    labels.forEach(function (label, i) {
+      var b = node("button", "pick" + (i === mine ? " mine" : ""), label);
+      b.type = "button";
+      if (i === mine) b.appendChild(node("small", "", "Your own fake"));
+      b.addEventListener("click", function () { answer(i); });
+      list.appendChild(b);
+    });
+    s.appendChild(list);
+  }
+  // A box to type into and a button to send it. The box is left alone while
+  // other people's answers come in, so nothing typed is lost.
+  function typeBox(s, opts) {
+    var form = node("form", "typed");
+    var input = node("input", opts.words ? "words" : "");
+    input.type = "text";
+    input.setAttribute("aria-label", opts.label);
+    input.placeholder = opts.placeholder || "";
+    input.autocomplete = "off";
+    if (opts.words) input.maxLength = 60; else { input.inputMode = "numeric"; input.maxLength = 11; }
+    var go = node("button", "btn btn-primary", opts.button);
+    go.type = "submit";
+    var oops = node("p", "oops", "");
+    oops.setAttribute("aria-live", "polite");
+    form.appendChild(input); form.appendChild(go); form.appendChild(oops);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var value = input.value.trim();
+      if (!value) { oops.textContent = opts.empty; return; }
+      oops.textContent = "";
+      go.disabled = true;
+      send(opts.payload(value)).then(function (r) {
+        go.disabled = false;
+        if (!r.ok) oops.textContent = r.d.error || "That did not go through. Try again.";
+      });
+    });
+    s.appendChild(form);
+  }
+  function stakeButtons(s, most) {
+    var list = node("div", "picks");
+    var seen = {};
+    [[0, "Nothing"], [Math.round(most / 4 / 50) * 50, "A quarter"], [Math.round(most / 2 / 50) * 50, "Half"], [most, "The lot"]].forEach(function (pair) {
+      if (seen[pair[0]]) return;
+      seen[pair[0]] = true;
+      var b = node("button", "pick", pair[1] + (pair[0] ? ": " + pair[0] : ""));
+      b.type = "button";
+      b.addEventListener("click", function () {
+        for (var i = 0; i < list.children.length; i++) list.children[i].disabled = true;
+        send({ action: "stake", amount: pair[0] }).then(function (r) {
+          if (!r.ok) for (var j = 0; j < list.children.length; j++) list.children[j].disabled = false;
+        });
+      });
+      list.appendChild(b);
+    });
+    s.appendChild(list);
+  }
+
+  function renderParty() {
+    var p = state.party, kind = p.kind, s = el("stage");
+    foot();
+    var done = kind === "closest" ? p.guess !== null : kind === "bluff" && p.phase === "write" ? !!p.lie
+      : kind === "wager" ? p.stake !== null : false;
+    var key = [kind, p.phase || "", state.round.name, state.progress.n, done, p.acting, p.playing].join("|");
+    // Left alone while it is the same screen, so nothing typed is lost. The
+    // marker goes when any other screen clears the stage.
+    var marker = s.querySelector("[data-party]");
+    if (key === partyKey && marker) { paintPicks(); return; }
+    partyKey = key;
+    s.textContent = "";
+    marker = node("span", "", "");
+    marker.hidden = true;
+    marker.setAttribute("data-party", "");
+    s.appendChild(marker);
+
+    if (kind === "closest") {
+      if (done) {
+        hero(s, "target");
+        s.appendChild(node("p", "headline", "Locked in: " + p.guess));
+        s.appendChild(node("p", "sub", "The nearest guess takes the points."));
+      } else {
+        s.appendChild(node("p", "sub", "Look at the big screen. Nobody knows this exactly, so type your best guess" + (p.unit ? ", in " + p.unit : "") + "."));
+        typeBox(s, { label: "Your guess", placeholder: "A number", button: "Lock it in", empty: "Type a number first.",
+          payload: function (v) { return { action: "answer", guess: v.replace(/[,\s]/g, "") }; } });
+      }
+    } else if (kind === "likely") {
+      s.appendChild(node("p", "sub", "Look at the big screen. Who is it most likely to be? You score if the room agrees."));
+      pickList(s, p.names, -1);
+    } else if (kind === "bluff" && p.phase === "write") {
+      if (done) {
+        hero(s, "mask");
+        s.appendChild(node("p", "headline", "Your fake is in"));
+        s.appendChild(node("p", "sub", "“" + p.lie + "”. Keep a straight face."));
+      } else {
+        s.appendChild(node("p", "sub", "Look at the big screen. Write a fake answer that sounds real, to fool the others."));
+        typeBox(s, { words: true, label: "Your fake answer", placeholder: "Your fake answer", button: "Send my fake", empty: "Write a fake answer first.",
+          payload: function (v) { return { action: "lie", text: v }; } });
+      }
+    } else if (kind === "bluff") {
+      s.appendChild(node("p", "sub", "One of these is real. Which?"));
+      pickList(s, p.options, p.yours);
+    } else if (kind === "charades") {
+      hero(s, "act");
+      if (p.acting) {
+        s.appendChild(node("p", "sub", "Your turn to act. Only you can see this" + (p.hint ? ". The others are told: " + p.hint : "") + "."));
+        s.appendChild(node("p", "secret", p.prompt));
+        s.appendChild(node("p", "sub", "No talking, no mouthing, no pointing at things in the room."));
+      } else {
+        s.appendChild(node("p", "headline", (p.actor || "Somebody") + " is acting"));
+        s.appendChild(node("p", "sub", "Shout it out when you know. The host taps whoever gets it first."));
+      }
+    } else if (kind === "wager") {
+      if (done) {
+        hero(s, "dice");
+        s.appendChild(node("p", "headline", p.stake ? "Staked " + p.stake : "Playing it safe"));
+        s.appendChild(node("p", "sub", "Here comes the question."));
+      } else {
+        s.appendChild(node("p", "sub", (p.hint ? "The next question is about: " + p.hint + ". " : "") +
+          "Get it right and you win your stake. Get it wrong and you lose it."));
+        stakeButtons(s, p.max);
+      }
+    } else if (kind === "santa") {
+      if (!p.playing) {
+        hero(s, "gift");
+        s.appendChild(node("p", "headline", "Sitting this one out"));
+        s.appendChild(node("p", "sub", "This round is for the people in the Secret Santa draw."));
+      } else {
+        s.appendChild(node("p", "sub", "Who was your Secret Santa? Nobody else sees your guess."));
+        pickList(s, p.names, -1);
+      }
+    }
+    if (state.yourChoice !== null && state.yourChoice !== undefined && state.yourChoice >= 0) pending = state.yourChoice;
+    paintPicks();
+  }
+
+  function renderPartyResult() {
+    var p = state.party, kind = p.kind, s = clearStage();
+    partyKey = "";
+    var last = (state.you && state.you.last) || {};
+    var got = !!state.correct;
+    var head, sub = "", mark = got;
+    if (kind === "closest") {
+      head = got ? (last.off === 0 ? "Spot on!" : "Nearest!") : last.missed ? "Too slow" : "Out by " + last.off;
+      sub = "The answer was " + state.answerText + "." + (!got && last.place ? " You were " + ordinal(last.place) + " nearest." : "");
+      mark = got || last.points > 0;
+    } else if (kind === "likely") {
+      head = got ? "With the room" : last.missed ? "Too slow" : "On your own";
+      sub = p.top && p.top.length ? "The room said: " + p.top.join(", ") + "." : "The room could not agree.";
+    } else if (kind === "bluff") {
+      head = got ? "You spotted it" : state.yourChoice === null || state.yourChoice === undefined ? "Too slow" : "Taken in";
+      sub = (last.fooled ? "Your fake took in " + last.fooled + (last.fooled === 1 ? " person. " : " people. ") : "") + "The real answer: " + state.answerText + ".";
+    } else if (kind === "charades") {
+      head = last.acted ? (got ? "Well acted!" : "Nobody got it") : got ? "You got it!" : state.winner ? state.winner + " got it" : "Nobody got it";
+      sub = "It was: " + p.prompt + ".";
+    } else if (kind === "wager") {
+      head = got ? (last.staked ? "It paid off" : "Right, but nothing staked") : last.staked ? (last.missed ? "Too slow: stake lost" : "Stake lost") : "Nothing lost";
+      sub = "The answer was " + LETTERS[state.answer] + ".";
+    } else {
+      head = last.sitOut ? "You sat this one out" : got ? "Right! It was " + p.giver : last.missed ? "Too slow" : "Not them";
+      sub = !got && p.giver ? "It was " + p.giver + "." : last.sitOut || got ? "" : "Your Secret Santa stays a secret, unless the host shows everyone.";
+      mark = got;
+    }
+    var wrap = node("div", "verdict");
+    wrap.appendChild(node("div", "mark " + (mark ? "yes" : "no"), mark ? "✓" : "✕"));
+    wrap.appendChild(node("p", "headline", head));
+    if (last.points) wrap.appendChild(node("p", "gained", (last.points > 0 ? "+" : "−") + Math.abs(last.points)));
+    if (sub) wrap.appendChild(node("p", "sub", sub));
+    s.appendChild(wrap);
+    if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
+    el("foot").textContent = "Waiting for the host";
+  }
+
   /* ---------- timeline: slot the card into your own line of years ---------- */
   function linePrompt() { return "Look at the big screen. Where does it go on your line?"; }
   function renderLine() {
@@ -526,6 +742,7 @@
 
   function paintBuzzers() {
     paintSlots();
+    paintPicks();
     var grid = document.querySelector(".buzzers");
     if (!grid) return;
     for (var i = 0; i < grid.children.length; i++) {
