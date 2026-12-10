@@ -17,11 +17,11 @@
   }
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .bar .wordmark h1 { font-size: 1.85rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
-  .pinchip { padding: 5px 12px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--mustard); font-weight: 800; font-size: .82rem; letter-spacing: .06em; }
+  .pinchip { padding: 5px 12px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--frame); font-weight: 800; font-size: .82rem; letter-spacing: .06em; }
 
   .me {
     display: flex; align-items: center; gap: 12px; padding: 10px 16px;
-    border-radius: var(--r-big); background: rgba(26, 13, 8, .88); border: 2px solid var(--mustard);
+    border-radius: var(--r-big); background: rgba(26, 13, 8, .88); border: 2px solid var(--frame);
   }
   .me .av { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--rasp); display: grid; place-items: center; font-family: var(--font-display); font-size: 1.35rem; color: var(--cream); }
   .me .who { flex: 1; min-width: 0; line-height: 1.2; }
@@ -58,7 +58,7 @@
   .toprow .p { font-family: var(--font-display); color: var(--muted); text-align: center; }
   .toprow .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toprow .s { font-family: var(--font-display); font-variant-numeric: tabular-nums; color: var(--bulb); }
-  .hostcard { text-align: center; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--mustard); box-shadow: 0 0 0 5px rgba(232, 116, 42, .28); }
+  .hostcard { text-align: center; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); }
   .hostname { font-family: var(--font-display); font-size: clamp(1.5rem, 7vw, 2rem); line-height: 1.15; margin-top: 4px; color: var(--bulb); overflow-wrap: anywhere; }
   .foot { text-align: center; }
   .foot .lozenge:empty { display: none; }

@@ -53,6 +53,21 @@ Anyone holding your link can sign in as you, so keep it to yourself. And
 until everyone has tapped their name, anyone who has the address could tap
 one, so send it to the family only.
 
+## Keeping a copy of your quiz
+
+Your rounds save to the site as you write them. For a copy of your own, open
+*Write your quiz*: under your list of rounds is **Keep a copy**.
+
+- **Download a backup** saves one file with all your rounds, answers and
+  photos in it, named for you and the day. Keep it somewhere safe.
+- **Restore from a backup** reads that file and puts the rounds and photos
+  back. If you already have rounds, it says how many it will replace and asks
+  first.
+
+Each person backs up their own quiz; nobody can download anyone else's. The
+file holds your answers, so do not send it to the people who will be playing.
+It does not include the Secret Santa draw.
+
 ## Dates and reminders
 
 Quizmass knows when everyone is together and counts down to it.

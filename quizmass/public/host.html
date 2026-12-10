@@ -17,8 +17,8 @@
   }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .pinbadge { display: flex; align-items: center; gap: 12px; }
-  .badge { padding: 7px 18px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--mustard); text-align: center; }
-  .badge .lbl { display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .22em; color: var(--mustard); font-weight: 800; }
+  .badge { padding: 7px 18px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--frame); text-align: center; }
+  .badge .lbl { display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .22em; color: var(--label); font-weight: 800; }
   .badge .val { display: block; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.1; letter-spacing: .06em; }
 
   /* ---- lobby ---- */
@@ -43,9 +43,9 @@
     padding: 16px 18px; display: flex; flex-direction: column; gap: 6px;
     transition: border-color .15s ease, box-shadow .15s ease, transform .1s ease;
   }
-  .roundcard:hover { border-color: var(--mustard); box-shadow: 0 0 0 5px rgba(232, 116, 42, .28); }
+  .roundcard:hover { border-color: var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); }
   .roundcard:active { transform: translateY(1px); }
-  .roundcard .n { font-size: .7rem; text-transform: uppercase; letter-spacing: .18em; font-weight: 800; color: var(--mustard); }
+  .roundcard .n { font-size: .7rem; text-transform: uppercase; letter-spacing: .18em; font-weight: 800; color: var(--label); }
   .roundcard .t { font-family: var(--font-display); font-size: 1.45rem; line-height: 1.15; }
   .roundcard .d { color: var(--muted); font-size: .88rem; line-height: 1.4; }
   .roundcard .meta { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: .78rem; color: var(--muted); }
@@ -62,8 +62,8 @@
   .screen {
     flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 16px; padding: clamp(20px, 4vh, 40px) clamp(20px, 4vw, 60px); min-height: 200px;
-    border-radius: 48px / 40px; background: rgba(26, 13, 8, .86); border: 3px solid var(--mustard);
-    box-shadow: 0 0 0 6px rgba(232, 116, 42, .32), inset 0 0 70px rgba(232, 116, 42, .12);
+    border-radius: 48px / 40px; background: rgba(26, 13, 8, .86); border: 3px solid var(--frame);
+    box-shadow: 0 0 0 6px var(--frame-glow), inset 0 0 70px rgba(36, 119, 75, .16);
   }
   .screen .spark { position: absolute; }
   .qtext { font-family: var(--font-display); font-size: clamp(1.7rem, 4.4vw, 3rem); line-height: 1.2; text-align: center; text-wrap: balance; max-width: 26ch; }
@@ -156,7 +156,7 @@
   .choice input:disabled + span { opacity: .45; cursor: not-allowed; }
   .choice .big { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; line-height: 1.15; }
   .choice .sm { font-weight: 600; font-size: .86rem; color: var(--muted); line-height: 1.35; }
-  .choice .count { font-weight: 800; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--mustard); margin-top: 3px; }
+  .choice .count { font-weight: 800; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--label); margin-top: 3px; }
   .choice.title > span { align-items: center; text-align: center; min-height: 64px; }
   .choice.title > span { padding: 12px 8px; }
   .choice.title .big { font-size: clamp(1rem, 1.6vw, 1.25rem); white-space: nowrap; }
@@ -180,12 +180,12 @@
     background: var(--night); border: 2px solid var(--line); border-radius: var(--r);
     min-height: 84px; padding: 12px 16px; width: 100%; line-height: 1.4;
   }
-  textarea:focus { border-color: var(--mustard); outline: none; }
+  textarea:focus { border-color: var(--frame); outline: none; }
   textarea:focus-visible { outline: 3px solid var(--bulb); outline-offset: 3px; }
   .qlist { display: flex; flex-direction: column; gap: 8px; }
   .qitem { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); }
   .qitem.editing { border-color: var(--mustard); }
-  .qitem .n { font-family: var(--font-display); color: var(--mustard); text-align: center; }
+  .qitem .n { font-family: var(--font-display); color: var(--label); text-align: center; }
   .qitem .q { font-weight: 700; overflow-wrap: anywhere; }
   .qitem .r { font-size: .84rem; color: var(--teal-hi); font-weight: 700; }
   .qitem .acts { display: flex; gap: 2px; }
@@ -195,6 +195,8 @@
   .arow .right { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap; text-transform: none; letter-spacing: 0; }
   .arow .right input { width: 20px; height: 20px; accent-color: var(--teal-hi); }
   .savestate { font-size: .85rem; font-weight: 700; color: var(--muted); }
+  .backup { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--line); }
+  .backup .btn { min-height: 46px; padding: 0 14px; font-size: .92rem; flex: 1 1 auto; }
   .savestate.bad { color: var(--rasp-hi); }
   .danger { color: var(--rasp-hi) !important; }
   .choices.four { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
@@ -224,7 +226,7 @@
   .vframe {
     position: relative; width: min(100%, calc(var(--media-h, 40vh) * 16 / 9)); aspect-ratio: 16 / 9;
     border-radius: 22px / 18px; overflow: hidden; background: #000;
-    box-shadow: 0 0 0 3px var(--mustard), 0 0 0 8px rgba(232, 116, 42, .28);
+    box-shadow: 0 0 0 3px var(--frame), 0 0 0 8px var(--frame-glow);
   }
   .vframe .vplayer, .vframe .vplayer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .vcover {
@@ -241,7 +243,7 @@
   .vpreview { width: min(100%, 420px); }
   .vframe.tall { width: min(100%, calc(var(--media-h, 46vh) * 9 / 16)); aspect-ratio: 9 / 16; }
   .vpreview.tall { width: min(100%, 230px); }
-  .qtext.quote { color: var(--bulb); max-width: 30ch; }
+  .qtext.quote { color: var(--cream); max-width: 30ch; }
   .btn.playing { background: var(--teal-hi); border-color: var(--teal-hi); color: var(--ink); }
 
   /* ---- photos ---- */
@@ -251,7 +253,7 @@
     position: relative; overflow: hidden; background: #000;
     width: min(100%, calc(var(--media-h, 44vh) * var(--ratio))); aspect-ratio: var(--ratio);
     border-radius: 22px / 18px;
-    box-shadow: 0 0 0 3px var(--mustard), 0 0 0 8px rgba(232, 116, 42, .28);
+    box-shadow: 0 0 0 3px var(--frame), 0 0 0 8px var(--frame-glow);
   }
   .pframe img {
     position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
@@ -333,7 +335,7 @@
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px;
     min-height: clamp(48px, 8.2vh, 84px); padding: 0 clamp(14px, 1.6vw, 24px);
     border-radius: var(--r); font-weight: 800; font-size: clamp(1.05rem, 2vw, 1.6rem); line-height: 1.15;
-    background: linear-gradient(#3b2016, #2a1610); border: 3px solid var(--mustard); color: var(--cream);
+    background: linear-gradient(#3b2016, #2a1610); border: 3px solid var(--frame); color: var(--cream);
   }
   .svtile.hid { grid-template-columns: 1fr; justify-items: center; }
   .svtile .num { width: 1.9em; height: 1.9em; border-radius: 50%; display: grid; place-items: center; background: var(--mustard); color: var(--ink); font-family: var(--font-display); font-weight: 400; }
@@ -419,7 +421,7 @@
         <div>
           <p class="eyebrow">Who’s hosting tonight?</p>
           <p class="signedas">Hosting: <b id="host-name">&hellip;</b>
-            <button class="btn-ghost small" id="btn-switch" type="button" style="min-height:36px;color:var(--mustard)">Not you? Switch host</button></p>
+            <button class="btn-ghost small" id="btn-switch" type="button" style="min-height:36px;color:var(--label)">Not you? Switch host</button></p>
         </div>
         <div>
           <p class="eyebrow" style="margin-bottom:10px">Your title</p>
@@ -486,6 +488,23 @@
         <p class="eyebrow">Your rounds</p>
         <div class="roundlist" id="my-rounds"></div>
         <button class="btn" id="btn-add-round" type="button" style="width:100%">Add a round</button>
+        <div class="backup">
+          <p class="eyebrow">Keep a copy</p>
+          <p class="muted small">A backup is one file with all your rounds and photos in it. Keep it somewhere safe.</p>
+          <div class="row">
+            <button class="btn" id="btn-backup" type="button">Download a backup</button>
+            <button class="btn" id="btn-restore" type="button">Restore from a backup</button>
+          </div>
+          <input class="hidden" id="restore-file" type="file" accept=".json,application/json">
+          <div class="stack hidden" id="restore-ask" style="gap:10px">
+            <p id="restore-text"></p>
+            <div class="row">
+              <button class="btn btn-primary" id="restore-yes" type="button">Yes, replace them</button>
+              <button class="btn" id="restore-no" type="button">No, keep these</button>
+            </div>
+          </div>
+          <p class="savestate" id="backup-state" role="status"></p>
+        </div>
       </div>
       <div class="card stack" id="round-panel">
         <div class="row" style="align-items:flex-end;gap:14px">
@@ -1552,6 +1571,103 @@
     });
     return saving;
   }
+
+  /* ---------- a backup: one file with your rounds and photos ---------- */
+  function backupSay(text, bad) {
+    el("backup-state").classList.toggle("bad", !!bad);
+    el("backup-state").textContent = text || "";
+  }
+  el("btn-backup").addEventListener("click", function () {
+    // Wait for anything still saving, so the file has it.
+    backupSay("Getting it ready…");
+    saving.then(function () {
+      location.href = "/api/backup";
+      backupSay("Downloading. Look in your Downloads or Files.");
+    });
+  });
+  var restoring = null;
+  el("btn-restore").addEventListener("click", function () {
+    el("restore-file").value = "";
+    el("restore-file").click();
+  });
+  el("restore-file").addEventListener("change", function () {
+    var file = el("restore-file").files[0];
+    if (!file) return;
+    el("restore-ask").classList.add("hidden");
+    var reader = new FileReader();
+    reader.onerror = function () { backupSay("Could not read that file.", true); };
+    reader.onload = function () {
+      var data = null;
+      try { data = JSON.parse(reader.result); } catch (e) {}
+      if (!data || data.quizmass !== "backup" || !Array.isArray(data.rounds)) {
+        return backupSay("That is not a Quizmass backup.", true);
+      }
+      restoring = data;
+      var count = function (rounds) {
+        var q = rounds.reduce(function (n, r) { return n + ((r.questions || []).length); }, 0);
+        return rounds.length + (rounds.length === 1 ? " round" : " rounds") + " (" + q + (q === 1 ? " question" : " questions") + ")";
+      };
+      var mine = bank.rounds.filter(function (r) { return r.questions.length; });
+      var when = data.saved ? " saved on " + new Date(data.saved).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "";
+      el("restore-text").textContent = "This backup" + (data.name ? " of " + QM.possessive(data.name) + " quiz" : "") + when + " has " + count(data.rounds) + ". " +
+        (mine.length ? "Restoring it replaces the " + count(mine) + " you have here now." : "Restore it?");
+      el("restore-yes").textContent = mine.length ? "Yes, replace them" : "Yes, restore it";
+      el("restore-ask").classList.remove("hidden");
+      backupSay("");
+    };
+    reader.readAsText(file);
+  });
+  el("restore-no").addEventListener("click", function () { restoring = null; el("restore-ask").classList.add("hidden"); });
+  el("restore-yes").addEventListener("click", function () {
+    var data = restoring;
+    if (!data) return;
+    restoring = null;
+    el("restore-ask").classList.add("hidden");
+    var photos = data.photos || {};
+    var ids = [];
+    data.rounds.forEach(function (r) { (r.questions || []).forEach(function (q) { if (q.image && q.image.id && ids.indexOf(q.image.id) < 0) ids.push(q.image.id); }); });
+    var newId = {};
+    var done = 0;
+    // A photo still here keeps its place. One that has gone is put back
+    // from the file.
+    function putBack(id) {
+      return fetch("/api/image/" + encodeURIComponent(id)).then(function (r) {
+        if (r.ok) { newId[id] = id; return; }
+        var p = photos[id];
+        if (!p || !p.data) throw new Error("A photo is missing from the backup.");
+        var bytes = atob(p.data), buf = new Uint8Array(bytes.length);
+        for (var i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
+        return fetch("/api/image", { method: "POST", headers: { "Content-Type": p.type || "image/jpeg" }, body: buf })
+          .then(function (u) { return u.json().then(function (d) { if (!u.ok) throw new Error(d.error || "A photo would not go back."); newId[id] = d.id; }); });
+      }).then(function () { done += 1; backupSay("Putting the photos back: " + done + " of " + ids.length + "…"); });
+    }
+    backupSay(ids.length ? "Putting the photos back…" : "Restoring…");
+    var chain = saving;
+    ids.forEach(function (id) { chain = chain.then(function () { return putBack(id); }); });
+    saving = chain.then(function () {
+      var rounds = data.rounds.map(function (r) {
+        return { id: r.id, name: r.name, kind: r.kind, topic: r.topic, questions: (r.questions || []).map(function (q) {
+          if (!q.image || !q.image.id) return q;
+          var copy = Object.assign({}, q);
+          copy.image = Object.assign({}, q.image, { id: newId[q.image.id] });
+          return copy;
+        }) };
+      });
+      return fetch("/api/bank", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rounds: rounds }) })
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || "Not restored."); return d; }); });
+    }).then(function (saved) {
+      bank = saved;
+      if (!bank.rounds.length) bank.rounds.push(newRound());
+      openRound = 0;
+      drawEditor();
+      resetForm();
+      el("save-state").classList.remove("bad");
+      el("save-state").textContent = "Saved";
+      backupSay("Restored. Your rounds are back.");
+    }).catch(function (e) {
+      backupSay("Not restored: " + e.message + " Your rounds are as they were.", true);
+    });
+  });
 
   function current() { return bank.rounds[openRound]; }
   function newRound() {

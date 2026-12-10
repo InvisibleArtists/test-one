@@ -2033,6 +2033,26 @@ async function route(req, res) {
     return sendJson(res, 405, { error: 'Method not allowed.' });
   }
 
+  // ---- A backup of your own quiz: the rounds and their photos, as one
+  // file to keep. Restoring is done by the editor, which sends the photos
+  // and the rounds back through the same doors as writing them by hand.
+  if (method === 'GET' && pathname === '/api/backup') {
+    const bank = bankOf(me.id);
+    const photos = {};
+    for (const id of imagesIn(bank)) {
+      const blob = await store.getBlob(id);
+      if (blob && blob.owner === me.id) photos[id] = { type: blob.type, data: blob.data.toString('base64') };
+    }
+    const file = JSON.stringify({ quizmass: 'backup', version: 1, name: me.name, saved: new Date().toISOString(), rounds: bank.rounds, photos });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="quizmass-' + me.id + '-' + today() + '.json"',
+      'Content-Length': Buffer.byteLength(file),
+      'Cache-Control': 'no-store'
+    });
+    return res.end(file);
+  }
+
   // ---- Photos for the photo rounds: yours alone -------------------------
   if (method === 'POST' && pathname === '/api/image') {
     let data;

@@ -26,8 +26,9 @@
   @keyframes sink { to { transform: translateY(40px) scale(.9); opacity: 0; } }
   .for { font-family: var(--font-display); font-size: clamp(2.8rem, 14vw, 4.8rem); line-height: 1.05; color: var(--bulb); text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); overflow-wrap: anywhere; }
   .facts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-  .fact { padding: 7px 16px; border-radius: 999px; background: var(--mustard); color: var(--ink); font-weight: 800; }
-  .santanote { border: 2px solid var(--mustard); border-radius: var(--r-big); padding: 14px 18px; font-weight: 600; background: rgba(26, 13, 8, .88); max-width: 460px; }
+  .fact { padding: 7px 16px; border-radius: 999px; background: var(--holly-hi); color: var(--ink); font-weight: 800; }
+  .fact:nth-child(even) { background: var(--plum-hi); }
+  .santanote { border: 2px solid var(--frame); border-radius: var(--r-big); padding: 14px 18px; font-weight: 600; background: rgba(26, 13, 8, .88); max-width: 460px; }
   .pop { animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; }
   @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
@@ -38,7 +39,7 @@
   }
   select { min-height: 54px; }
   textarea { min-height: 76px; resize: vertical; line-height: 1.4; }
-  textarea:focus, select:focus { border-color: var(--mustard); outline: none; }
+  textarea:focus, select:focus { border-color: var(--frame); outline: none; }
   .pairrow { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; }
   .pairs { display: flex; flex-wrap: wrap; gap: 8px; }
   .pairchip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: var(--panel-hi); border: 2px solid var(--line); font-weight: 700; }

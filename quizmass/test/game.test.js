@@ -1613,6 +1613,54 @@ function fetchBytes(urlPath, who) {
   });
   app.clock.today = null;
 
+  // --- a backup of your own quiz ------------------------------------------
+  const backupStranger = await get('/api/backup');
+  check('a stranger gets no backup', () => assert.strictEqual(backupStranger.status, 401));
+  const backupPhoto = (await upload(png, orlando)).body.id;
+  await post('/api/bank', { rounds: [
+    { name: 'Mine', questions: [{ q: 'Which?', a: ['A', 'B'], c: 0 }] },
+    { name: 'Faces', kind: 'photo', questions: [Object.assign({ image: { id: backupPhoto }, c: 1 }, names)] }
+  ] }, orlando);
+  const backup = await fetchBytes('/api/backup', orlando);
+  const backupFile = JSON.parse(backup.data.toString());
+  check('your backup is one file to download, named for you and the day', () => {
+    assert.strictEqual(backup.status, 200);
+    assert.match(backup.headers['content-disposition'], /^attachment; filename="quizmass-orlando-\d{4}-\d{2}-\d{2}\.json"$/);
+    assert.strictEqual(backupFile.quizmass, 'backup');
+    assert.strictEqual(backupFile.name, 'Orlando');
+    assert.ok(!isNaN(Date.parse(backupFile.saved)));
+  });
+  check('it holds your rounds, answers and photos', () => {
+    assert.deepStrictEqual(backupFile.rounds.map((r) => r.name), ['Mine', 'Faces']);
+    assert.strictEqual(backupFile.rounds[0].questions[0].q, 'Which?');
+    assert.strictEqual(backupFile.rounds[1].questions[0].image.id, backupPhoto);
+    assert.deepStrictEqual(Object.keys(backupFile.photos), [backupPhoto]);
+    assert.strictEqual(backupFile.photos[backupPhoto].type, 'image/png');
+    assert.ok(Buffer.from(backupFile.photos[backupPhoto].data, 'base64').equals(png));
+  });
+  check('and nothing that signs anyone in', () => {
+    assert.ok(app.people().every((p) => !backup.data.toString().includes(p.token)));
+  });
+  const islaBackup = JSON.parse((await fetchBytes('/api/backup', isla)).data.toString());
+  check('someone else’s backup has none of it', () => {
+    assert.deepStrictEqual(islaBackup.rounds, []);
+    assert.deepStrictEqual(islaBackup.photos, {});
+  });
+  // Restoring, as the editor does it: the photos go back, then the rounds.
+  const photoBack = await upload(Buffer.from(backupFile.photos[backupPhoto].data, 'base64'), isla);
+  const restored = await post('/api/bank', { rounds: backupFile.rounds.map((r) => Object.assign({}, r, {
+    questions: r.questions.map((q) => (q.image ? Object.assign({}, q, { image: Object.assign({}, q.image, { id: photoBack.body.id }) }) : q))
+  })) }, isla);
+  const restoredPhoto = await fetchBytes('/api/image/' + photoBack.body.id, isla);
+  check('a backup restores into an empty quiz, photos and all', () => {
+    assert.strictEqual(photoBack.status, 200);
+    assert.strictEqual(restored.status, 200);
+    assert.deepStrictEqual(restored.body.rounds.map((r) => r.name), ['Mine', 'Faces']);
+    assert.deepStrictEqual(restored.body.rounds[1].questions[0].a, backupFile.rounds[1].questions[0].a);
+    assert.strictEqual(restored.body.rounds[1].questions[0].image.id, photoBack.body.id);
+    assert.ok(restoredPhoto.data.equals(png));
+  });
+
   // --- sign out -------------------------------------------------------------
   const out = await post('/api/signout', {}, autumn);
   check('signing out clears the cookie', () => assert.match(String(out.headers['set-cookie']), /Max-Age=0/));
