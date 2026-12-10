@@ -1,4 +1,4 @@
-/* Small helpers shared by the Quizmass pages. */
+/* Small helpers shared by the Quizzmass pages. */
 (function () {
   "use strict";
   window.QM = {
@@ -100,7 +100,7 @@
             if (r.ok) return done(r.d.you);
             if (r.status === 409) names = names.filter(function (n) { return n.id !== person.id; });
             list(r.d.error || "That did not work.");
-          }).catch(function () { list("Could not reach Quizmass. Try again in a moment."); });
+          }).catch(function () { list("Could not reach Quizzmass. Try again in a moment."); });
         });
         box.appendChild(yes); box.appendChild(no);
         yes.focus();
@@ -122,7 +122,7 @@
       var card = node("div", "card sheetcard");
       var state = node("p", "muted small", "Getting a code…");
       var img = node("img", "sheetqr");
-      img.alt = "Code to open Quizmass on your phone";
+      img.alt = "Code to open Quizzmass on your phone";
       var close = node("button", "btn", "Done");
       close.type = "button";
       var timer = null;
@@ -134,7 +134,7 @@
           img.src = "/api/handoff/" + r.d.code + "/qr";
           state.textContent = "The code changes every few minutes, so it is safe to leave up.";
           timer = setTimeout(fresh, Math.max(30000, r.d.expiresIn - 30000));
-        }).catch(function () { state.textContent = "Could not reach Quizmass."; });
+        }).catch(function () { state.textContent = "Could not reach Quizzmass."; });
       }
       close.addEventListener("click", shut);
       sheet.addEventListener("click", function (e) { if (e.target === sheet) shut(); });

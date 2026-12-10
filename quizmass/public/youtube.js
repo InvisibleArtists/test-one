@@ -1,4 +1,4 @@
-/* Quizmass and YouTube.
+/* Quizzmass and YouTube.
  *
  * Plays a part of a YouTube video, from `start` to `end` seconds, in
  * YouTube's own embedded player on the host screen. Nothing is downloaded:

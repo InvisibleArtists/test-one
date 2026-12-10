@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Quizmass host remote</title>
+<title>Quizzmass host remote</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -80,7 +80,7 @@
 <body>
 <div class="app">
   <div class="bar">
-    <div class="wordmark"><h1>Quizmass</h1></div>
+    <div class="wordmark"><h1>Quizzmass</h1></div>
     <span class="pinchip tnum" id="pin">Host remote</span>
   </div>
   <div class="where">
@@ -121,7 +121,7 @@
       var mine = (r.d.games || []).filter(function (g) { return g.host.id === me.id && g.stage !== "final"; })[0];
       if (!mine) {
         return say([node("h2", "", "No game to run yet"),
-          node("p", "muted", "Open Quizmass on the telly, choose Host a quiz and open the doors. Then come back here."), home()]);
+          node("p", "muted", "Open Quizzmass on the telly, choose Host a quiz and open the doors. Then come back here."), home()]);
       }
       wanted = mine.pin;
     }
@@ -132,7 +132,7 @@
       connect();
       keepAwake();
     });
-  }).catch(function () { say([node("p", "notice", "Could not reach Quizmass. Try again in a moment.")]); });
+  }).catch(function () { say([node("p", "notice", "Could not reach Quizzmass. Try again in a moment.")]); });
 
   function connect() {
     source = new EventSource("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token));
@@ -163,7 +163,7 @@
     return QM.api("POST", "/api/action", payload).then(function (r) {
       if (!r.ok) flash(r.d.error || "That did not work.");
       return r;
-    }).catch(function () { flash("Could not reach Quizmass."); });
+    }).catch(function () { flash("Could not reach Quizzmass."); });
   }
   function button(label, cls, fn) {
     var b = node("button", "btn " + (cls || ""), label);

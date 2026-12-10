@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quizmass host</title>
+<title>Quizzmass host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -159,7 +159,7 @@
   .choice .count { font-weight: 800; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--label); margin-top: 3px; }
   .choice.title > span { align-items: center; text-align: center; min-height: 64px; }
   .choice.title > span { padding: 12px 8px; }
-  .choice.title .big { font-size: clamp(1rem, 1.6vw, 1.25rem); white-space: nowrap; }
+  .choice.title .big { font-size: clamp(.8rem, 4vw, 1.25rem); white-space: nowrap; }
   .announce { text-align: center; padding: 14px 10px 4px; }
   .announce .who-is { font-family: var(--font-display); font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.1; text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); overflow-wrap: anywhere; }
   .types { grid-template-columns: 1fr 1fr; }
@@ -401,7 +401,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="wordmark"><h1>Quizmass</h1><span class="tag">Christmas Special</span></div>
+    <div class="wordmark"><h1>Quizzmass</h1><span class="tag">Christmas Special</span></div>
     <div class="row" style="align-items:center;gap:18px">
       <span class="hostchip hidden" id="hdr-host"></span>
       <div class="pinbadge hidden" id="pinbadge">
@@ -426,13 +426,13 @@
         <div>
           <p class="eyebrow" style="margin-bottom:10px">Your title</p>
           <div class="choices two" role="radiogroup" aria-label="Your title">
-            <label class="choice title"><input type="radio" name="host-title" value="Quizmasster" checked><span><span class="big">Quizmasster</span></span></label>
-            <label class="choice title"><input type="radio" name="host-title" value="Quizmasstress"><span><span class="big">Quizmasstress</span></span></label>
+            <label class="choice title"><input type="radio" name="host-title" value="Quizzmasster" checked><span><span class="big">Quizzmasster</span></span></label>
+            <label class="choice title"><input type="radio" name="host-title" value="Quizzmasstress"><span><span class="big">Quizzmasstress</span></span></label>
           </div>
         </div>
         <div class="announce">
           <p class="eyebrow">Tonight’s</p>
-          <p class="who-is" id="announce">Quizmasster</p>
+          <p class="who-is" id="announce">Quizzmasster</p>
         </div>
       </div>
       <div class="card stack">
@@ -475,7 +475,7 @@
     <div class="spread">
       <div>
         <p class="eyebrow">Your own questions</p>
-        <h2 style="font-size:clamp(1.6rem,3.6vw,2.3rem);margin-top:4px" id="editor-title">The Quizmasster’s Rounds</h2>
+        <h2 style="font-size:clamp(1.6rem,3.6vw,2.3rem);margin-top:4px" id="editor-title">The Quizzmasster’s Rounds</h2>
       </div>
       <div class="row" style="align-items:center;gap:14px">
         <span class="savestate" id="save-state" role="status"></span>
@@ -558,7 +558,7 @@
         <form class="qform" id="qform" novalidate>
           <p class="eyebrow" id="qform-title">Add a question</p>
           <div class="stack hidden" id="song-fields" style="gap:12px">
-            <p class="muted small" id="s-help">Type the song and Quizmass finds it on Spotify when you play. The phones never see it.</p>
+            <p class="muted small" id="s-help">Type the song and Quizzmass finds it on Spotify when you play. The phones never see it.</p>
             <div class="row" style="gap:12px">
               <div class="field" style="flex:2;min-width:180px"><label for="s-title">Song title</label><input id="s-title" type="text" maxlength="120" placeholder="Mr. Brightside" autocomplete="off"></div>
               <div class="field" style="flex:2;min-width:160px"><label for="s-artist">Artist</label><input id="s-artist" type="text" maxlength="120" placeholder="The Killers" autocomplete="off"></div>
@@ -621,7 +621,7 @@
             <div class="brows" id="board-rows"></div>
             <div class="row" style="align-items:center;gap:10px">
               <button class="btn" id="btn-points" type="button">Fill in the points for me</button>
-              <span class="muted small">Points are how popular each answer is, 1 to 99. Leave them all blank and Quizmass shares out 100.</span>
+              <span class="muted small">Points are how popular each answer is, 1 to 99. Leave them all blank and Quizzmass shares out 100.</span>
             </div>
           </div>
           <div class="field" id="answers-field">
@@ -830,9 +830,11 @@
   } catch (e) {}
 
   // The setup choices are remembered on this machine, so next time the
-  // Quizmasster only has to press the big button.
+  // Quizzmasster only has to press the big button.
   var choices = { title: "", type: "christmas", pace: "normal", buzzers: "real" };
   try { Object.assign(choices, JSON.parse(localStorage.getItem("quizmass-hostcfg") || "{}")); } catch (e) {}
+  // A title this browser saved before the name gained its second z.
+  if (choices.title) choices.title = String(choices.title).replace(/^Quizmass/, "Quizzmass");
   function rememberChoices() {
     try { localStorage.setItem("quizmass-hostcfg", JSON.stringify(choices)); } catch (e) {}
   }
@@ -847,7 +849,7 @@
         connect();
       })
       .catch(function () {
-        if (onError) onError("Could not reach Quizmass. Is the server still running?");
+        if (onError) onError("Could not reach Quizzmass. Is the server still running?");
         else el("conn").classList.remove("hidden");
       });
   }
@@ -1432,7 +1434,7 @@
       el("own-summary").textContent = own.questions
         ? "You have written " + own.questions + (own.questions === 1 ? " question" : " questions") + " in " + own.rounds + (own.rounds === 1 ? " round." : " rounds.")
         : "Add a round of your own: family in-jokes welcome.";
-    }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+    }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
   }
 
   function pickRadio(name, value) {
@@ -1485,7 +1487,7 @@
   }
 
   function announce() {
-    var title = radioValue("host-title") || "Quizmasster";
+    var title = radioValue("host-title") || "Quizzmasster";
     el("announce").textContent = title + " " + (me ? me.name : "");
   }
   Array.prototype.forEach.call(document.querySelectorAll('input[name="host-title"]'), function (box) {
@@ -1600,7 +1602,7 @@
       var data = null;
       try { data = JSON.parse(reader.result); } catch (e) {}
       if (!data || data.quizmass !== "backup" || !Array.isArray(data.rounds)) {
-        return backupSay("That is not a Quizmass backup.", true);
+        return backupSay("That is not a Quizzmass backup.", true);
       }
       restoring = data;
       var count = function (rounds) {
@@ -1767,7 +1769,7 @@
     el("s-help").textContent = lyric
       ? "Optional: to play the song up to the line, type it here and say where to start and stop. Leave it blank to just show the words."
       : intro ? "Type the song, and where its intro starts if that is not the very beginning. The telly plays 1 second, then 2, 4, 8 and 15. The less they hear, the more it is worth. The song is the answer."
-      : "Type the song and Quizmass finds it on Spotify when you play. The phones never see it.";
+      : "Type the song and Quizzmass finds it on Spotify when you play. The phones never see it.";
     el("video-fields").classList.toggle("hidden", !video);
     if (!video) stopPreview();
     el("photo-fields").classList.toggle("hidden", !photo);
@@ -1949,7 +1951,7 @@
     var one = left && left[0];
     el("sg-card").classList.toggle("hidden", !one);
     el("sg-buttons").classList.toggle("hidden", !one);
-    el("sg-hint").textContent = !left ? "Pick a genre and Quizmass will offer you questions one at a time."
+    el("sg-hint").textContent = !left ? "Pick a genre and Quizzmass will offer you questions one at a time."
       : one ? "" : "That is every one from this genre. Pick another.";
     if (!one) return;
     el("sg-q").textContent = one.q;
@@ -2483,7 +2485,7 @@
     el("intro-steps").textContent = "";
     el("intro-steps").classList.remove("playing");
     if (q.tune) return songHint("A few notes at a time. The fewer you need, the more it is worth.");
-    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizmass. Hum it instead.", true);
+    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizzmass. Hum it instead.", true);
     if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the song.", true);
     songHint("One second first. The less you hear, the more it is worth.");
     QMSpotify.resolve(q.song).catch(function (e) { songHint(e.message, true); });
@@ -2514,7 +2516,7 @@
       return;
     }
     if (!q.song) return;
-    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizmass. Hum it instead.", true);
+    if (!QMSpotify.available()) return songHint("Spotify is not set up on this Quizzmass. Hum it instead.", true);
     if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the song.", true);
     var ms = state.intro.steps[step] ? state.intro.steps[step].ms : 20000;
     if (playingButton) playingButton.classList.remove("playing");
@@ -2583,7 +2585,7 @@
     });
   }
   function songReady(song, lyric) {
-    if (!QMSpotify.available()) return songHint(lyric ? "Spotify is not set up on this Quizmass. Sing it instead." : "Spotify is not set up on this Quizmass. Hum it instead.", true);
+    if (!QMSpotify.available()) return songHint(lyric ? "Spotify is not set up on this Quizzmass. Sing it instead." : "Spotify is not set up on this Quizzmass. Hum it instead.", true);
     if (!QMSpotify.connected()) return songHint("Connect Spotify on the setup screen to play the song.", true);
     songHint(lyric ? "Play the song. It stops where they take over." : "Play a clip. Start short.");
     QMSpotify.resolve(song).catch(function (e) { songHint(e.message, true); });
@@ -2687,7 +2689,7 @@
       else if (/[?&]write\b/.test(location.search)) { showSetup(); openEditor(); }
       else showSetup();
     });
-  }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); show("setup"); });
+  }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); show("setup"); });
 }());
 </script>
 </body>

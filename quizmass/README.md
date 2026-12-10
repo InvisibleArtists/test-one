@@ -1,8 +1,8 @@
-# Quizmass
+# Quizzmass
 
 A Kahoot-style music and film quiz for Christmas, for the six of us: Dan,
 Sonia, Autumn, Isla, Rachel and Orlando. Each of us writes our own quiz, takes a turn
-as the Quizmasster (or Quizmasstress) on the telly, and plays the others'
+as the Quizzmasster (or Quizzmasstress) on the telly, and plays the others'
 quizzes on our phones. It also runs the family Secret Santa, once.
 
 It lives online, so it works whether we are in the same room or each at home
@@ -10,7 +10,7 @@ on a video call.
 
 ## Signing in: tap your name
 
-Nobody has a password. The first time you open Quizmass, it asks *Who are
+Nobody has a password. The first time you open Quizzmass, it asks *Who are
 you?* Tap your own name, say yes, and that phone stays signed in (for about
 five months, or until you sign out). So the plain address is all Dan needs to
 send to the family group.
@@ -25,7 +25,7 @@ send to the family group.
   person?** Dan taps *Make a new code* for that person. The old code stops
   working straight away, phones using it are signed out, and their name can
   be tapped again.
-- **Setting up for the very first time?** Open Quizmass on a laptop and scan
+- **Setting up for the very first time?** Open Quizzmass on a laptop and scan
   the QR code on the home page with Dan's phone. The phone asks Dan to choose
   a PIN of four to eight digits, signs him in, then signs the laptop in as
   well. The same box is on the home page itself, if you would rather type
@@ -70,7 +70,7 @@ It does not include the Secret Santa draw.
 
 ## Dates and reminders
 
-Quizmass knows when everyone is together and counts down to it.
+Quizzmass knows when everyone is together and counts down to it.
 
 - **The countdown** is at the top of everyone's home page: days until quiz
   night, who arrives when, and your own to-do list (write your quiz, unwrap
@@ -90,7 +90,7 @@ Quizmass knows when everyone is together and counts down to it.
   on WhatsApp* opens a message to that person listing what they have left,
   and *Remind everyone on WhatsApp* does the same for the group.
 
-Quizmass cannot send messages by itself. The reminders are the countdown,
+Quizzmass cannot send messages by itself. The reminders are the countdown,
 the calendar alerts, and the nudges Dan sends.
 
 ## What you can do
@@ -117,7 +117,7 @@ each (see below).
 Only you can see your questions. Nobody else who signs in can open them, and
 players' phones only ever see the letters A to D.
 
-**Host a quiz.** Open Quizmass on the telly, tap *Host a quiz*, pick your
+**Host a quiz.** Open Quizzmass on the telly, tap *Host a quiz*, pick your
 title, the kind of game and the pace, and *Open the doors*. Everyone signed in
 sees your game on their home page and taps to join; the PIN works too.
 
@@ -157,7 +157,7 @@ any laptop or phone. To play, you are all in one room:
 - **Changing hosts:** on the host setup page, tap *Not you? Switch host*. The
   telly shows its sign-in code; the next host scans it with their phone and
   says yes. Their own questions are then ready to play.
-- **Everyone else** scans the code on the telly, or opens Quizmass on their
+- **Everyone else** scans the code on the telly, or opens Quizzmass on their
   phone and taps the game.
 - **The host's own phone is the remote.** Whoever is hosting scans the code
   on the telly too, or taps their game, which says *Host remote*. See below.
@@ -187,7 +187,7 @@ to buzz says the answer out loud, and the host says right or wrong.
 When you open the doors, say which buzzers you are using:
 
 - **Real buzzers.** Everyone hits their own buzzer. The host taps who was
-  first on the remote. Quizmass cannot hear the buzzers, so that tap is how
+  first on the remote. Quizzmass cannot hear the buzzers, so that tap is how
   it knows.
 - **Phones.** Everyone gets a big BUZZ button, and the first tap wins. The
   telly makes the noise.
@@ -250,7 +250,7 @@ before the first board, and the host can move people across or shuffle.
 Everyone on the winning team scores the bank times ten, so a board is worth
 about as much as a question.
 
-The points on the built-in boards are Quizmass's own guesses, not a real
+The points on the built-in boards are Quizzmass's own guesses, not a real
 survey.
 
 ## Noughts and crosses, while you wait
@@ -288,7 +288,7 @@ this from?*, *What happens next?*, and so on.
 - In the editor, choose *Video clips*, paste a YouTube link (any kind: a full
   link, a youtu.be share link, Shorts, or one with `?t=` in it), and set
   where the clip starts and stops. *Preview the clip* plays it right there.
-- Quizmass checks with YouTube as you paste: it shows the video's title, or
+- Quizzmass checks with YouTube as you paste: it shows the video's title, or
   tells you if the video is private, gone, or its owner does not let other
   sites play it. Official music videos often do not; film clips and trailers
   usually do. If one will not play, look for another upload of the same clip.
@@ -305,7 +305,7 @@ this from?*, *What happens next?*, and so on.
 
 **TikTok** works the same way: paste the link, set where the clip starts and
 stops, and it plays in TikTok's own player, in a tall frame. A share link
-from the app (`vm.tiktok.com/...`) is fine: Quizmass asks TikTok which video
+from the app (`vm.tiktok.com/...`) is fine: Quizzmass asks TikTok which video
 it means. Two things to know:
 
 - TikTok's player is newer and fussier than YouTube's. It was built to
@@ -353,7 +353,7 @@ is cleared out once no question of yours uses it any more.
 
 In a *Questions* round, tap *Suggest some questions*, pick a subject and a
 genre (The Eighties, Musicals, Bond and British, Sweet Things, Kings and
-Queens, Capital Cities and so on), and Quizmass offers ready-made questions
+Queens, Capital Cities and so on), and Quizzmass offers ready-made questions
 one at a time. *Yes, add it* copies it into your round, where you can edit it
 like any other; *No, next* moves on. There are 138 of them across music, film,
 food, nature, history and geography, in `data/suggestions.js`. Add your own
@@ -395,7 +395,7 @@ The site can have its own address, such as `quizzmass.com`, as well as the
    redirect URIs, and tap **Connect Spotify** once more at the new address:
    a browser keeps the connection per address.
 
-Nothing changes until the new address really serves this site. Quizmass
+Nothing changes until the new address really serves this site. Quizzmass
 checks that itself, when someone visits, by asking the address for the
 site's own mark. From then on the old address sends page visits to the new
 one, and anyone signed in is carried across with a code that works once, so
@@ -478,7 +478,7 @@ Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
 top answers with its strikes and steals, beat the intro, the slow reveal, the
-host remote, noughts and crosses, the codes for opening Quizmass on your phone
+host remote, noughts and crosses, the codes for opening Quizzmass on your phone
 and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
 ## Layout

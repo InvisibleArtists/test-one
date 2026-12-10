@@ -133,7 +133,7 @@ function fetchBytes(urlPath, who) {
 
   // --- the very first sign-in: no code to scan yet, so the site lets the
   // organiser in itself, once.
-  check('a fresh Quizmass says it is waiting to be set up, and by whom', () => {
+  check('a fresh Quizzmass says it is waiting to be set up, and by whom', () => {
     assert.strictEqual(stranger.body.firstRun, true);
     assert.strictEqual(stranger.body.organiser, 'Dan');
     assert.ok(!JSON.stringify(stranger.body).includes(everyone[0].token));
@@ -303,7 +303,7 @@ function fetchBytes(urlPath, who) {
   });
   check('your own record never carries your token', () => assert.ok(!JSON.stringify(meDan.body).includes(everyone[0].token)));
 
-  const crossSite = await request('POST', '/api/me/title', { title: 'Quizmasstress' }, sonia, { Origin: 'https://evil.example' });
+  const crossSite = await request('POST', '/api/me/title', { title: 'Quizzmasstress' }, sonia, { Origin: 'https://evil.example' });
   check('a post from another website is refused', () => assert.strictEqual(crossSite.status, 403));
 
   // --- the organiser hands out codes ------------------------------------
@@ -360,7 +360,7 @@ function fetchBytes(urlPath, who) {
   check('a pairing code works once', () => assert.strictEqual(reuse.body.status, 'expired'));
 
   // --- host a game --------------------------------------------------------
-  const hosted = await post('/api/host', { title: 'Quizmasster', type: 'christmas', pace: 'normal' }, dan);
+  const hosted = await post('/api/host', { title: 'Quizzmasster', type: 'christmas', pace: 'normal' }, dan);
   const pin = hosted.body.pin, hostToken = hosted.body.token;
   check('host gets a four-digit PIN', () => assert.match(pin, /^\d{4}$/));
   const games = await get('/api/games', sonia);
@@ -392,7 +392,7 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(hostStream.latest().playerCount, 2);
   });
   check('phones are told who is hosting', () =>
-    assert.deepStrictEqual(aliceStream.latest().host, { id: 'dan', name: 'Dan', title: 'Quizmasster' }));
+    assert.deepStrictEqual(aliceStream.latest().host, { id: 'dan', name: 'Dan', title: 'Quizzmasster' }));
   check('the full special plays every built-in round', () =>
     assert.strictEqual(hostStream.latest().rounds.length, QUIZ.rounds.length));
 
@@ -503,7 +503,7 @@ function fetchBytes(urlPath, who) {
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
-  const quick = await post('/api/host', { title: 'Quizmasstress', type: 'music', pace: 'quick' }, sonia);
+  const quick = await post('/api/host', { title: 'Quizzmasstress', type: 'music', pace: 'quick' }, sonia);
   const quickStream = stream(quick.body.pin, quick.body.token);
   await wait(120);
   await post('/api/action', { pin: quick.body.pin, token: quick.body.token, action: 'startRound', round: 0 });
@@ -511,11 +511,26 @@ function fetchBytes(urlPath, who) {
   check('quick fire shortens the clock', () => assert.strictEqual(quickStream.latest().limitMs, 15000));
   check('the host is named from who is signed in', () => {
     assert.strictEqual(quickStream.latest().host.name, 'Sonia');
-    assert.strictEqual(quickStream.latest().host.title, 'Quizmasstress');
+    assert.strictEqual(quickStream.latest().host.title, 'Quizzmasstress');
   });
   quickStream.close();
   const soniaNow = await get('/api/me', sonia);
-  check('your title is remembered for next time', () => assert.strictEqual(soniaNow.body.you.title, 'Quizmasstress'));
+  check('your title is remembered for next time', () => assert.strictEqual(soniaNow.body.you.title, 'Quizzmasstress'));
+
+  // Titles from before the name gained its second z.
+  const oldTitle = await post('/api/me/title', { title: 'Quizmasstress' }, sonia);
+  const oldHost = app.hostConfig({ id: 'sonia', name: 'Sonia', title: 'Quizzmasster' }, { title: 'Quizmasstress' });
+  const peopleWere = app.store.get('people');
+  await app.store.set('people', peopleWere.map((p) => (p.id === 'sonia' ? Object.assign({}, p, { title: 'Quizmasstress' }) : p)));
+  await app.ensurePeople();
+  const soniaMoved = app.people().find((p) => p.id === 'sonia');
+  check('a title saved under the old spelling is carried over, not reset', () => {
+    assert.strictEqual(oldTitle.status, 200);
+    assert.strictEqual(oldTitle.body.you.title, 'Quizzmasstress');
+    assert.strictEqual(oldHost.config.host.title, 'Quizzmasstress');
+    assert.strictEqual(soniaMoved.title, 'Quizzmasstress');
+    assert.strictEqual(soniaMoved.token, peopleWere.find((p) => p.id === 'sonia').token);
+  });
 
   // --- everyone writes their own quiz ----------------------------------------
   const badBank = await post('/api/bank', { rounds: [{ name: 'Oops', kind: 'film', questions: [{ q: 'No answers?', a: ['Only one'], c: 0 }] }] }, dan);
@@ -1361,7 +1376,7 @@ function fetchBytes(urlPath, who) {
   });
   const elsewhere = await post('/api/handoff', { to: 'https://example.com/' }, sonia);
   const game = await post('/api/handoff', { to: '/play?pin=1234' }, sonia);
-  check('a code only ever leads to one of Quizmass’s own pages', () => {
+  check('a code only ever leads to one of Quizzmass’s own pages', () => {
     assert.strictEqual((app.handoffs.get(elsewhere.body.code) || {}).to, '/');
     assert.strictEqual((app.handoffs.get(game.body.code) || {}).to, '/play?pin=1234');
   });
@@ -1447,7 +1462,7 @@ function fetchBytes(urlPath, who) {
     assert.deepStrictEqual(view.body.leftOut, []);
     assert.strictEqual(soniaView.body.youIn, true);
   });
-  const six = app.people().concat([{ id: 'orlando', name: 'Orlando', token: 'o'.repeat(32), title: 'Quizmasster', organiser: false }]);
+  const six = app.people().concat([{ id: 'orlando', name: 'Orlando', token: 'o'.repeat(32), title: 'Quizzmasster', organiser: false }]);
   await app.store.set('people', six);
   const orlando = cookieFrom(await get('/in/' + 'o'.repeat(32)));
   const orlandoView = await get('/api/santa', orlando);
@@ -1589,7 +1604,7 @@ function fetchBytes(urlPath, who) {
     assert.ok(islaIcs.raw.startsWith('BEGIN:VCALENDAR\r\n') && islaIcs.raw.endsWith('END:VCALENDAR\r\n'));
     assert.deepStrictEqual(datesIn(islaIcs.raw).sort(), ['20261217', '20261218', '20261222', '20261223', '20261224']);
     assert.strictEqual((islaIcs.raw.match(/BEGIN:VALARM/g) || []).length, 5);
-    assert.ok(islaIcs.raw.includes('SUMMARY:Write your Quizmass quiz'));
+    assert.ok(islaIcs.raw.includes('SUMMARY:Write your Quizzmass quiz'));
     assert.ok(islaIcs.raw.includes('Quiz night is Thursday 24 December'));
   });
   check('it never says who you are buying for', () => assert.ok(!islaIcs.raw.includes(gotSix.isla)));
@@ -1625,7 +1640,7 @@ function fetchBytes(urlPath, who) {
   const backupFile = JSON.parse(backup.data.toString());
   check('your backup is one file to download, named for you and the day', () => {
     assert.strictEqual(backup.status, 200);
-    assert.match(backup.headers['content-disposition'], /^attachment; filename="quizmass-orlando-\d{4}-\d{2}-\d{2}\.json"$/);
+    assert.match(backup.headers['content-disposition'], /^attachment; filename="quizzmass-orlando-\d{4}-\d{2}-\d{2}\.json"$/);
     assert.strictEqual(backupFile.quizmass, 'backup');
     assert.strictEqual(backupFile.name, 'Orlando');
     assert.ok(!isNaN(Date.parse(backupFile.saved)));

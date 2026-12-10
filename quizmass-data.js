@@ -1,4 +1,4 @@
-// Quizmass question bank. Kept separate so it can be lifted straight into
+// Quizzmass question bank. Kept separate so it can be lifted straight into
 // the Base44 app as seed data for a Question entity.
 window.QUIZMASS = {
   rounds: [

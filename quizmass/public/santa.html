@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Secret Santa · Quizmass</title>
+<title>Secret Santa · Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -55,7 +55,7 @@
 <body>
 <div class="wrap">
   <div class="bar">
-    <div class="wordmark"><h1>Quizmass</h1></div>
+    <div class="wordmark"><h1>Quizzmass</h1></div>
     <span style="display:inline-flex;gap:6px;align-items:center">
       <button class="btn-ghost small phonebtn" type="button" onclick="QM.phone(&quot;/santa&quot;)">Open on my phone</button>
       <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
@@ -150,7 +150,7 @@
     if (r.status === 401) { location.replace("/"); return; }
     if (!r.ok) return fail(r.d.error || "Could not load Secret Santa.");
     show(r.d);
-  }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+  }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
 
   function show(v) {
     view = v; me = v.you;
@@ -246,7 +246,7 @@
   });
 
   el("share").addEventListener("click", function () {
-    var text = "The Secret Santa names are drawn! 🎁 Open Quizmass on your phone and tap Secret Santa to find out who you’re buying for. First time? Tap your own name to sign in." +
+    var text = "The Secret Santa names are drawn! 🎁 Open Quizzmass on your phone and tap Secret Santa to find out who you’re buying for. First time? Tap your own name to sign in." +
       (view.budget ? " Budget: " + view.budget + "." : "") + (view.date ? " Swapping on " + view.date + "." : "") + "\n\n" + location.origin;
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
   });

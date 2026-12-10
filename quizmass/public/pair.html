@@ -17,7 +17,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="wordmark" style="justify-content:center"><h1>Quizmass</h1></div>
+  <div class="wordmark" style="justify-content:center"><h1>Quizzmass</h1></div>
   <div class="card stack" id="card">
     <p class="muted">Checking&hellip;</p>
   </div>
@@ -44,12 +44,12 @@
         // Nobody has set it up yet, so there is no code to scan: do it here.
         return say([
           node("h2", "", "First time here?"),
-          node("p", "", "Nobody has set this Quizmass up yet. If you are " + who + ", choose a PIN. This phone is signed in as you, and then it can sign the big screen in too."),
+          node("p", "", "Nobody has set this Quizzmass up yet. If you are " + who + ", choose a PIN. This phone is signed in as you, and then it can sign the big screen in too."),
           QM.pinForm("Choose a PIN", "I’m " + who + ": set up this phone", true, function (pin, fail) {
             QM.api("POST", "/api/claim", { pin: pin }).then(function (c) {
               if (c.ok) return start();
               fail(c.d.error || "That did not work.");
-            }).catch(function () { fail("Could not reach Quizmass."); });
+            }).catch(function () { fail("Could not reach Quizzmass."); });
           }),
           node("p", "muted small", "Remember the PIN: it signs you in on any phone or laptop from now on.")
         ]);
@@ -67,7 +67,7 @@
           QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (c) {
             if (c.ok) return start();
             fail(c.d.error || "That did not work.");
-          }).catch(function () { fail("Could not reach Quizmass."); });
+          }).catch(function () { fail("Could not reach Quizzmass."); });
         }),
         node("p", "eyebrow", free.length ? "My name is not there" : "I’m someone else"),
         node("p", "", "Ask " + who + " to send your own code on WhatsApp. Tap it on this phone, then scan the screen again.")
@@ -99,7 +99,7 @@
       row
     ]);
   }).catch(function () {
-    say([node("p", "notice", "Could not reach Quizmass. Try again in a moment.")]);
+    say([node("p", "notice", "Could not reach Quizzmass. Try again in a moment.")]);
   });
   }
   start();

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Quizmass server.
+// Quizzmass server.
 //
 // Six people (set in QUIZMASS_PEOPLE) each sign in by scanning their own QR
 // code, write their own quiz rounds, host a game on the telly and play on
@@ -51,7 +51,9 @@ const PACES = {
   normal:  { name: 'Normal',  question: 25, tune: 40 },
   quick:   { name: 'Quick fire', question: 15, tune: 30 }
 };
-const TITLES = ['Quizmasster', 'Quizmasstress'];
+const TITLES = ['Quizzmasster', 'Quizzmasstress'];
+// Titles saved before the name gained its second z keep working.
+function titleOf(value) { return String(value || '').replace(/^Quizmass/, 'Quizzmass'); }
 
 // The kinds of game a host can choose. Each one is a filter over the built-in
 // rounds and the host's own rounds.
@@ -194,7 +196,7 @@ async function ensurePeople() {
     return {
       id, name,
       token: had ? had.token : longToken(),
-      title: had && TITLES.includes(had.title) ? had.title : TITLES[0],
+      title: had && TITLES.includes(titleOf(had.title)) ? titleOf(had.title) : TITLES[0],
       organiser: i === 0
     };
   });
@@ -292,7 +294,7 @@ function tidyHandoffs() {
   const now = Date.now();
   for (const [code, h] of handoffs) if (now - h.created > HANDOFF_MS) handoffs.delete(code);
 }
-// Only ever send a phone to one of Quizmass's own pages.
+// Only ever send a phone to one of Quizzmass's own pages.
 function handoffTarget(to) {
   if (['/santa', '/people', '/host?write'].includes(to)) return to;
   return typeof to === 'string' && /^\/play\?pin=\d{4}$/.test(to) ? to : '/';
@@ -301,7 +303,7 @@ function handoffTarget(to) {
 /* ------------------------------------------------------------------ *
  * The site's own address
  *
- * Quizmass can be given its own address (QUIZMASS_HOME, say quizzmass.com)
+ * Quizzmass can be given its own address (QUIZMASS_HOME, say quizzmass.com)
  * on top of the one the host hands out. Once that address really does serve
  * this site, page visits to any other address are sent on to it, and anyone
  * already signed in is carried across, so the links people already have keep
@@ -666,7 +668,7 @@ function santaView(person) {
 
 /* ------------------------------------------------------------------ *
  *  The dates: when everyone is together, and what each person has left
- *  to do before then. Quizmass cannot send anyone a message, so the
+ *  to do before then. Quizzmass cannot send anyone a message, so the
  *  reminders are a countdown on the home page, a calendar file with
  *  alerts, and a nudge the organiser sends on WhatsApp with one tap.
  * ------------------------------------------------------------------ */
@@ -762,10 +764,10 @@ function remindersFor(person) {
   const list = [];
   const add = (key, date, title, note) => { if (date >= now) list.push({ key, date, title, note }); };
   if (target && !g.quizReady) {
-    add('quiz-7', addDays(target, -7), 'Write your Quizmass quiz', what + niceDate(target) + '. A week to go.');
-    add('quiz-2', addDays(target, -2), 'Finish your Quizmass quiz', what + niceDate(target) + '. Two days to go.');
+    add('quiz-7', addDays(target, -7), 'Write your Quizzmass quiz', what + niceDate(target) + '. A week to go.');
+    add('quiz-2', addDays(target, -2), 'Finish your Quizzmass quiz', what + niceDate(target) + '. Two days to go.');
   }
-  if (pl.quizNight) add('night', pl.quizNight, 'Quizmass quiz night', 'Bring your phone, charged.');
+  if (pl.quizNight) add('night', pl.quizNight, 'Quizzmass quiz night', 'Bring your phone, charged.');
   if (pl.swap && g.inDraw && !g.bought) {
     add('gift-7', addDays(pl.swap, -7), 'Buy your Secret Santa present', 'Presents are swapped on ' + niceDate(pl.swap) + '.');
     add('gift-2', addDays(pl.swap, -2), 'Wrap your Secret Santa present', 'Presents are swapped on ' + niceDate(pl.swap) + '.');
@@ -775,7 +777,7 @@ function remindersFor(person) {
 function icsFor(person, origin) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const host = origin.replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quizmass//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quizzmass//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   for (const r of remindersFor(person)) {
     lines.push('BEGIN:VEVENT',
       'UID:quizmass-' + r.key + '-' + person.id + '@' + host,
@@ -851,7 +853,7 @@ async function checkTikTok(text) {
 }
 
 function hostConfig(person, body) {
-  const title = TITLES.includes(body.title) ? body.title : person.title || TITLES[0];
+  const title = TITLES.includes(titleOf(body.title)) ? titleOf(body.title) : person.title || TITLES[0];
   const type = GAME_TYPES.some((t) => t.id === body.type) ? body.type : 'christmas';
   const pace = PACES[body.pace] ? body.pace : 'normal';
   const rounds = roundsFor(type, person.id);
@@ -1764,7 +1766,7 @@ function imageType(buf) {
   return null;
 }
 
-// A POST must come from a Quizmass page, not from some other site that
+// A POST must come from a Quizzmass page, not from some other site that
 // happens to be open in the same browser.
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -1954,7 +1956,7 @@ async function route(req, res) {
     const organiser = (people()[0] || {}).name || 'the organiser';
     const body = await readBody(req).catch(() => ({}));
     const person = typeof body.id === 'string' ? personById(body.id) : null;
-    if (firstRun()) return sendJson(res, 409, { error: 'Quizmass has not been set up yet.' });
+    if (firstRun()) return sendJson(res, 409, { error: 'Quizzmass has not been set up yet.' });
     if (!person || person.organiser) return sendJson(res, 404, { error: 'Nobody by that name.' });
     if (hasJoined(person)) {
       return sendJson(res, 409, { error: 'Someone has already signed in as ' + person.name + '. If that was not you, ask ' + organiser + ' to send you your own code.' });
@@ -1964,12 +1966,12 @@ async function route(req, res) {
   }
 
   // The very first sign-in: until the organiser has a PIN, whoever opens
-  // Quizmass may set it up as the organiser by choosing one.
+  // Quizzmass may set it up as the organiser by choosing one.
   if (method === 'POST' && pathname === '/api/claim') {
     const organiser = people()[0];
     const body = await readBody(req).catch(() => ({}));
     if (!firstRun() || !organiser) {
-      return sendJson(res, 403, { error: 'Quizmass is already set up. If you are ' + (organiser ? organiser.name : 'the organiser') + ', sign in with your PIN.' });
+      return sendJson(res, 403, { error: 'Quizzmass is already set up. If you are ' + (organiser ? organiser.name : 'the organiser') + ', sign in with your PIN.' });
     }
     if (!validPin(body.pin)) return sendJson(res, 400, { error: 'Choose a PIN of 4 to 8 digits.' });
     await setPin(body.pin);
@@ -1979,7 +1981,7 @@ async function route(req, res) {
   if (method === 'POST' && pathname === '/api/organiser/signin') {
     const organiser = people()[0];
     const body = await readBody(req).catch(() => ({}));
-    if (firstRun() || !organiser) return sendJson(res, 409, { error: 'Quizmass has not been set up yet.' });
+    if (firstRun() || !organiser) return sendJson(res, 409, { error: 'Quizzmass has not been set up yet.' });
     const wait = pinTries.until - Date.now();
     if (wait > 0) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in ' + Math.ceil(wait / 60000) + (wait <= 60000 ? ' minute.' : ' minutes.') });
     if (!pinMatches(body.pin)) {
@@ -2059,10 +2061,11 @@ async function route(req, res) {
 
   if (method === 'POST' && pathname === '/api/me/title') {
     const body = await readBody(req).catch(() => ({}));
-    if (!TITLES.includes(body.title)) return sendJson(res, 400, { error: 'Pick Quizmasster or Quizmasstress.' });
+    const title = titleOf(body.title);
+    if (!TITLES.includes(title)) return sendJson(res, 400, { error: 'Pick Quizzmasster or Quizzmasstress.' });
     const list = people();
     const mine = list.find((p) => p.id === me.id);
-    mine.title = body.title;
+    mine.title = title;
     await store.set('people', list);
     return sendJson(res, 200, { you: publicPerson(mine) });
   }
@@ -2137,7 +2140,7 @@ async function route(req, res) {
     const file = JSON.stringify({ quizmass: 'backup', version: 1, name: me.name, saved: new Date().toISOString(), rounds: bank.rounds, photos });
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="quizmass-' + me.id + '-' + today() + '.json"',
+      'Content-Disposition': 'attachment; filename="quizzmass-' + me.id + '-' + today() + '.json"',
       'Content-Length': Buffer.byteLength(file),
       'Cache-Control': 'no-store'
     });
@@ -2150,7 +2153,7 @@ async function route(req, res) {
     try { data = await readRaw(req, IMAGE_MAX_BYTES); }
     catch (e) { return sendJson(res, 413, { error: 'That photo is too big to keep.' }); }
     const type = imageType(data);
-    if (!type) return sendJson(res, 400, { error: 'That is not a photo Quizmass can show. Use a JPEG or PNG.' });
+    if (!type) return sendJson(res, 400, { error: 'That is not a photo Quizzmass can show. Use a JPEG or PNG.' });
     if ((await store.listBlobs(me.id)).length >= IMAGES_EACH) {
       return sendJson(res, 409, { error: 'You have ' + IMAGES_EACH + ' photos saved. Delete some photo questions first.' });
     }
@@ -2193,7 +2196,7 @@ async function route(req, res) {
     const ics = icsFor(me, originOf(req));
     res.writeHead(200, {
       'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': 'inline; filename="quizmass-reminders.ics"',
+      'Content-Disposition': 'inline; filename="quizzmass-reminders.ics"',
       'Content-Length': Buffer.byteLength(ics),
       'Cache-Control': 'no-store'
     });
@@ -2391,7 +2394,7 @@ setInterval(() => {
   tidyPairings();
 }, 15 * 60 * 1000).unref();
 
-// What the host screen tells people to type when Quizmass runs on a laptop
+// What the host screen tells people to type when Quizzmass runs on a laptop
 // at home. The browser's own origin is no use there: a host opening
 // localhost:3000 would read out an address that only works on their machine.
 let cachedJoin = null;
@@ -2426,7 +2429,7 @@ if (require.main === module) {
       const base = (process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + PORT).replace(/\/$/, '');
       const organiser = people()[0];
       console.log('');
-      console.log('  Quizmass is running (' + (store.kind === 'postgres' ? 'Postgres' : 'saved to a file') + ').');
+      console.log('  Quizzmass is running (' + (store.kind === 'postgres' ? 'Postgres' : 'saved to a file') + ').');
       console.log('  ' + base);
       console.log('');
       console.log('  ' + organiser.name + ', sign in with:');
@@ -2436,7 +2439,7 @@ if (require.main === module) {
       if (home.host) setTimeout(checkHome, 3000);
     });
   }).catch((e) => {
-    console.error('Quizmass could not start: ' + e.message);
+    console.error('Quizzmass could not start: ' + e.message);
     process.exit(1);
   });
 }

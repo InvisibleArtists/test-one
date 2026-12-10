@@ -1,4 +1,4 @@
-/* Quizmass and Spotify.
+/* Quizzmass and Spotify.
  *
  * Only the host screen plays music, so only the host's browser talks to
  * Spotify, with the host's own Premium account. It signs in with Spotify's
@@ -110,7 +110,7 @@
       if (player) return;
       loadSdk().then(function () {
         player = new window.Spotify.Player({
-          name: "Quizmass",
+          name: "Quizzmass",
           volume: 0.85,
           getOAuthToken: function (cb) { accessToken().then(cb, function () { cb(""); }); }
         });
@@ -207,7 +207,7 @@
     available: function () { return !!clientId; },
     connected: function () { var t = load(); return !!(t && t.refresh); },
     connect: function (returnTo) {
-      if (!clientId) return Promise.reject(new Error("Spotify is not set up on this Quizmass."));
+      if (!clientId) return Promise.reject(new Error("Spotify is not set up on this Quizzmass."));
       var verifier = randomString(48), stateKey = randomString(12);
       return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
         try {

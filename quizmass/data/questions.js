@@ -1,4 +1,4 @@
-// Quizmass question bank.
+// Quizzmass question bank.
 // Shared by the server (scoring) and the host screen (display).
 // Players never receive the `c` field: the server scores every answer.
 

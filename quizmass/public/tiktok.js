@@ -1,4 +1,4 @@
-/* Quizmass and TikTok.
+/* Quizzmass and TikTok.
  *
  * Plays part of a TikTok video, from `start` to `end` seconds, in TikTok's
  * own embedded player on the host screen. It has the same shape as

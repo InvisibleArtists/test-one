@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Everyone’s codes · Quizmass</title>
+<title>Everyone’s codes · Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -37,7 +37,7 @@
 <body>
 <div class="wrap">
   <div class="bar">
-    <div class="wordmark"><h1>Quizmass</h1></div>
+    <div class="wordmark"><h1>Quizzmass</h1></div>
     <span style="display:inline-flex;gap:6px;align-items:center">
       <button class="btn-ghost small phonebtn" type="button" onclick="QM.phone(&quot;/people&quot;)">Open on my phone</button>
       <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
@@ -56,7 +56,7 @@
       <div class="field"><label for="quiz-night">Quiz night</label><input id="quiz-night" type="date"></div>
       <div class="field"><label for="swap-day">Presents swapped</label><input id="swap-day" type="date"></div>
     </div>
-    <p class="muted small">Everyone sees a countdown and their own to-do list on the home page, and can add the reminders to their phone’s calendar. Quizmass cannot message anyone by itself, so nudge people from here: it opens WhatsApp with the message written.</p>
+    <p class="muted small">Everyone sees a countdown and their own to-do list on the home page, and can add the reminders to their phone’s calendar. Quizzmass cannot message anyone by itself, so nudge people from here: it opens WhatsApp with the message written.</p>
     <div class="row">
       <a class="btn wa hidden" id="nudge-all" target="_blank" rel="noopener">Remind everyone on WhatsApp</a>
     </div>
@@ -94,12 +94,12 @@
           form.reset();
           form.querySelector("button").disabled = false;
           el("pin-status").textContent = "PIN changed. The old one no longer works.";
-        }).catch(function () { bad("Could not reach Quizmass."); });
+        }).catch(function () { bad("Could not reach Quizzmass."); });
       });
       el("pin-form").appendChild(form);
       p.d.people.forEach(draw);
     });
-  }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+  }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
 
   /* ---------- the dates, and who still has what to do ---------- */
   var plans = null, redraws = [];
@@ -136,7 +136,7 @@
     var behind = plans.everyone.filter(function (g) { return leftFor(g).length; });
     el("nudge-all").classList.toggle("hidden", !behind.length);
     el("nudge-all").href = "https://wa.me/?text=" + encodeURIComponent(
-      "Quizmass reminder 🎄 " + countdown() + "\n\nStill to do:\n" +
+      "Quizzmass reminder 🎄 " + countdown() + "\n\nStill to do:\n" +
       behind.map(function (g) { return g.name + ": " + leftFor(g).join(", "); }).join("\n") + "\n\n" + location.origin);
     redraws.forEach(function (f) { f(); });
   }
@@ -148,13 +148,13 @@
       el("dates-status").textContent = "Saved.";
       drawDates();
       if (done) done();
-    }).catch(function () { el("dates-status").textContent = "Could not reach Quizmass."; });
+    }).catch(function () { el("dates-status").textContent = "Could not reach Quizzmass."; });
   }
   el("quiz-night").addEventListener("change", function () { savePlans({ quizNight: el("quiz-night").value }); });
   el("swap-day").addEventListener("change", function () { savePlans({ swap: el("swap-day").value }); });
 
   function message(person) {
-    return "Hi " + person.name + "! Here is your own sign-in for Quizmass, our Christmas quiz. " +
+    return "Hi " + person.name + "! Here is your own sign-in for Quizzmass, our Christmas quiz. " +
       "Open it on your phone and you’ll stay signed in, ready to write your own quiz, play, and find out who you’re buying for in Secret Santa. " +
       "It’s just for you, so please don’t pass it on.\n\n" + person.link;
   }

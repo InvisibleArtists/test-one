@@ -1,4 +1,4 @@
-# Render Blueprint for Quizmass: a free web service and a free Postgres
+# Render Blueprint for Quizzmass: a free web service and a free Postgres
 # database. In Render: New > Blueprint, pick this repository, and fill in
 # SPOTIFY_CLIENT_ID when asked (or leave it blank for now).
 services:

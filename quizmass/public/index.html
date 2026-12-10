@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Quizmass</title>
+<title>Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -64,7 +64,7 @@
 <body>
 <div class="wrap">
   <div class="head">
-    <div class="wordmark" style="justify-content:center"><h1>Quizmass</h1></div>
+    <div class="wordmark" style="justify-content:center"><h1>Quizzmass</h1></div>
     <p class="eyebrow" style="margin-top:14px">The Christmas Special</p>
   </div>
 
@@ -85,7 +85,7 @@
     </div>
     <div class="card stack" id="sign-in-card">
       <h2>Sign in</h2>
-      <p>Point your phone’s camera at your own Quizmass QR code and tap the link. That’s it: this phone stays signed in.</p>
+      <p>Point your phone’s camera at your own Quizzmass QR code and tap the link. That’s it: this phone stays signed in.</p>
       <p class="muted small" id="who-has-codes">Everyone has their own code. Ask the organiser if you have lost yours.</p>
     </div>
     <div class="card stack hidden" id="organiser-card">
@@ -133,7 +133,7 @@
     </div>
 
     <div class="tiles">
-      <a class="tile" href="/host"><span class="t">Host a quiz</span><span class="d">Open it on the telly and be the Quizmasster.</span></a>
+      <a class="tile" href="/host"><span class="t">Host a quiz</span><span class="d">Open it on the telly and be the Quizzmasster.</span></a>
       <a class="tile" href="/host?write"><span class="t">Write your quiz</span><span class="d" id="own-note">Your own rounds. Only you can see them.</span></a>
       <a class="tile" href="/santa"><span class="t">Secret Santa</span><span class="d" id="santa-note">Who are you buying for?</span><span class="flag hidden" id="santa-flag">Ready to unwrap</span></a>
       <a class="tile hidden" href="/people" id="people-tile"><span class="t">Everyone’s codes</span><span class="d">Who has signed in, and a code for each person.</span></a>
@@ -167,7 +167,7 @@
 
   QM.api("GET", "/api/me").then(function (r) {
     if (r.d.signedIn) signedIn(r.d); else signedOut(r.d);
-  }).catch(function () { notice("Could not reach Quizmass. If it has been asleep, give it a minute and refresh."); });
+  }).catch(function () { notice("Could not reach Quizzmass. If it has been asleep, give it a minute and refresh."); });
 
   /* ---------- signed out: pair this screen with a signed-in phone ---------- */
   var pair = null, pairTimer = null;
@@ -181,11 +181,11 @@
       el("sign-in-card").classList.add("hidden");
       el("pair-title").textContent = "Or scan this with your phone";
       el("pair-text").textContent = "On a laptop or the telly? Point your phone’s camera at this. It sets your phone up as " + who + ", then signs this screen in as well.";
-      el("first-text").textContent = "Nobody has set this Quizmass up yet. If you are " + who + ", choose a PIN and you are signed in. Then you can give everyone else their code.";
+      el("first-text").textContent = "Nobody has set this Quizzmass up yet. If you are " + who + ", choose a PIN and you are signed in. Then you can give everyone else their code.";
       el("first-form").appendChild(QM.pinForm("Choose a PIN", "I’m " + who + ": set it up", true, function (pin, fail) {
         QM.api("POST", "/api/claim", { pin: pin }).then(function (r) {
           if (r.ok) location.replace("/?welcome"); else fail(r.d.error || "That did not work.");
-        }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+        }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
       }));
     } else {
       // The organiser never needs a code: their PIN works anywhere.
@@ -196,7 +196,7 @@
       el("organiser-form").appendChild(QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
         QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (r) {
           if (r.ok) location.replace(next); else fail(r.d.error || "That did not work.");
-        }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+        }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
       }));
       if (data.names && data.names.length) {
         // First time here: your name is enough. Each one works once.
@@ -243,7 +243,7 @@
           if (!r.ok) return fail(r.d.error || "That did not work.");
           el("needs-pin").classList.add("hidden");
           notice("PIN saved. Use it to sign in as " + me.name + " on any phone or laptop.");
-        }).catch(function () { fail("Could not reach Quizmass. Try again in a moment."); });
+        }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
       }));
     }
     if (data.santa.drawn && (data.santa.youIn === false || (me.organiser && data.santa.stale))) {

@@ -2,7 +2,7 @@
 // shouted out, and top-answers boards, played in two teams. Only the host's
 // phone (the host remote) is ever sent these answers before they are out.
 //
-// The points on the boards are Quizmass's own guesses at how popular each
+// The points on the boards are Quizzmass's own guesses at how popular each
 // answer is. Nobody was surveyed.
 
 const buzz = (q, answer, note) => ({ q, a: [answer], c: 0, note });
@@ -118,7 +118,7 @@ module.exports = {
       name: 'Name Something Christmassy',
       kind: 'survey',
       topic: 'mixed',
-      blurb: 'Two teams and a board of top answers. Three strikes and the other team can steal. The points are Quizmass’s own guesses, not a real survey.',
+      blurb: 'Two teams and a board of top answers. Three strikes and the other team can steal. The points are Quizzmass’s own guesses, not a real survey.',
       questions: [
         board('Name something you find in a Christmas cracker', [
           ['A paper hat', 38], ['A joke', 29], ['A small toy', 16], ['The snap', 9], ['Nail clippers', 5], ['A riddle or a fact', 3]]),
