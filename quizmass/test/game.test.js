@@ -1550,6 +1550,42 @@ function fetchBytes(urlPath, who) {
   });
   })();
 
+  // --- icons: a picture for every kind of round, subject and game ----------
+  await (async () => {
+  const icons = require('../public/icons.js');
+  const tips = require('../public/tips.js');
+  check('every kind of round, subject and game has its own drawing', () => {
+    const kinds = new Set(app.QUIZ.rounds.map((r) => r.kind).concat(['quiz', 'song', 'lyric', 'video', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline', 'tune']));
+    for (const kind of kinds) assert.ok(icons.ICONS[icons.KIND[kind]], kind);
+    for (const topic of ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed']) assert.ok(icons.ICONS[icons.TOPIC[topic]], topic);
+    for (const t of app.GAME_TYPES) assert.ok(icons.ICONS[icons.GAME[t.id]], t.id);
+    for (const s of tips.sections) assert.ok(icons.ICONS[s.icon], s.id);
+    // No two kinds of round share a picture.
+    const used = Object.keys(icons.KIND).map((k) => icons.KIND[k]);
+    assert.strictEqual(new Set(used).size, used.length);
+  });
+  check('an ordinary round shows its subject, any other its style', () => {
+    assert.strictEqual(icons.forRound('quiz', 'film'), 'clapper');
+    assert.strictEqual(icons.forRound('buzz', 'film'), 'buzzer');
+    assert.strictEqual(icons.forRound('timeline', 'music'), 'timeline');
+    assert.strictEqual(icons.forRound(undefined, undefined), 'quiz');
+  });
+  check('the drawings are plain shapes, hidden from screen readers', () => {
+    for (const name of Object.keys(icons.ICONS)) {
+      const svg = icons.markup(name);
+      assert.ok(/^<svg class="ico" viewBox="0 0 24 24"[^>]*aria-hidden="true"/.test(svg), name);
+      assert.ok(!/<script|href|on[a-z]+=|<text/i.test(svg), name);
+    }
+  });
+  const pages = await Promise.all(['/', '/host', '/play', '/remote', '/tips'].map((p) => get(p)));
+  check('every game page loads the icons', () => {
+    for (const page of pages) assert.ok(/src="\/icons\.js"/.test(page.raw));
+    assert.ok((pages[0].raw.match(/data-icon="/g) || []).length >= 5);
+  });
+  const iconFile = await get('/icons.js');
+  check('the icon file is served', () => assert.strictEqual(iconFile.status, 200));
+  })();
+
   // --- open on my phone: a short-lived code from a signed-in screen ----------
   await (async () => {
   const nobody = await post('/api/handoff', { to: '/santa' });

@@ -68,6 +68,7 @@
   .teamcol button { min-height: 46px; padding: 0 12px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; text-align: left; }
 
   .roundbtn { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; min-height: 60px; padding: 10px 14px; height: auto; }
+  .roundbtn .t .ico { margin-right: .4em; color: var(--label); }
   .roundbtn .t { font-family: var(--font-display); font-size: 1.15rem; line-height: 1.15; }
   .roundbtn .m { font-size: .78rem; color: var(--muted); font-weight: 700; }
   .roundbtn.played { opacity: .55; }
@@ -93,6 +94,7 @@
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
 <script src="/qm.js"></script>
+<script src="/icons.js"></script>
 <script>
 (function () {
   "use strict";
@@ -197,7 +199,9 @@
   }
 
   function progress(word) {
-    return node("p", "eyebrow", word + " " + state.progress.n + " of " + state.progress.total);
+    var p = node("p", "eyebrow", word + " " + state.progress.n + " of " + state.progress.total);
+    QMIcons.lead(p, QMIcons.forRound(state.round.kind, state.round.topic));
+    return p;
   }
   function nextLabel(word) {
     return state.progress.n >= state.progress.total ? "Finish the round" : "Next " + word;
@@ -467,7 +471,7 @@
         if (r.played && !confirm("That round has been played. Play it again?")) return;
         act({ action: "startRound", round: r.index });
       });
-      b.appendChild(node("span", "t", r.name));
+      QMIcons.lead(b.appendChild(node("span", "t", r.name)), QMIcons.forRound(r.kind, r.topic));
       b.appendChild(node("span", "m", [STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s"), r.played ? "played" : ""].filter(Boolean).join(" · ")));
       pick.appendChild(b);
     });

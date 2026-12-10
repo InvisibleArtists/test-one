@@ -45,6 +45,12 @@
     padding: 16px 18px; display: flex; flex-direction: column; gap: 6px;
     transition: border-color .15s ease, box-shadow .15s ease, transform .1s ease;
   }
+  .roundcard { position: relative; }
+  .roundcard .n, .roundcard .t { padding-right: 46px; }
+  .roundcard .ricon { position: absolute; top: 14px; right: 16px; color: var(--frame); line-height: 0; }
+  .roundcard .ricon .ico { width: 38px; height: 38px; }
+  .roundpick .t .ico, .choice .big .ico { margin-right: .4em; color: var(--label); }
+  .choice > span > .ico { margin-right: .45em; color: var(--label); }
   .roundcard:hover { border-color: var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); }
   .roundcard:active { transform: translateY(1px); }
   .roundcard .n { font-size: .7rem; text-transform: uppercase; letter-spacing: .18em; font-weight: 800; color: var(--label); }
@@ -695,7 +701,7 @@
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
-    <p class="lobbytip"><span class="eyebrow">Tip</span><span data-tips="telly"></span></p>
+    <p class="lobbytip"><span class="eyebrow"><span data-icon="bulb"></span> Tip</span><span data-tips="telly"></span></p>
     <div>
       <div class="spread" style="margin-bottom:10px">
         <p class="eyebrow">Start a round</p>
@@ -826,6 +832,7 @@
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
 <script src="/qm.js"></script>
+<script src="/icons.js"></script>
 <script src="/tunes.js"></script>
 <script src="/bulbs.js"></script>
 <script src="/spotify.js"></script>
@@ -1069,6 +1076,7 @@
     state.rounds.forEach(function (r) {
       var card = document.createElement("button");
       card.className = "roundcard"; card.type = "button";
+      add(card, "span", "ricon", "").appendChild(QMIcons.make(QMIcons.forRound(r.kind, r.topic)));
       add(card, "span", "n", "Round " + (r.index + 1));
       add(card, "span", "t", r.name);
       add(card, "span", "d", r.blurb);
@@ -1111,7 +1119,7 @@
     show("play");
     var q = state.question;
     var revealed = state.stage === "reveal";
-    el("play-round").textContent = state.round.name;
+    QMIcons.label(el("play-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
     el("play-counter").textContent = (state.round.kind === "timeline" ? "Card " : "Question ") + state.progress.n + " of " + state.progress.total;
     el("answered-n").textContent = state.answered;
     el("answered-of").textContent = state.playerCount;
@@ -1333,7 +1341,7 @@
     lastQuestionKey = "";
     var sv = state.survey, done = state.stage === "reveal", intro = sv.phase === "teams";
     var teamName = function (id) { return "Team " + state.teams[id].name; };
-    el("sv-round").textContent = state.round.name;
+    QMIcons.label(el("sv-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
     el("sv-counter").textContent = "Board " + state.progress.n + " of " + state.progress.total;
     el("sv-intro").classList.toggle("hidden", !intro);
     el("sv-main").classList.toggle("hidden", intro);
@@ -1519,6 +1527,7 @@
         ? t.rounds + (t.rounds === 1 ? " round · " : " rounds · ") + t.questions + (t.questions === 1 ? " question" : " questions")
         : "Write some questions first";
       var label = choiceLabel("game-type", t.id, t.name, t.blurb, count, !t.rounds);
+      QMIcons.lead(label.querySelector(".big"), QMIcons.GAME[t.id] || "star");
       label.querySelector("input").addEventListener("change", function () { choices.type = t.id; });
       box.appendChild(label);
     });
@@ -1735,7 +1744,7 @@
       var pick = document.createElement("button");
       pick.type = "button";
       pick.className = "roundpick" + (i === openRound ? " on" : "");
-      add(pick, "span", "t", r.name || "Untitled round");
+      QMIcons.lead(add(pick, "span", "t", r.name || "Untitled round"), QMIcons.forRound(r.kind, r.topic));
       var n = r.questions.length;
       add(pick, "span", "m", (r.kind === "survey" ? (n === 1 ? "1 board" : n + " boards") : r.kind === "timeline" ? (n === 1 ? "1 card" : n + " cards") : n === 1 ? "1 question" : n + " questions") + " · " + (r.kind === "quiz" ? "" : KINDS[r.kind] + " · ") + (TOPICS[r.topic] || "Mixed"));
       pick.addEventListener("click", function () { openRound = i; drawEditor(); resetForm(); });
@@ -2160,6 +2169,7 @@
   });
   el("round-name").addEventListener("change", function () { if (current().questions.length) save(); });
   Array.prototype.forEach.call(document.querySelectorAll('input[name="round-kind"]'), function (box) {
+    QMIcons.lead(box.nextElementSibling, QMIcons.KIND[box.value]);
     box.addEventListener("change", function () {
       // Each way of playing keeps different things with a question (a clip,
       // a photo, a line), so a round with questions in it stays as it is.
@@ -2180,6 +2190,7 @@
   });
   Object.keys(TOPICS).forEach(function (id) {
     var chip = add(el("topic-choices"), "button", "chip", TOPICS[id]);
+    QMIcons.lead(chip, QMIcons.TOPIC[id]);
     chip.type = "button";
     chip.setAttribute("role", "radio");
     chip.setAttribute("data-topic", id);

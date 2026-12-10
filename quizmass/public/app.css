@@ -73,6 +73,10 @@ a:hover { color: #f3cd6a; }
   background: var(--plum); color: var(--cream);
   font-weight: 800; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase;
 }
+/* Icons: line drawings in the colour of the words beside them. */
+.ico { width: 1.25em; height: 1.25em; flex: none; vertical-align: -.24em; }
+.lozenge .ico, .eyebrow .ico, .pill .ico, .chip .ico, .btn .ico, .btn-ghost .ico { margin-right: .45em; }
+.hero-ico { display: block; width: 68px; height: 68px; margin: 0 auto; color: var(--plum-hi); }
 .muted { color: var(--muted); }
 .small { font-size: .88rem; }
 .tnum { font-variant-numeric: tabular-nums; }

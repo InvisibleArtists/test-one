@@ -129,6 +129,7 @@
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
 <script src="/bulbs.js"></script>
+<script src="/icons.js"></script>
 <script src="/ttt.js"></script>
 <script src="/tips.js"></script>
 <script>
@@ -227,13 +228,18 @@
     if (clock) startClock(); else stopClock();
 
     var kind = state.round && state.round.kind;
-    if (state.stage === "lobby") return renderWaiting();
     var buzzed = kind === "buzz" || kind === "intro" || kind === "reveal";
     var line = kind === "timeline" && !!state.line;
-    if (state.stage === "question") return kind === "survey" ? renderBoard() : buzzed ? renderBuzz() : line ? renderLine() : renderQuestion();
-    if (state.stage === "reveal") return kind === "survey" ? renderBoardResult() : buzzed ? renderBuzzResult() : line ? renderLineResult() : renderReveal();
-    return renderBreak();
+    var live = state.stage === "question" || state.stage === "reveal";
+    if (state.stage === "lobby") renderWaiting();
+    else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else renderQuestion(); }
+    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else renderReveal(); }
+    else renderBreak();
+    // The picture for this kind of round sits beside its name.
+    if (live && state.round && el("foot").textContent) QMIcons.lead(el("foot"), QMIcons.forRound(kind, state.round.topic));
   }
+  // A big picture above a headline: what kind of round this is, at a glance.
+  function hero(s, name) { s.appendChild(QMIcons.make(name, "hero-ico")); }
 
   function clearStage() { el("stage").textContent = ""; return el("stage"); }
   function node(tag, cls, text) {
@@ -261,7 +267,7 @@
     whileYouWait(s);
     if (!busy) {
       var tip = node("p", "waittip");
-      tip.appendChild(node("span", "eyebrow", "Tip"));
+      QMIcons.lead(tip.appendChild(node("span", "eyebrow", "Tip")), "bulb");
       var words = node("span", "");
       words.setAttribute("data-tips", "phone");
       tip.appendChild(words);
@@ -279,7 +285,7 @@
     var t = state.ttt;
     if (!t) return;
     var card = node("div", "waitcard");
-    card.appendChild(node("p", "eyebrow", "While you wait"));
+    QMIcons.lead(card.appendChild(node("p", "eyebrow", "While you wait")), "grid");
     var button = function (label, what, primary) {
       var b = node("button", "btn" + (primary ? " btn-primary" : ""), label);
       b.type = "button";
@@ -341,6 +347,7 @@
       s.appendChild(buzzButton());
       s.appendChild(node("p", "sub", idle));
     } else {
+      hero(s, QMIcons.forRound(state.round.kind));
       s.appendChild(node("p", "headline", "Fingers on buzzers"));
       s.appendChild(node("p", "sub", idle));
     }
@@ -351,6 +358,7 @@
       s.appendChild(node("p", "headline", "You’re out of this one"));
       s.appendChild(node("p", "sub", "That was not it. You are back in for the next one."));
     } else if (kind === "intro" && state.intro.step < 0) {
+      hero(s, "note");
       s.appendChild(node("p", "headline", "Get ready to listen"));
       s.appendChild(node("p", "sub", "The song starts with one tiny clip. The less you need to hear, the more you score."));
     } else {
@@ -395,6 +403,7 @@
     var theirs = sv.team ? "Team " + sv.teams[sv.team].name : "";
     s.appendChild(teamChip());
     if (sv.phase === "teams") {
+      hero(s, "people");
       s.appendChild(node("p", "headline", "You’re on Team " + state.you.teamName));
       s.appendChild(node("p", "sub", "The teams are on the big screen."));
     } else if (sv.phase === "faceoff") {
@@ -574,6 +583,7 @@
   function renderBreak() {
     var s = clearStage();
     var final = state.stage === "final";
+    hero(s, "trophy");
     s.appendChild(node("p", "headline", final ? "That’s the lot" : "End of the round"));
     if (state.you) {
       s.appendChild(node("p", "sub", "You finished " + ordinal(state.you.rank) + " with " + state.you.score + " points."));

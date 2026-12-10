@@ -18,6 +18,7 @@
   .jump a { text-decoration: none; }
   .tipcard { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 14px; }
   .tipcard h2 { font-size: 1.45rem; }
+  .tipcard h2 .ico { margin-right: .4em; color: var(--frame); }
   .tiplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
   .tiplist li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; line-height: 1.45; }
   .tiplist .n { width: 26px; height: 26px; border-radius: 50%; background: var(--plum, #5b2a52); color: var(--cream); font-weight: 800; font-size: .8rem; display: grid; place-items: center; }
@@ -38,6 +39,7 @@
   <div id="sections" style="display:flex;flex-direction:column;gap:20px"></div>
   <a class="btn-ghost small top" href="#top" style="text-decoration:none">Back to the top</a>
 </div>
+<script src="/icons.js"></script>
 <script src="/tips.js"></script>
 <script>
 (function () {
@@ -51,12 +53,13 @@
   var jump = document.getElementById("jump"), out = document.getElementById("sections");
   QMTips.sections.forEach(function (s) {
     var a = node("a", "lozenge", s.title);
+    QMIcons.lead(a, s.icon);
     a.href = "#" + s.id;
     jump.appendChild(a);
 
     var card = node("section", "card tipcard");
     card.id = s.id;
-    card.appendChild(node("h2", "", s.title));
+    QMIcons.lead(card.appendChild(node("h2", "", s.title)), s.icon);
     card.appendChild(node("p", "muted", s.lead));
     var list = node("ol", "tiplist");
     s.tips.forEach(function (tip, i) {

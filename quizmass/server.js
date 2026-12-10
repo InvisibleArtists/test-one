@@ -1128,7 +1128,7 @@ function playerView(game, playerToken) {
   };
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
   if (round) {
-    view.round = { name: round.name, kind: round.kind, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
+    view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
@@ -2536,4 +2536,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

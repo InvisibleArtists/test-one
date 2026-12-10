@@ -50,6 +50,8 @@
     color: var(--cream); text-decoration: none; transition: border-color .15s ease, box-shadow .15s ease;
   }
   .tile:hover { border-color: var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); color: var(--cream); }
+  .tile .ti { color: var(--frame); line-height: 0; }
+  .tile .ti .ico { width: 30px; height: 30px; }
   .tile .t { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.15; }
   .tile .d { color: var(--muted); font-size: .86rem; line-height: 1.35; font-weight: 600; }
   .tile .flag { align-self: flex-start; margin-top: auto; font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--rasp); color: var(--cream); }
@@ -137,13 +139,13 @@
     </div>
 
     <div class="tiles">
-      <a class="tile" href="/host"><span class="t">Host a quiz</span><span class="d">Open it on the telly and be the Quizzmasster.</span></a>
-      <a class="tile" href="/host?write"><span class="t">Write your quiz</span><span class="d" id="own-note">Your own rounds. Only you can see them.</span></a>
-      <a class="tile" href="/santa"><span class="t">Secret Santa</span><span class="d" id="santa-note">Who are you buying for?</span><span class="flag hidden" id="santa-flag">Ready to unwrap</span></a>
-      <a class="tile hidden" href="/people" id="people-tile"><span class="t">Everyone’s codes</span><span class="d">Who has signed in, and a code for each person.</span></a>
+      <a class="tile" href="/host"><span class="ti" data-icon="tv"></span><span class="t">Host a quiz</span><span class="d">Open it on the telly and be the Quizzmasster.</span></a>
+      <a class="tile" href="/host?write"><span class="ti" data-icon="pencil"></span><span class="t">Write your quiz</span><span class="d" id="own-note">Your own rounds. Only you can see them.</span></a>
+      <a class="tile" href="/santa"><span class="ti" data-icon="gift"></span><span class="t">Secret Santa</span><span class="d" id="santa-note">Who are you buying for?</span><span class="flag hidden" id="santa-flag">Ready to unwrap</span></a>
+      <a class="tile hidden" href="/people" id="people-tile"><span class="ti" data-icon="qr"></span><span class="t">Everyone’s codes</span><span class="d">Who has signed in, and a code for each person.</span></a>
     </div>
 
-    <a class="tipslink" href="/tips"><span class="t">How to play</span><span class="d">Tips and tricks for writing, hosting and playing.</span></a>
+    <a class="tipslink" href="/tips"><span class="t"><span data-icon="bulb"></span> How to play</span><span class="d">Tips and tricks for writing, hosting and playing.</span></a>
 
     <div class="foot">
       <button class="btn phonebtn" id="btn-phone" type="button">Open on my phone</button>
@@ -153,6 +155,7 @@
 </div>
 
 <script src="/qm.js"></script>
+<script src="/icons.js"></script>
 <script>
 (function () {
   "use strict";

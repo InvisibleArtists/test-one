@@ -254,6 +254,15 @@ To write your own, choose *Timeline* in the editor and give each card its
 year. Leave the words blank and name a song to make it a record. Cards do not
 have to be music: house moves, holidays and first cars work well.
 
+## Icons
+
+Every kind of round has its own small picture (a buzzer, a stopwatch, a
+magnifying glass, a timeline and so on), and so does every subject. An
+ordinary question round shows its subject; any other round shows how it
+plays. The same picture follows a round everywhere: on its card in the
+telly's lobby, beside its name while it is played, on the phones, on the host
+remote and in the editor. They are drawn in `public/icons.js`.
+
 ## Tips and tricks
 
 *How to play* on the home page opens `/tips`: short tips on signing in,
@@ -514,7 +523,7 @@ Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
 top answers with its strikes and steals, beat the intro, the slow reveal,
-timeline rounds, the tips, the
+timeline rounds, the tips, the icons, the
 host remote, noughts and crosses, the codes for opening Quizzmass on your phone
 and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
@@ -534,6 +543,7 @@ public/play.html     the phone buzzer
 public/remote.html   the host's own phone: answers and buttons
 public/ttt.js        noughts and crosses boards
 public/sfx.js        the telly's ding, strike and buzz noises
+public/icons.js      the icons: one for each kind of round, subject and main button
 public/tips.html     how to play: tips and tricks
 public/tips.js       the tips themselves, also shown in the lobby and on waiting phones
 public/santa.html    Secret Santa
