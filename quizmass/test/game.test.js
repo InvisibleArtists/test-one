@@ -1586,6 +1586,67 @@ function fetchBytes(urlPath, who) {
   check('the icon file is served', () => assert.strictEqual(iconFile.status, 200));
   })();
 
+  // --- famous faces: people to suggest, and a free photo from Wikipedia -----
+  await (async () => {
+  const famous = require('../public/famous.js');
+  check('the suggested people are sorted into kinds, with nobody twice', () => {
+    const seen = new Set();
+    assert.ok(famous.GROUPS.length >= 3);
+    for (const g of famous.GROUPS) {
+      assert.ok(g.id && g.name && g.people.length >= 10, g.id);
+      for (const [name, sex] of g.people) {
+        assert.ok(name.length > 2 && name.length < 40 && !seen.has(name), name);
+        assert.ok(sex === 'm' || sex === 'f', name);
+        seen.add(name);
+      }
+    }
+  });
+  check('everyone suggested has three believable wrong answers', () => {
+    for (const g of famous.GROUPS) for (const [name, sex] of g.people) {
+      const others = famous.decoys(name);
+      assert.strictEqual(others.length, 3, name);
+      assert.strictEqual(new Set(others.concat(name)).size, 4, name);
+      for (const other of others) {
+        const e = famous.entry(other);
+        assert.strictEqual(e.group.id, g.id);
+        assert.strictEqual(e.person[1], sex);
+      }
+    }
+    assert.deepStrictEqual(famous.decoys('Somebody Unknown'), []);
+  });
+  check('lookups ask Wikipedia only for photos that are free to reuse', () => {
+    const exact = new URL(famous.lookupUrl('Kylie Minogue', true));
+    assert.strictEqual(exact.origin + exact.pathname, 'https://en.wikipedia.org/w/api.php');
+    assert.strictEqual(exact.searchParams.get('pilicense'), 'free');
+    assert.strictEqual(exact.searchParams.get('titles'), 'Kylie Minogue');
+    assert.strictEqual(exact.searchParams.get('origin'), '*');
+    const search = new URL(famous.lookupUrl('kylie', false));
+    assert.strictEqual(search.searchParams.get('gsrsearch'), 'kylie');
+    assert.strictEqual(search.searchParams.get('pilicense'), 'free');
+    assert.strictEqual(new URL(famous.creditUrl('A b.jpg')).searchParams.get('titles'), 'File:A b.jpg');
+  });
+  check('a lookup with no free photo, or one from somewhere else, is turned down', () => {
+    const page = { title: 'Kylie Minogue', description: 'Australian singer', pageimage: 'K.jpg',
+      thumbnail: { source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/K.jpg/960px-K.jpg' } };
+    assert.deepStrictEqual(famous.readLookup({ query: { pages: [page] } }),
+      { name: 'Kylie Minogue', about: 'Australian singer', thumb: page.thumbnail.source, file: 'K.jpg' });
+    assert.strictEqual(famous.readLookup({ query: { pages: [{ title: 'X', missing: true }] } }), null);
+    assert.strictEqual(famous.readLookup({ query: { pages: [{ title: 'X' }] } }), null);
+    assert.strictEqual(famous.readLookup({}), null);
+    assert.strictEqual(famous.readLookup({ query: { pages: [Object.assign({}, page, { thumbnail: { source: 'https://evil.example/K.jpg' } })] } }), null);
+  });
+  check('the credit names the photographer and the licence, as plain words', () => {
+    const meta = (artist, licence) => ({ query: { pages: [{ imageinfo: [{ extmetadata: { Artist: { value: artist }, LicenseShortName: { value: licence } } }] }] } });
+    assert.strictEqual(famous.readCredit(meta('<a href="//commons.wikimedia.org/wiki/User:Raph_PH">Raph_PH</a>', 'CC BY 2.0')),
+      'Photo: Raph_PH, CC BY 2.0, via Wikimedia Commons');
+    assert.strictEqual(famous.readCredit(meta('<img src=x onerror=alert(1)>Sam &amp; Jo', 'CC BY-SA 4.0')), 'Photo: Sam & Jo, CC BY-SA 4.0, via Wikimedia Commons');
+    assert.strictEqual(famous.readCredit({}), 'Photo: via Wikimedia Commons');
+    assert.ok(famous.readCredit(meta('x'.repeat(500), 'y'.repeat(500))).length <= 130);
+  });
+  const famousHost = await get('/host');
+  check('the editor loads the famous faces', () => assert.ok(/src="\/famous\.js"/.test(famousHost.raw) && /id="btn-f-find"/.test(famousHost.raw)));
+  })();
+
   // --- open on my phone: a short-lived code from a signed-in screen ----------
   await (async () => {
   const nobody = await post('/api/handoff', { to: '/santa' });

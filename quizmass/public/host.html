@@ -317,6 +317,13 @@
 
   /* ---- name chips and the suggestion picker ---- */
   .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .finder { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r-big); border: 2px dashed var(--plum-hi); }
+  .finder .chip { padding: 5px 12px; font-size: .9rem; }
+  .fresult { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .fresult img { width: 100%; max-height: 220px; object-fit: cover; object-position: 50% 20%; border-radius: var(--r); border: 2px solid var(--line); background: #000; }
+  .fresult .fwho { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.15; overflow-wrap: anywhere; }
+  .fresult #f-credit { overflow-wrap: anywhere; }
+  @media (max-width: 520px) { .fresult { grid-template-columns: 1fr; } .fresult img { max-width: 220px; } }
   .chip { padding: 7px 14px; border-radius: 999px; background: var(--panel); border: 2px solid var(--line); font-weight: 700; color: var(--cream); }
   .chip:hover { border-color: #8a5a3c; }
   .chip.on { border-color: var(--mustard); background: #3a2414; }
@@ -613,6 +620,29 @@
               <label class="btn filebtn"><span id="p-pick">Choose a photo</span><input id="p-file" type="file" accept="image/*" aria-label="Choose a photo"></label>
               <span class="muted small" id="p-status" role="status"></span>
             </div>
+            <div class="finder" id="finder">
+              <p class="eyebrow"><span data-icon="magnifier"></span> Or find a photo of someone famous</p>
+              <div class="row" style="gap:8px">
+                <input id="f-name" type="text" maxlength="60" placeholder="Type a name, like Kylie Minogue" autocomplete="off" aria-label="A famous name" style="flex:1;min-width:0">
+                <button class="btn" id="btn-f-find" type="button">Find a photo</button>
+              </div>
+              <div class="chips" id="f-groups" role="tablist" aria-label="Kinds of famous people"></div>
+              <div class="chips" id="f-people"></div>
+              <p class="muted small" id="f-status" role="status"></p>
+              <div class="fresult hidden" id="f-result">
+                <img id="f-img" alt="">
+                <div class="stack" style="gap:6px;min-width:0">
+                  <p class="fwho" id="f-who"></p>
+                  <p class="muted small" id="f-about"></p>
+                  <p class="muted small" id="f-credit"></p>
+                  <div class="row" style="gap:8px;margin-top:4px">
+                    <button class="btn btn-primary" id="btn-f-use" type="button">Use this photo</button>
+                    <button class="btn" id="btn-f-skip" type="button">Not this one</button>
+                  </div>
+                </div>
+              </div>
+              <p class="muted small">Photos come from Wikipedia and are free to reuse with a credit. Quizzmass adds the credit for you.</p>
+            </div>
             <div class="field hidden" id="p-fx-field">
               <label>How it starts</label>
               <div class="choices four" role="radiogroup" aria-label="How the photo starts">
@@ -833,6 +863,7 @@
 
 <script src="/qm.js"></script>
 <script src="/icons.js"></script>
+<script src="/famous.js"></script>
 <script src="/tunes.js"></script>
 <script src="/bulbs.js"></script>
 <script src="/spotify.js"></script>
@@ -1966,6 +1997,103 @@
       .then(function () { uploading = false; el("p-file").value = ""; });
   });
 
+  /* ---------- famous faces: a free photo from Wikipedia, credit included ---------- */
+  var found = null;          // the person on offer
+  var openGroup = QMFamous.GROUPS[0].id;
+  function drawFinder() {
+    var groups = el("f-groups"), people = el("f-people");
+    groups.textContent = ""; people.textContent = "";
+    QMFamous.GROUPS.forEach(function (g) {
+      var tab = add(groups, "button", "chip" + (g.id === openGroup ? " on" : ""), g.name);
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", g.id === openGroup ? "true" : "false");
+      tab.addEventListener("click", function () { openGroup = g.id; drawFinder(); });
+      if (g.id !== openGroup) return;
+      g.people.forEach(function (p) {
+        var chip = add(people, "button", "chip", p[0]);
+        chip.type = "button";
+        chip.addEventListener("click", function () { el("f-name").value = p[0]; findFamous(); });
+      });
+    });
+  }
+  function finderBusy(on) {
+    el("btn-f-find").disabled = on; el("btn-f-use").disabled = on;
+    Array.prototype.forEach.call(el("f-people").querySelectorAll("button"), function (b) { b.disabled = on; });
+  }
+  function findFamous() {
+    var name = el("f-name").value.trim();
+    if (!name) { el("f-status").textContent = "Type a name, or tap one below."; return; }
+    found = null;
+    el("f-result").classList.add("hidden");
+    el("f-status").textContent = "Looking for a photo of " + name + "…";
+    finderBusy(true);
+    QMFamous.find(name).then(function (hit) {
+      found = hit;
+      el("f-img").src = hit.thumb;
+      el("f-img").alt = "A photo of " + hit.name;
+      el("f-who").textContent = hit.name;
+      el("f-about").textContent = hit.about;
+      el("f-credit").textContent = hit.credit;
+      el("f-status").textContent = "";
+      el("f-result").classList.remove("hidden");
+    }).catch(function (e) { el("f-status").textContent = e.message; })
+      .then(function () { finderBusy(false); });
+  }
+  // The right answer goes in, with three believable wrong ones if we know any.
+  function famousAnswers(name) {
+    var kind = current().kind, i;
+    if (kind === "reveal") { if (!el("b-answer").value.trim()) el("b-answer").value = name; return; }
+    var filled = 0;
+    for (i = 0; i < 4; i++) if (el("ans-" + i).value.trim()) filled++;
+    if (!filled) {
+      var names = QMFamous.decoys(name);
+      var at = Math.floor(Math.random() * (names.length + 1));
+      names.splice(at, 0, name);
+      for (i = 0; i < 4; i++) el("ans-" + i).value = names[i] || "";
+      pickRadio("q-right", String(at));
+      return;
+    }
+    for (i = 0; i < 4; i++) if (el("ans-" + i).value.trim().toLowerCase() === name.toLowerCase()) { pickRadio("q-right", String(i)); return; }
+    for (i = 0; i < 4; i++) if (!el("ans-" + i).value.trim()) { el("ans-" + i).value = name; pickRadio("q-right", String(i)); return; }
+  }
+  function useFamous() {
+    if (!found || uploading) return;
+    var hit = found;
+    uploading = true;
+    finderBusy(true);
+    el("f-status").textContent = "Fetching the photo…";
+    QMFamous.photo(hit).then(shrink).then(function (blob) {
+      return fetch("/api/image", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.d.error || "Could not save that photo.");
+        photo = { id: r.d.id, x: 0.5, y: 0.25, zoom: 4 };
+        drawPhoto();
+        famousAnswers(hit.name);
+        // The credit travels with the question and shows with the answer.
+        var note = el("q-note").value.trim();
+        if (!note) el("q-note").value = hit.credit;
+        else if (note.indexOf("Photo:") < 0 && (note + " " + hit.credit).length <= 200) el("q-note").value = note + " " + hit.credit;
+        found = null;
+        el("f-result").classList.add("hidden");
+        el("f-name").value = "";
+        el("f-status").textContent = "Added " + hit.name + ". Check the answers below, then add the question.";
+        el("p-status").textContent = current().kind === "hair" ? "Now tap the bit to zoom in on." : "Photo added.";
+      })
+      .catch(function (e) { el("f-status").textContent = e.message; })
+      .then(function () { uploading = false; finderBusy(false); });
+  }
+  el("btn-f-find").addEventListener("click", findFamous);
+  el("f-name").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); findFamous(); } });
+  el("btn-f-use").addEventListener("click", useFamous);
+  el("btn-f-skip").addEventListener("click", function () {
+    found = null;
+    el("f-result").classList.add("hidden");
+    el("f-status").textContent = "Try another name.";
+  });
+  drawFinder();
+
   /* ---------- suggested questions: pick a genre, say yes or no ---------- */
   var pool = null;
   var sg = { topic: null, genre: null };
@@ -2303,6 +2431,7 @@
     el("q-note").value = "";
     el("s-title").value = ""; el("s-artist").value = ""; el("s-start").value = ""; el("s-stop").value = ""; el("s-status").textContent = "";
     photo = null; el("p-status").textContent = ""; pickRadio("p-fx", "blur"); drawPhoto();
+    found = null; el("f-result").classList.add("hidden"); el("f-status").textContent = ""; el("f-name").value = "";
     el("v-link").value = ""; el("v-start").value = ""; el("v-end").value = ""; el("v-status").textContent = "";
     el("v-preview-frame").classList.add("hidden"); stopPreview();
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";

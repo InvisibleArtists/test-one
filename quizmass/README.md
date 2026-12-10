@@ -391,6 +391,25 @@ your quiz. They show on the telly only. Phones never receive them, and nobody
 else who signs in can open them, not even with the photo's address. A photo
 is cleared out once no question of yours uses it any more.
 
+## Famous faces
+
+In a *Photos*, *Whose hair?* or *Slow reveal* round, the editor has *Or find
+a photo of someone famous*. Tap one of the suggested people (music, film,
+telly and sport) or type any name, and it offers a photo from Wikipedia with
+the person's name and the photo's credit. *Use this photo* keeps a copy with
+your quiz and fills in:
+
+- **the right answer**, plus three wrong answers of the same kind for a
+  suggested person (other singers for a singer, and so on);
+- **the credit**, in *Shown with the answer*, so it appears on the telly at
+  the reveal.
+
+Only photos Wikipedia marks as free to reuse are offered, and most of those
+ask for a credit, which is why it is added. The lookup runs in your own
+browser and goes straight to Wikipedia; the Quizzmass server is not involved
+until the photo is saved. Someone without a free photo on Wikipedia gets a
+message saying so.
+
 ## Suggested questions
 
 In a *Questions* round, tap *Suggest some questions*, pick a subject and a
@@ -523,7 +542,7 @@ Runs a real server and checks signing in, pairing the telly, hosting, joining,
 scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
 top answers with its strikes and steals, beat the intro, the slow reveal,
-timeline rounds, the tips, the icons, the
+timeline rounds, the tips, the icons, the famous faces, the
 host remote, noughts and crosses, the codes for opening Quizzmass on your phone
 and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
@@ -543,6 +562,7 @@ public/play.html     the phone buzzer
 public/remote.html   the host's own phone: answers and buttons
 public/ttt.js        noughts and crosses boards
 public/sfx.js        the telly's ding, strike and buzz noises
+public/famous.js     famous people to suggest, and the Wikipedia photo lookup
 public/icons.js      the icons: one for each kind of round, subject and main button
 public/tips.html     how to play: tips and tricks
 public/tips.js       the tips themselves, also shown in the lobby and on waiting phones
