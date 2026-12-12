@@ -1,0 +1,75 @@
+{
+  "licence": "Written for Quizzmass. No rights reserved (CC0 1.0): copy, play and change it freely.",
+  "tracks": [
+    {
+      "id": "lift-to-the-third-floor",
+      "title": "Lift to the Third Floor",
+      "file": "lift-to-the-third-floor.mid",
+      "festive": false,
+      "seconds": 125
+    },
+    {
+      "id": "please-hold",
+      "title": "Please Hold",
+      "file": "please-hold.mid",
+      "festive": false,
+      "seconds": 104
+    },
+    {
+      "id": "lobby-waltz",
+      "title": "Lobby Waltz",
+      "file": "lobby-waltz.mid",
+      "festive": false,
+      "seconds": 126
+    },
+    {
+      "id": "sherry-at-six",
+      "title": "Sherry at Six",
+      "file": "sherry-at-six.mid",
+      "festive": false,
+      "seconds": 142
+    },
+    {
+      "id": "department-store",
+      "title": "Department Store",
+      "file": "department-store.mid",
+      "festive": false,
+      "seconds": 133
+    },
+    {
+      "id": "poolside-brochure",
+      "title": "Poolside Brochure",
+      "file": "poolside-brochure.mid",
+      "festive": false,
+      "seconds": 111
+    },
+    {
+      "id": "quarter-past-eight",
+      "title": "Quarter Past Eight",
+      "file": "quarter-past-eight.mid",
+      "festive": false,
+      "seconds": 145
+    },
+    {
+      "id": "mince-pies-on-the-mezzanine",
+      "title": "Mince Pies on the Mezzanine",
+      "file": "mince-pies-on-the-mezzanine.mid",
+      "festive": true,
+      "seconds": 131
+    },
+    {
+      "id": "snow-on-the-car-park",
+      "title": "Snow on the Car Park",
+      "file": "snow-on-the-car-park.mid",
+      "festive": true,
+      "seconds": 100
+    },
+    {
+      "id": "tinsel-trolley",
+      "title": "Tinsel Trolley",
+      "file": "tinsel-trolley.mid",
+      "festive": true,
+      "seconds": 122
+    }
+  ]
+}

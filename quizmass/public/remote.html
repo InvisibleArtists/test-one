@@ -76,6 +76,10 @@
   .rung { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; }
   .rung .pts { font-family: var(--font-display); color: var(--bulb); }
   .flash { min-height: 1.3em; text-align: center; font-weight: 700; color: var(--rasp-hi); }
+  /* The telly's background music, from here. */
+  .musicrow { display: flex; justify-content: space-between; gap: 8px; margin: -4px 0; }
+  .musicrow .btn-ghost { padding: 0 4px; min-height: 36px; }
+  .musicrow .btn-ghost[aria-pressed="true"] { color: var(--cream); }
 </style>
 </head>
 <body>
@@ -87,6 +91,10 @@
   <div class="where">
     <span class="lozenge" id="where">Host remote</span>
     <span class="count tnum" id="count"></span>
+  </div>
+  <div class="musicrow hidden" id="musicrow">
+    <button class="btn-ghost small" id="btn-music" type="button" aria-pressed="true">Music</button>
+    <button class="btn-ghost small" id="btn-music-next" type="button">Next tune</button>
   </div>
   <main class="stack" id="main"><p class="muted">Finding your game&hellip;</p></main>
   <p class="flash" id="flash" role="status"></p>
@@ -178,8 +186,19 @@
   function cue(label, what, cls) { return button(label, cls || "", function () { act({ action: "cue", cue: what }).then(function (r) { if (r && r.ok) flash("Sent to the telly."); }); }); }
 
   /* ---------- rendering ---------- */
+  el("btn-music").addEventListener("click", function () { if (state && state.music) act({ action: "music", on: !state.music.on }); });
+  el("btn-music-next").addEventListener("click", function () {
+    act({ action: "music", skip: true }).then(function (r) { if (r && r.ok) flash("A different tune is on its way."); });
+  });
+
   function render(next) {
     state = next;
+    if (state.music) {
+      el("musicrow").classList.remove("hidden");
+      el("btn-music").setAttribute("aria-pressed", state.music.on ? "true" : "false");
+      QMIcons.label(el("btn-music"), "note", state.music.on ? "Telly music: on" : "Telly music: off");
+      el("btn-music-next").classList.toggle("hidden", !state.music.on);
+    }
     el("count").textContent = state.playerCount + (state.playerCount === 1 ? " player" : " players");
     var main = el("main");
     var keep = window.scrollY;

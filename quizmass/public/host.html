@@ -17,6 +17,21 @@
   }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .pinbadge { display: flex; align-items: center; gap: 12px; }
+  /* Background music: on or off, a different tune, how loud, and what is playing. */
+  .musicbox { display: flex; align-items: center; gap: 2px; }
+  .musicbox .btn-ghost { min-height: 36px; min-width: 36px; padding: 0 7px; }
+  .musicbox .btn-ghost .ico { margin-right: 0; }
+  .musicbox #btn-music[aria-pressed="true"] { color: var(--cream); }
+  .musicbox #btn-music[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
+  .musicbox input[type="range"] { width: 64px; margin-left: 4px; accent-color: var(--mustard); }
+  .musicbox.off input, .musicbox.off #btn-music-next { display: none; }
+  /* What is playing: a line in the corner that comes and goes with each tune. */
+  .nowplaying {
+    position: fixed; left: 14px; bottom: 10px; z-index: 30; pointer-events: none;
+    padding: 5px 12px; border-radius: 999px; background: rgba(20, 12, 9, .82); border: 1px solid var(--frame);
+    color: var(--cream); font-size: .82rem; opacity: 0; transition: opacity .6s;
+  }
+  .nowplaying.show { opacity: .92; }
   .badge { padding: 7px 18px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--frame); text-align: center; }
   .badge .lbl { display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .22em; color: var(--label); font-weight: 800; }
   .badge .val { display: block; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.1; letter-spacing: .06em; }
@@ -462,6 +477,11 @@
       <div class="pinbadge hidden" id="pinbadge">
         <span class="badge"><span class="lbl">Players</span><span class="val tnum" id="hdr-players">0</span></span>
         <span class="badge"><span class="lbl">Game PIN</span><span class="val tnum" id="hdr-pin">----</span></span>
+      </div>
+      <div class="musicbox hidden" id="musicbox">
+        <button class="btn-ghost small" id="btn-music" type="button" aria-pressed="true" aria-label="Background music" title="Background music: on or off"></button>
+        <button class="btn-ghost small" id="btn-music-next" type="button" aria-label="Next tune" title="Next tune"></button>
+        <input id="music-vol" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume" title="Music volume">
       </div>
       <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
       <button class="btn-ghost small phonebtn" id="btn-phone" type="button" onclick="QM.phone(&quot;/&quot;)">On my phone</button>
@@ -910,6 +930,7 @@
   </section>
 </div>
 
+<div class="nowplaying" id="music-now" role="status"></div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
 <script src="/qm.js"></script>
@@ -922,6 +943,7 @@
 <script src="/tiktok.js"></script>
 <script src="/ttt.js"></script>
 <script src="/sfx.js"></script>
+<script src="/muzak.js"></script>
 <script src="/tips.js"></script>
 <script>
 (function () {
@@ -946,7 +968,7 @@
 
   // The setup choices are remembered on this machine, so next time the
   // Quizzmasster only has to press the big button.
-  var choices = { title: "", type: "christmas", pace: "normal", buzzers: "real" };
+  var choices = { title: "", type: "christmas", pace: "normal", buzzers: "real", music: true, volume: 50 };
   try { Object.assign(choices, JSON.parse(localStorage.getItem("quizmass-hostcfg") || "{}")); } catch (e) {}
   // A title this browser saved before the name gained its second z.
   if (choices.title) choices.title = String(choices.title).replace(/^Quizmass/, "Quizzmass");
@@ -955,7 +977,7 @@
   }
 
   function startHosting(onError) {
-    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers }) })
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers, music: choices.music !== false }) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
         if (!r.ok) { if (onError) onError(r.d.error || "Could not start the game."); else showSetup(); return; }
@@ -1043,12 +1065,76 @@
     var before = heard;
     heard = hearing(state);
     noises(before, heard);
+    music(state);
 
     if (state.stage === "lobby") renderLobby();
     else if (state.stage !== "question" && state.stage !== "reveal") renderScores();
     else if (state.round.kind === "survey") renderSurvey();
     else renderPlay();
   }
+
+  /* ---------- background music ---------- */
+  // Full in the lobby and between rounds, turned down while a question is up,
+  // and silent whenever the round has something of its own to listen to.
+  var OWN_SOUND = { song: 1, tune: 1, lyric: 1, video: 1, intro: 1 };
+  var musicPin = "", musicSkip = 0;
+  function musicLevel(st) {
+    if (st.stage !== "question" && st.stage !== "reveal") return 1;
+    var q = st.question || {};
+    if (OWN_SOUND[st.round.kind] || q.tune || q.video) return 0;
+    if (q.song && QMSpotify.available() && QMSpotify.connected()) return 0;
+    return st.stage === "question" ? 0.4 : 0.65;
+  }
+  function music(st) {
+    var on = !!(st.music && st.music.on);
+    if (musicPin !== st.pin) { musicPin = st.pin; musicSkip = st.music ? st.music.skip : 0; }
+    else if (st.music && st.music.skip !== musicSkip) { musicSkip = st.music.skip; QMMuzak.skip(); }
+    el("musicbox").classList.remove("hidden");
+    el("musicbox").classList.toggle("off", !on);
+    el("btn-music").setAttribute("aria-pressed", on ? "true" : "false");
+    el("btn-music").title = on ? "Background music is on. Click to turn it off." : "Background music is off. Click to turn it on.";
+    QMMuzak.set(on, musicLevel(st));
+  }
+  function musicOff() {
+    musicPin = "";
+    QMMuzak.set(false);
+    el("musicbox").classList.add("hidden");
+    nowPlaying("");
+  }
+  // The name of the tune shows for a few seconds when it starts; a plea for a
+  // click stays until it gets one.
+  var nowTimer = null, nowShown = "";
+  function nowPlaying(text, stay) {
+    var box = el("music-now");
+    if (text === nowShown) return;
+    nowShown = text;
+    if (nowTimer) { clearTimeout(nowTimer); nowTimer = null; }
+    if (!text) { box.classList.remove("show"); return; }
+    box.textContent = text;
+    box.classList.add("show");
+    if (!stay) nowTimer = setTimeout(function () { box.classList.remove("show"); }, 6000);
+  }
+  QMIcons.lead(el("btn-music"), "note");
+  QMIcons.lead(el("btn-music-next"), "skip");
+  QMMuzak.volume(Math.max(0, Math.min(100, Number(choices.volume) || 0)) / 100);
+  el("music-vol").value = String(Math.round(QMMuzak.volume() * 100));
+  QMMuzak.onChange(function (now) {
+    if (now.failed) nowPlaying(now.failed);
+    else if (now.blocked) nowPlaying("Click anywhere to start the music", true);
+    else nowPlaying(now.playing ? "♪ " + now.title : "");
+  });
+  el("btn-music").addEventListener("click", function () {
+    if (!state || !state.music) return;
+    choices.music = !state.music.on;
+    rememberChoices();
+    act({ action: "music", on: choices.music });
+  });
+  el("btn-music-next").addEventListener("click", function () { act({ action: "music", skip: true }); });
+  el("music-vol").addEventListener("input", function () {
+    choices.volume = Number(el("music-vol").value);
+    QMMuzak.volume(choices.volume / 100);
+    rememberChoices();
+  });
 
   /* ---------- game-show noises: made from what changed ---------- */
   var heard = null, xTimer = null;
@@ -1699,6 +1785,7 @@
   function showSetup() {
     show("setup");
     stopClock();
+    musicOff();
     el("btn-open").disabled = false;
     el("btn-menu").classList.add("hidden");
     el("btn-home").classList.remove("hidden");

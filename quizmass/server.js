@@ -171,7 +171,8 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
-  '.json': 'application/json; charset=utf-8'
+  '.json': 'application/json; charset=utf-8',
+  '.mid': 'audio/midi'
 };
 
 const store = makeStore();
@@ -960,7 +961,7 @@ function hostConfig(person, body) {
     return { error: type === 'own' ? 'Write some questions first, then host your own quiz.' : 'That kind of game has no rounds.' };
   }
   const buzzers = body.buzzers === 'phone' ? 'phone' : 'real';
-  return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds, buzzers } };
+  return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds, buzzers, music: body.music !== false } };
 }
 
 function createGame(config, joinHost) {
@@ -971,6 +972,9 @@ function createGame(config, joinHost) {
     remoteToken: token(),      // the host's own phone: the answers and the buttons
     host: config.host,
     buzzers: config.buzzers === 'phone' ? 'phone' : 'real',
+    // Background music on the telly: on or off, and a count that goes up when
+    // the host asks for a different tune.
+    music: { on: config.music !== false, skip: 0 },
     type: config.type,
     pace: config.pace,
     rounds: config.rounds,
@@ -1075,6 +1079,7 @@ function hostView(game) {
     gameType: typeName(game),
     pace: (PACES[game.pace] || PACES.normal).name,
     buzzers: game.buzzers,
+    music: { on: game.music.on, skip: game.music.skip },
     joinHost: game.joinHost,
     stage: game.stage,
     playerCount: game.players.size,
@@ -2220,6 +2225,12 @@ function hostAction(game, body) {
       clearTimer(game);
       game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
+      broadcast(game);
+      return { ok: true };
+    // ---- background music on the telly, from the telly or the host's phone
+    case 'music':
+      if (body.skip) game.music.skip += 1;
+      else game.music.on = body.on === undefined ? !game.music.on : !!body.on;
       broadcast(game);
       return { ok: true };
     case 'kick': {

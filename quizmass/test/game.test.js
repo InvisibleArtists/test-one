@@ -2357,6 +2357,154 @@ function fetchBytes(urlPath, who) {
   await app.store.set('santa', santaBefore);
   })();
 
+  // --- background music ------------------------------------------------------
+  await (async () => {
+  const music = require('../tools/make-music.js');
+  const dir = path.join(__dirname, '..', 'public', 'music');
+  const made = music.all();
+  check('the music on disk is exactly what the tune writer makes', () => {
+    const onDisk = fs.readdirSync(dir).sort();
+    assert.deepStrictEqual(onDisk, Object.keys(made).sort());
+    for (const name of onDisk) assert.ok(fs.readFileSync(path.join(dir, name)).equals(made[name]), name);
+  });
+  const listed = JSON.parse(made['tracks.json'].toString());
+  check('there is a list of tunes, each with a name and a file, and a note that they are free to use', () => {
+    assert.ok(listed.tracks.length >= 8);
+    assert.match(listed.licence, /No rights reserved \(CC0/);
+    assert.strictEqual(new Set(listed.tracks.map((t) => t.title)).size, listed.tracks.length);
+    for (const t of listed.tracks) {
+      assert.match(t.file, /^[a-z-]+\.mid$/);
+      assert.ok(t.seconds >= 90 && t.seconds <= 180, t.title + ' runs ' + t.seconds + 's');
+    }
+    assert.ok(listed.tracks.some((t) => t.festive) && listed.tracks.some((t) => !t.festive));
+  });
+  // Read a MIDI file the long way, without the player's own reader.
+  const readMidi = (d) => {
+    assert.strictEqual(d.toString('ascii', 0, 4), 'MThd');
+    const count = d.readUInt16BE(10);
+    let pos = 14, on = 0, off = 0, text = '';
+    const channels = new Set(), drums = new Set(), pitched = [];
+    for (let n = 0; n < count; n++) {
+      assert.strictEqual(d.toString('ascii', pos, pos + 4), 'MTrk');
+      const end = pos + 8 + d.readUInt32BE(pos + 4);
+      let q = pos + 8, status = 0;
+      const vl = () => { let v = 0, b; do { b = d[q++]; v = (v << 7) | (b & 127); } while (b & 128); return v; };
+      while (q < end) {
+        vl();
+        if (d[q] === 0xff) {
+          const type = d[q + 1]; q += 2;
+          const len = vl();
+          if (type === 2 || type === 3) text += d.toString('utf8', q, q + len) + '\n';
+          q += len;
+        } else {
+          if (d[q] & 0x80) status = d[q++];
+          const kind = status & 0xf0, ch = status & 15;
+          if (kind === 0xc0) { q += 1; continue; }
+          if (kind === 0x90 && d[q + 1] > 0) { on++; channels.add(ch); if (ch === 9) drums.add(d[q]); else pitched.push(d[q]); }
+          else if (kind === 0x80 || kind === 0x90) off++;
+          q += 2;
+        }
+      }
+      assert.strictEqual(q, end, 'a track ends where it says it does');
+      pos = end;
+    }
+    assert.strictEqual(pos, d.length, 'nothing after the last track');
+    return { format: d.readUInt16BE(8), tracks: count, on, off, text, channels, drums, pitched };
+  };
+  const PLAYED_DRUMS = [36, 37, 38, 42, 44, 51, 56, 63, 64, 70, 81, 83];
+  check('every tune is a whole MIDI file: a band, every note let go, and nothing the telly cannot play', () => {
+    for (const t of listed.tracks) {
+      const m = readMidi(made[t.file]);
+      assert.strictEqual(m.format, 1, t.title);
+      assert.ok(m.on > 800 && m.on === m.off, t.title + ': ' + m.on + ' on, ' + m.off + ' off');
+      assert.ok(m.channels.has(0) && m.channels.has(1) && m.channels.has(9) && m.channels.has(3), t.title);
+      for (const dnote of m.drums) assert.ok(PLAYED_DRUMS.includes(dnote), t.title + ' drum ' + dnote);
+      assert.ok(Math.min(...m.pitched) >= 34 && Math.max(...m.pitched) <= 96, t.title);
+      assert.ok(m.text.includes(t.title) && /No rights reserved/.test(m.text), t.title);
+      assert.strictEqual(m.drums.has(83), t.festive, t.title + ' sleigh bells');
+    }
+  });
+  check('the tune only sings notes that sit well on the chord under them, and stays in reach', () => {
+    for (const t of music.TUNES) {
+      const built = music.build(t);
+      const scale = music.scaleOf(t.key);
+      const lead = built.events.filter((e) => e.part === 'lead');
+      assert.ok(lead.length > 60, t.title + ' has ' + lead.length + ' notes of tune');
+      for (const n of lead) {
+        const bar = Math.floor(n.at / t.beats + 1e-6);
+        const beat = Math.floor((n.at - bar * t.beats) * 2 + 1e-6) / 2;   // swung notes belong to the half beat before
+        const chord = music.chordAt(built.chords[bar], beat);
+        assert.ok(music.singable(chord, scale).has(n.note % 12), t.title + ': bar ' + (bar + 1) + ' beat ' + beat + ' over ' + chord.symbol);
+        assert.ok(n.note >= 60 && n.note <= 95, t.title + ' reaches ' + n.note);
+        assert.ok(n.len > 0.1, t.title);
+      }
+    }
+  });
+  const file = await fetchBytes('/music/' + listed.tracks[0].file);
+  const index = await get('/music/tracks.json');
+  const outside = await fetchBytes('/music/..%2f..%2fserver.js');
+  check('the site serves them as MIDI, to anyone, and nothing from outside the folder', () => {
+    assert.strictEqual(file.status, 200);
+    assert.strictEqual(file.headers['content-type'], 'audio/midi');
+    assert.ok(file.data.equals(made[listed.tracks[0].file]));
+    assert.strictEqual(index.status, 200);
+    assert.strictEqual(index.body.tracks.length, listed.tracks.length);
+    assert.notStrictEqual(outside.status, 200);
+  });
+  const player = fs.readFileSync(path.join(__dirname, '..', 'public', 'muzak.js'), 'utf8');
+  check('the player reads the files back note for note', () => {
+    const win = { addEventListener() {} };
+    new Function('window', 'TextDecoder', player)(win, require('util').TextDecoder);
+    for (const t of music.TUNES) {
+      const d = made[t.id + '.mid'];
+      const song = win.QMMuzak.parse(d.buffer.slice(d.byteOffset, d.byteOffset + d.length));
+      assert.strictEqual(song.notes.length, music.build(t).events.length, t.title);
+      assert.strictEqual(song.title, t.title);
+      assert.ok(Math.abs(song.seconds - listed.tracks.find((x) => x.id === t.id).seconds) < 3, t.title);
+      for (let i = 1; i < song.notes.length; i++) assert.ok(song.notes[i].t >= song.notes[i - 1].t);
+    }
+  });
+  check('only the telly loads the player: phones stay silent', () => {
+    const page = (name) => fs.readFileSync(path.join(__dirname, '..', 'public', name), 'utf8');
+    assert.ok(page('host.html').includes('/muzak.js'));
+    for (const name of ['play.html', 'remote.html', 'index.html', 'santa.html']) assert.ok(!page(name).includes('/muzak.js'), name);
+  });
+
+  const g = await post('/api/host', { type: 'general', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok), phone = stream(pin, seat);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  await wait(120);
+  check('a new game starts with the music on, and the telly and the remote are both told', () => {
+    assert.deepStrictEqual(telly.latest().music, { on: true, skip: 0 });
+    assert.deepStrictEqual(remote.latest().music, { on: true, skip: 0 });
+    assert.strictEqual(phone.latest().music, undefined);
+  });
+  await act(rTok, { action: 'music', skip: true });
+  await wait(60);
+  check('the remote can ask for a different tune', () => assert.deepStrictEqual(telly.latest().music, { on: true, skip: 1 }));
+  await act(rTok, { action: 'music', on: false });
+  await wait(60);
+  check('and turn the music off', () => assert.deepStrictEqual(telly.latest().music, { on: false, skip: 1 }));
+  await act(hTok, { action: 'music' });
+  await wait(60);
+  check('the telly can turn it back on', () => assert.deepStrictEqual(remote.latest().music, { on: true, skip: 1 }));
+  const cheeky = await act(seat, { action: 'music', on: false });
+  await wait(60);
+  check('a player cannot touch the music', () => {
+    assert.notStrictEqual(cheeky.status, 200);
+    assert.strictEqual(telly.latest().music.on, true);
+  });
+  for (const s of [telly, remote, phone]) s.close();
+  const quiet = await post('/api/host', { type: 'general', pace: 'normal', music: false }, dan);
+  const quietTelly = stream(quiet.body.pin, quiet.body.token);
+  await wait(120);
+  check('a host who turned it off last time starts the next game without it', () => assert.strictEqual(quietTelly.latest().music.on, false));
+  quietTelly.close();
+  })();
+
   // --- a backup of your own quiz ------------------------------------------
   const backupStranger = await get('/api/backup');
   check('a stranger gets no backup', () => assert.strictEqual(backupStranger.status, 401));

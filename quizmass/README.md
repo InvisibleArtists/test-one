@@ -291,6 +291,38 @@ plays. The same picture follows a round everywhere: on its card in the
 telly's lobby, beside its name while it is played, on the phones, on the host
 remote and in the editor. They are drawn in `public/icons.js`.
 
+## Background music
+
+The telly plays easy-listening music while the game is open: ten tunes, about
+twenty minutes in all, in a shuffled order that never plays the same one
+twice running. Three are festive, with sleigh bells.
+
+- **When it plays:** full in the lobby, between rounds and on the final
+  scores; turned down while a question is up; silent for song clips, Name
+  That Tune, next lyric, video clips and beat the intro, and for a timeline
+  card that Spotify is playing. It carries on from where it stopped.
+- **Controls:** *Music on/off*, *Next tune* and a volume slider at the top of
+  the telly, and *Music* and *Next tune* on the host remote. On or off and the
+  volume are remembered on that laptop for the next game.
+- **Only the telly:** phones stay silent.
+- **A click first:** browsers allow no sound until the page has been clicked.
+  Opening the doors is a click; after a reload the box says *Click anywhere to
+  start the music*.
+
+**Where the tunes come from.** They are original, written for Quizzmass by
+`tools/make-music.js` from a chord chart and a seed each, and saved as
+standard MIDI files in `public/music/`, with `tracks.json` listing them. No
+recording or existing arrangement is used, and each file carries the notice
+*No rights reserved (CC0 1.0)*, so they are free to play, copy and change.
+Run `node tools/make-music.js` to rebuild them; the tests fail if the files
+on disk differ from what it makes. To add a tune, add an entry to `TUNES`
+there. Any other standard MIDI file put in `public/music/` and added to
+`tracks.json` will play too, if you have the right to use it.
+
+A browser cannot play a MIDI file by itself, so `public/muzak.js` reads the
+files and plays the notes on a small band made in the browser: electric
+piano, bass, vibraphone, flute, guitar, celesta, marimba, strings and drums.
+
 ## Tips and tricks
 
 *How to play* on the home page opens `/tips`: short tips on signing in,
@@ -579,7 +611,8 @@ scoring, that nobody can read anyone else's questions or open their photos,
 the song, video, lyric, photo and first-answer-wins rounds, buzzer rounds,
 top answers with its strikes and steals, beat the intro, the slow reveal,
 timeline rounds, the party games, the tips, the icons, the famous faces, the
-host remote, noughts and crosses, the codes for opening Quizzmass on your phone
+host remote, the background music (that every tune is a whole MIDI file and
+is read back note for note), noughts and crosses, the codes for opening Quizzmass on your phone
 and joining from the telly, the suggested questions, and 500 Secret Santa draws.
 
 ## Layout
@@ -599,6 +632,9 @@ public/play.html     the phone buzzer
 public/remote.html   the host's own phone: answers and buttons
 public/ttt.js        noughts and crosses boards
 public/sfx.js        the telly's ding, strike and buzz noises
+public/muzak.js      the background music player: reads the MIDI files and plays them
+public/music/        the background tunes, as MIDI files, and tracks.json listing them
+tools/make-music.js  writes the background tunes
 public/famous.js     famous people to suggest, and the Wikipedia photo lookup
 public/icons.js      the icons: one for each kind of round, subject and main button
 public/tips.html     how to play: tips and tricks

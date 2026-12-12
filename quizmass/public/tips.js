@@ -69,7 +69,11 @@
     { id: "music", icon: "note", title: "Music", lead: "Song clips play from one Spotify Premium account, on the telly’s laptop.", tips: [
       ["Connect once", "On the telly’s laptop, tap Host a quiz, then Connect Spotify. It stays connected in that browser."],
       ["No Spotify?", "The carol rounds are played on the telly’s own piano and need nothing."],
-      ["Test one clip", "Play a single song before the family sits down."]
+      ["Test one clip", "Play a single song before the family sits down."],
+      ["Background music", "The telly plays its own easy-listening tunes in the lobby and between rounds, turned down during questions."],
+      ["It knows when to stop", "It goes quiet by itself for song clips, carols, lyrics and videos."],
+      ["Turn it off or skip", "Use Music, Next tune and the volume slider at the top of the telly, or the music buttons on the host remote."],
+      ["Free to play", "The tunes were written for Quizzmass and belong to nobody, so there is nothing to pay or sign up for."]
     ] },
     { id: "wait", icon: "grid", title: "While you wait", lead: "Noughts and crosses, phone against phone.", tips: [
       ["How", "In the lobby and between rounds, tap Play on your phone. Two people pair off and the telly shows the game."],
@@ -97,6 +101,7 @@
     "Host: scan the code with your own phone and it becomes the remote, with the answers on it.",
     "A right answer scores 500, plus up to 500 more for speed.",
     "No sound? Click once anywhere on this page.",
+    "Had enough of this tune? Host: tap Next tune on your phone.",
     "While you wait, tap Play on your phone for noughts and crosses.",
     "In a timeline round, the longer your line, the more each card is worth.",
     "Buzzer rounds: a wrong answer locks you out of that question.",
