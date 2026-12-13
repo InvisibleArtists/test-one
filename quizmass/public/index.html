@@ -141,6 +141,7 @@
       <a class="tile" href="/host"><span class="ti" data-icon="tv"></span><span class="t">Host a quiz</span><span class="d">Open it on the telly and be the Quizzmasster.</span></a>
       <a class="tile" href="/host?write"><span class="ti" data-icon="pencil"></span><span class="t">Write your quiz</span><span class="d" id="own-note">Your own rounds. Only you can see them.</span></a>
       <a class="tile" href="/santa"><span class="ti" data-icon="gift"></span><span class="t">Secret Santa</span><span class="d" id="santa-note">Who are you buying for?</span><span class="flag hidden" id="santa-flag">Ready to unwrap</span></a>
+      <a class="tile" href="/play" id="tom-tile"><span class="ti" data-icon="robot"></span><span class="t">Play QuizzBot-Tom</span><span class="d">Nobody hosting? He runs a quiz on your phones. No telly needed.</span></a>
       <a class="tile" href="/league"><span class="ti" data-icon="trophy"></span><span class="t">League table</span><span class="d">Who is winning across all the games.</span></a>
       <a class="tile hidden" href="/people" id="people-tile"><span class="ti" data-icon="qr"></span><span class="t">Everyone’s codes</span><span class="d">Who has signed in, and a code for each person.</span></a>
     </div>
@@ -383,13 +384,28 @@
       var a = node("a", "game");
       a.href = mine ? "/remote?pin=" + g.pin : "/play?pin=" + g.pin;
       var text = node("span");
-      text.appendChild(node("span", "t", g.host.title + " " + g.host.name));
+      text.appendChild(node("span", "t", (g.host.title + " " + g.host.name).trim() + (g.tom ? (g.phones ? " · on phones" : " · on the telly") : "")));
       text.appendChild(node("span", "m", g.type + " · " + (g.players === 1 ? "1 playing" : g.players + " playing") + " · PIN " + g.pin));
       a.appendChild(text);
       a.appendChild(node("span", "go", mine ? "Host remote" : "Join"));
       box.appendChild(a);
     });
   }
+
+  // QuizzBot-Tom: a game with no host and no telly, played on the phones.
+  el("tom-tile").addEventListener("click", function (ev) {
+    ev.preventDefault();
+    var tile = el("tom-tile");
+    if (tile.dataset.busy) return;
+    tile.dataset.busy = "1";
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tom: true, phones: true }) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (!r.ok) { delete tile.dataset.busy; notice(r.d.error || "Could not start a game."); return; }
+        location.href = "/play?pin=" + r.d.pin;
+      })
+      .catch(function () { delete tile.dataset.busy; notice("Could not reach Quizzmass. Try again."); });
+  });
 
   el("pin").addEventListener("input", function () { el("pin").value = el("pin").value.replace(/\D/g, "").slice(0, 4); });
   el("pin-form").addEventListener("submit", function (ev) {

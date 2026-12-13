@@ -253,6 +253,25 @@ Quiz points decide a game, and only that game. Across games, what counts is wher
   or when the game is cleared away.
 - The organiser can **Start a new season** at the bottom of the table, which clears it.
 
+## QuizzBot-Tom: when nobody is hosting
+
+Tom is an automatic quizmaster, so everyone can play.
+
+- **On phones, no telly:** tap **Play QuizzBot-Tom** on the home page. The question and the answers come up
+  in words on each phone. Other people join with the PIN or from their home page. Anyone in the game taps
+  **Start**, and anyone can **Add computer players to beat** first, which is how you play him alone.
+- **On the telly:** on the host page tap **Let QuizzBot-Tom host**. The telly looks as it always does, and
+  the phones are answer buttons. Tap start on the telly or on any phone that has joined.
+- **What he does:** picks three rounds at random, asks every phone about its double (15 seconds), counts
+  each question in, shows the answer when everyone has answered or the clock runs out, shows the scores, and
+  after the last round finishes the game and gives out the league points.
+- **What he runs:** only rounds that need nobody to press anything. On phones: question rounds, lyrics and
+  emojis. On a telly, also Name That Tune, timelines, Closest Wins and Most Likely To, and the Spotify song
+  rounds if that telly is connected to Spotify. He does not run buzzer rounds, the team board, charades,
+  bluff or anyone's own rounds.
+- Nobody has a host remote in his games. On the telly you can still start a round yourself; he carries on
+  from there.
+
 ## The pace of a round
 
 - **Three, two, one.** Every question is counted in for three seconds on the

@@ -3553,6 +3553,146 @@ function fetchBytes(urlPath, who) {
     check('the league has its own page', () => assert.ok(leaguePage.status === 200 && /League/.test(leaguePage.raw)));
   }
 
+  // --- QuizzBot-Tom: the quizmaster for when nobody is hosting ---------------
+  {
+    const usualBreak = app.TOM.breakMs, usualNext = app.AUTO_NEXT.ms;
+    app.TOM.breakMs = 150;
+    app.AUTO_NEXT.ms = 80;
+    const before = (await get('/api/league', isla)).body.games.length;
+    const tg = await post('/api/host', { tom: true, phones: true, rounds: 2 }, sonia);
+    const pin = tg.body.pin;
+    check('anyone signed in can ask QuizzBot-Tom for a game', () => assert.strictEqual(tg.status, 200));
+    const listed = (await get('/api/games', autumn)).body.games.find((g) => g.pin === pin);
+    check('his game is listed under his name', () => {
+      assert.strictEqual(listed.host.name, 'QuizzBot-Tom');
+      assert.strictEqual(listed.tom, true);
+      assert.strictEqual(listed.phones, true);
+    });
+    const noRemote = await post('/api/remote', { pin }, sonia);
+    check('nobody has a host remote in his games', () => assert.strictEqual(noRemote.status, 403));
+    const st = (await post('/api/join', { pin }, sonia)).body.token;
+    const at = (await post('/api/join', { pin }, autumn)).body.token;
+    const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+    const ss = stream(pin, st), as = stream(pin, at);
+    await wait(150);
+    check('he waits in the lobby for someone to tap start', () => {
+      assert.strictEqual(ss.latest().stage, 'lobby');
+      assert.strictEqual(ss.latest().tom.state, 'waiting');
+      assert.strictEqual(ss.latest().tom.phones, true);
+      assert.strictEqual(ss.latest().tom.rounds, 2);
+    });
+    await act(at, { action: 'tomBots' });
+    await wait(80);
+    check('anyone can add computer players to play against', () => {
+      assert.strictEqual(ss.latest().playerCount, 5);
+      assert.strictEqual(ss.latest().tom.bots, 3);
+    });
+    await act(st, { action: 'tomBots', on: false });
+    await wait(80);
+    check('...and take them out again', () => assert.strictEqual(ss.latest().playerCount, 2));
+    const outsider = await act('not-a-token', { action: 'tomStart' });
+    check('someone who is not in the game cannot start it', () => assert.notStrictEqual(outsider.status, 200));
+    await act(at, { action: 'tomStart' });
+    await wait(120);
+    const first = ss.latest();
+    check('any player starts the game, and Tom picks a round', () => {
+      assert.strictEqual(first.stage, 'question');
+      assert.strictEqual(first.tom.state, 'running');
+      assert.ok(app.TOM.phones.includes(first.round.kind));
+    });
+    check('with no telly, the phone shows the question and the answers in words', () => {
+      const round = QUIZ.rounds.find((r) => r.name === first.round.name);
+      assert.strictEqual(first.ask.text, round.questions[0].q);
+      assert.deepStrictEqual(first.ask.options, round.questions[0].a);
+      assert.strictEqual(first.answer, undefined);
+    });
+    const again = await act(st, { action: 'tomAgain' });
+    check('the game cannot be restarted while it is going', () => assert.strictEqual(again.status, 409));
+    const bots = await act(st, { action: 'tomBots' });
+    check('computer players cannot be added mid-game', () => assert.strictEqual(bots.status, 409));
+
+    // Both answer every question; Tom does the rest by himself.
+    const seen = new Set();
+    let breaks = 0;
+    for (let n = 0; n < 400 && ss.latest().stage !== 'final'; n++) {
+      const v = ss.latest();
+      if (v.stage === 'roundend' && v.tom.next) breaks++;
+      if (v.stage === 'question' && v.yourChoice === null) {
+        const round = QUIZ.rounds.find((r) => r.name === v.round.name);
+        const q = round.questions[v.progress.n - 1];
+        seen.add(round.id);
+        await act(st, { action: 'answer', choice: q.c });
+        await act(at, { action: 'answer', choice: (q.c + 1) % q.a.length });
+      }
+      await wait(40);
+    }
+    const end = ss.latest();
+    check('Tom runs his rounds, then finishes the game by himself', () => {
+      assert.strictEqual(end.stage, 'final');
+      assert.strictEqual(end.tom.state, 'done');
+      assert.strictEqual(end.tom.played, 2);
+      assert.strictEqual(seen.size, 2);
+      assert.ok(breaks > 0);
+    });
+    check('his games count for the league', () => {
+      assert.deepStrictEqual(end.awards.map((aw) => aw.name), ['Sonia', 'Autumn']);
+      assert.deepStrictEqual(end.awards.map((aw) => aw.pts), [5, 3]);
+    });
+    const after = (await get('/api/league', isla)).body.games;
+    check('...once', () => {
+      assert.strictEqual(after.length, before + 1);
+      assert.strictEqual(after[0].host.name, 'QuizzBot-Tom');
+    });
+    await act(at, { action: 'tomAgain' });
+    await wait(100);
+    check('anyone can ask for another game', () => {
+      assert.strictEqual(as.latest().stage, 'lobby');
+      assert.strictEqual(as.latest().tom.state, 'waiting');
+      assert.strictEqual(as.latest().you.score, 0);
+    });
+
+    // On a telly: the usual picture, and only rounds that need nobody to run them.
+    const telly = await post('/api/host', { tom: true, type: 'christmas' }, dan);
+    const th = stream(telly.body.pin, telly.body.token);
+    await wait(100);
+    check('on a telly he only takes rounds that run themselves', () => {
+      const kinds = th.latest().rounds.map((r) => r.kind);
+      assert.ok(kinds.length > 3);
+      assert.ok(kinds.every((k) => app.TOM.telly.includes(k)));
+      assert.ok(!kinds.includes('song') && !kinds.includes('buzz') && !kinds.includes('survey') && !kinds.includes('santa'));
+      assert.strictEqual(th.latest().tom.phones, false);
+      assert.strictEqual(th.latest().host.name, 'QuizzBot-Tom');
+    });
+    const empty = await post('/api/action', { pin: telly.body.pin, token: telly.body.token, action: 'tomStart' });
+    check('he will not start with nobody in', () => assert.strictEqual(empty.status, 409));
+    const withSpotify = await post('/api/host', { tom: true, type: 'music', spotify: true }, dan);
+    const sh = stream(withSpotify.body.pin, withSpotify.body.token);
+    await wait(100);
+    check('song rounds are his only where the telly has Spotify', () => assert.ok(sh.latest().rounds.some((r) => r.kind === 'song')));
+    const tellyPlayer = (await post('/api/join', { pin: telly.body.pin }, isla)).body.token;
+    const ts = stream(telly.body.pin, tellyPlayer);
+    await post('/api/action', { pin: telly.body.pin, token: tellyPlayer, action: 'tomStart' });
+    await wait(120);
+    check('with a telly, the phones stay as answer buttons', () => {
+      assert.strictEqual(th.latest().tom.state, 'running');
+      assert.notStrictEqual(th.latest().stage, 'lobby');
+      assert.strictEqual(ts.latest().ask, undefined);
+    });
+    await post('/api/action', { pin: telly.body.pin, token: telly.body.token, action: 'menu' });
+    await wait(80);
+    check('going back to the rounds stops him until someone starts again', () => {
+      assert.strictEqual(th.latest().stage, 'lobby');
+      assert.strictEqual(th.latest().tom.state, 'waiting');
+    });
+
+    const ordinary = await post('/api/host', { type: 'general' }, dan);
+    const op = (await post('/api/join', { pin: ordinary.body.pin }, isla)).body.token;
+    const cheeky = await post('/api/action', { pin: ordinary.body.pin, token: op, action: 'tomStart' });
+    check('a player cannot start somebody else’s hosted game', () => assert.strictEqual(cheeky.status, 409));
+    app.TOM.breakMs = usualBreak;
+    app.AUTO_NEXT.ms = usualNext;
+  }
+
   // --- sign out -------------------------------------------------------------
   const out = await post('/api/signout', {}, autumn);
   check('signing out clears the cookie', () => assert.match(String(out.headers['set-cookie']), /Max-Age=0/));

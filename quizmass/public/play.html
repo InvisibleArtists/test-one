@@ -102,6 +102,11 @@
   .verdict .mark.no { background: var(--rasp); color: var(--cream); box-shadow: 0 0 0 5px var(--rasp-hi); }
   .gained { font-family: var(--font-display); font-size: 2.4rem; color: var(--bulb); }
   .gained.lost { color: var(--rasp-hi); font-size: 1.6rem; text-align: center; }
+  /* QuizzBot-Tom with no telly: the question is read on the phone. */
+  .asktext { font-weight: 800; font-size: clamp(1.15rem, 5vw, 1.5rem); line-height: 1.3; text-align: center; text-wrap: balance; }
+  .asktext.quote { font-style: italic; }
+  .tomrow { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+  .tomrow .btn { width: 100%; }
   .x2 { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--plum); color: var(--cream); font: 800 .8rem var(--font-body); vertical-align: middle; }
   .doubleask { display: flex; flex-direction: column; gap: 14px; width: 100%; }
   .doubleask .btn { width: 100%; min-height: 68px; font-size: 1.25rem; }
@@ -291,10 +296,12 @@
     var mine = state.stage === "reveal" && !state.grid && state.you && state.you.last;
     if (mine && mine.lost) el("stage").appendChild(node("p", "gained lost", "−" + mine.lost + " for a wrong answer"));
     else if (mine && mine.doubled && mine.points > 0) el("stage").appendChild(node("p", "sub", "Doubled!"));
-    if (state.stage === "double") QMNext.paint(el("nextbar"), state.double && state.double.ms ? state.double : null);
     // Once the answer is up, the game moves on by itself.
     var counting = state.stage === "reveal" && !!state.next;
-    QMNext.paint(el("nextbar"), counting ? state.next : null);
+    // The bar counts down to whatever happens next by itself.
+    QMNext.paint(el("nextbar"), counting ? state.next
+      : state.stage === "double" && state.double && state.double.ms ? state.double
+      : state.stage === "roundend" && state.tom && state.tom.next ? state.tom.next : null);
     if (state.stage === "double") return;
     if (counting) el("foot").textContent = state.progress && state.progress.total && state.progress.n >= state.progress.total ? "Scores coming up" : "Next one coming up";
     // The picture for this kind of round sits beside its name.
@@ -374,13 +381,32 @@
       s.appendChild(node("p", "headline", "You’re in"));
       if (state.host) {
         var host = node("div", "hostcard");
-        host.appendChild(node("p", "eyebrow", "Your host tonight"));
-        host.appendChild(node("p", "hostname", state.host.title + " " + state.host.name));
+        host.appendChild(node("p", "eyebrow", state.tom ? "Your quizmaster" : "Your host tonight"));
+        host.appendChild(node("p", "hostname", (state.host.title + " " + state.host.name).trim()));
         s.appendChild(host);
       }
+      if (state.tom) {
+        // Nobody is hosting, so anyone in the game presses the buttons.
+        s.appendChild(node("p", "sub", (state.tom.phones
+          ? "No telly needed: the questions come up on your phone. Anyone else joins with PIN " + state.pin + ". "
+          : "The questions are on the big screen. ") +
+          "He runs " + state.tom.rounds + " rounds, picked at random. " +
+          (state.playerCount === 1 ? "Just you so far." : state.playerCount + " players so far.")));
+        var row = node("div", "tomrow");
+        var go = node("button", "btn btn-primary", state.playerCount === 1 ? "Start on my own" : "Everyone’s in: start");
+        go.type = "button";
+        go.addEventListener("click", function () { go.disabled = true; send({ action: "tomStart" }); });
+        row.appendChild(go);
+        var bots = node("button", "btn", state.tom.bots ? "Remove the computer players" : "Add computer players to beat");
+        bots.type = "button";
+        bots.addEventListener("click", function () { send({ action: "tomBots", on: !state.tom.bots }); });
+        row.appendChild(bots);
+        s.appendChild(row);
+      } else {
       s.appendChild(node("p", "sub", state.playerCount === 1
         ? "Waiting for everyone else. Keep an eye on the big screen."
         : state.playerCount + " players so far. Waiting for the host to start a round."));
+      }
     }
     whileYouWait(s);
     if (!busy) {
@@ -500,7 +526,7 @@
     wrap.appendChild(node("p", "sub", "The answer: " + state.answerText));
     s.appendChild(wrap);
     if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
-    el("foot").textContent = "Waiting for the host";
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
 
   /* ---------- the top-answers board ---------- */
@@ -551,10 +577,37 @@
     if (won && won === mine && sv.awarded.points) wrap.appendChild(node("p", "gained", "+" + sv.awarded.points));
     s.appendChild(wrap);
     s.appendChild(node("p", "sub", "Team " + sv.teams.a.name + " " + sv.teams.a.total + " · Team " + sv.teams.b.name + " " + sv.teams.b.total));
-    el("foot").textContent = "Waiting for the host";
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
+  }
+
+  // QuizzBot-Tom with no telly: the question and the answers, in words.
+  var askKey = "";
+  function renderAsk() {
+    var s = el("stage");
+    var key = state.round.name + ":" + state.progress.n;
+    if (askKey !== key || !s.querySelector(".picks")) {
+      askKey = key;
+      s.textContent = "";
+      s.appendChild(node("p", "asktext" + (state.ask.quote ? " quote" : ""), state.ask.quote ? "“" + state.ask.text + "”" : state.ask.text));
+      var list = node("div", "picks");
+      state.ask.options.forEach(function (label, i) {
+        var b = node("button", "pick");
+        b.type = "button";
+        b.setAttribute("aria-label", "Answer " + LETTERS[i] + ": " + label);
+        b.appendChild(node("span", "tag", LETTERS[i]));
+        b.appendChild(node("span", "words", label));
+        b.addEventListener("click", function () { answer(i); });
+        list.appendChild(b);
+      });
+      s.appendChild(list);
+    }
+    if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
+    paintPicks();
+    foot();
   }
 
   function renderQuestion() {
+    if (state.ask) return renderAsk();
     var s = el("stage");
     if (!s.querySelector(".buzzers")) {
       s.textContent = "";
@@ -767,7 +820,7 @@
     if (sub) wrap.appendChild(node("p", "sub", sub));
     s.appendChild(wrap);
     if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
-    el("foot").textContent = "Waiting for the host";
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
 
   /* ---------- timeline: slot the card into your own line of years ---------- */
@@ -830,7 +883,7 @@
     mine.years.forEach(function (year, i) { chips.appendChild(node("span", got && mine.at === i ? "new" : "", String(year))); });
     s.appendChild(chips);
     if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
-    el("foot").textContent = "Waiting for the host";
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
 
   function paintBuzzers() {
@@ -891,7 +944,7 @@
     s.appendChild(node("p", "sub", !g.mine ? "" : g.mine === g.winner ? "That is your team. Three in a row." : "Three in a row for the other side."));
     gridBoard(s, null);
     s.appendChild(node("p", "sub", "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins));
-    el("foot").textContent = "Waiting for the host";
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
 
   function prompt() {
@@ -920,14 +973,16 @@
       wrap.appendChild(node("p", "gained", "+" + last.points));
       if (last.streak >= 2) wrap.appendChild(node("p", "streak", last.streak + " in a row"));
     } else {
-      wrap.appendChild(node("p", "sub", "The answer was " + LETTERS[state.answer] + "."));
+      wrap.appendChild(node("p", "sub", "The answer was " + LETTERS[state.answer] +
+        (state.ask && state.ask.options[state.answer] ? ": " + state.ask.options[state.answer] : "") + "."));
     }
+    if (state.ask && state.ask.note) wrap.appendChild(node("p", "sub", state.ask.note));
     }
     s.appendChild(wrap);
     if (state.you && state.you.rank) {
       s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
     }
-    el("foot").textContent = "Waiting for the host";
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
 
   function renderBreak() {
@@ -950,6 +1005,13 @@
       link.href = "/league";
       s.appendChild(link);
     }
+    if (state.tom && final) {
+      var more = node("button", "btn btn-primary", "Play again");
+      more.type = "button";
+      more.addEventListener("click", function () { more.disabled = true; send({ action: "tomAgain" }); });
+      s.appendChild(more);
+    }
+    if (state.tom && !final && state.tom.next) s.appendChild(node("p", "sub", "QuizzBot-Tom is picking the next round."));
     var top = node("div", "top");
     (state.top || []).forEach(function (p) {
       var row = node("div", "toprow" + (state.you && p.name === state.you.name ? " you" : ""));
@@ -961,7 +1023,7 @@
     var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");
     if (!busy) s.appendChild(top);
     whileYouWait(s);
-    el("foot").textContent = final ? "Game " + state.pin : "Waiting for the next round";
+    el("foot").textContent = final ? "Game " + state.pin : state.tom ? "Round " + (state.tom.played + 1) + " of " + state.tom.rounds + " next" : "Waiting for the next round";
   }
 
   function ordinal(n) {

@@ -173,7 +173,10 @@
   .rung .pts { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--bulb); }
   .rung .delta { font-family: var(--font-body); font-size: .82rem; font-weight: 800; color: var(--teal-hi); }
   .rung .delta.lost { color: var(--rasp-hi); }
-  .penaltyswitch { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 2px dashed var(--line); border-radius: var(--r-big); color: var(--muted); font-weight: 600; cursor: pointer; }
+  .tomcard { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 14px 18px; border: 2px solid var(--frame); border-radius: var(--r-big); background: rgba(26, 13, 8, .86); box-shadow: 0 0 0 5px var(--frame-glow); }
+  .tomnext { display: flex; align-items: center; gap: 16px; font-weight: 800; color: var(--muted); }
+  .tomnext .nextbar { flex: 1; }
+  .penaltyswitch { text-transform: none; letter-spacing: 0; font-size: 1rem; display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 2px dashed var(--line); border-radius: var(--r-big); color: var(--muted); font-weight: 600; cursor: pointer; }
   .penaltyswitch input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--rasp); flex: none; }
   .penaltyswitch b { color: var(--cream); }
   .roundwon { margin-top: 6px; font-weight: 800; color: var(--holly-hi); font-size: clamp(1rem, 2vw, 1.4rem); }
@@ -588,8 +591,12 @@
         <button class="btn" id="btn-write" type="button">Write your own questions</button>
         <span class="muted small" id="own-summary"></span>
       </div>
-      <button class="btn btn-primary" id="btn-open" type="button">Open the doors</button>
+      <span class="row" style="gap:12px;align-items:center">
+        <button class="btn" id="btn-open-tom" type="button" title="Nobody hosting? QuizzBot-Tom runs the game by himself.">Let QuizzBot-Tom host</button>
+        <button class="btn btn-primary" id="btn-open" type="button">Open the doors</button>
+      </span>
     </div>
+    <p class="muted small" style="text-align:right;margin-top:8px">Nobody wants to host? <b style="color:var(--cream)">QuizzBot-Tom</b> picks the rounds, asks the questions and keeps the scores, so everyone can play.</p>
     <p class="notice hidden" id="setup-error"></p>
   </section>
 
@@ -836,7 +843,7 @@
         </div>
         <p class="muted small" style="margin-top:12px">No camera? Open <b style="color:var(--bulb);word-break:break-all" id="join-url">&nbsp;</b></p>
         <p class="muted small" style="margin-top:6px" id="lobby-hint">Everyone signed in sees this game on their home page.</p>
-        <p class="muted small" style="margin-top:8px"><b style="color:var(--cream)" id="remote-who">Host:</b> scan it too. Your own phone becomes the <b style="color:var(--cream)">host remote</b>: it shows you the answers and runs the game from the sofa.</p>
+        <p class="muted small" style="margin-top:8px" id="remote-line"><b style="color:var(--cream)" id="remote-who">Host:</b> scan it too. Your own phone becomes the <b style="color:var(--cream)">host remote</b>: it shows you the answers and runs the game from the sofa.</p>
       </div>
       <div class="card">
         <div class="spread">
@@ -853,6 +860,13 @@
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
+    <div class="tomcard hidden" id="tomrow">
+      <div>
+        <p class="eyebrow">QuizzBot-Tom is hosting</p>
+        <p id="tom-what" style="font-weight:700;margin-top:4px"></p>
+      </div>
+      <button class="btn btn-primary" id="btn-tom-start" type="button">Everyone’s in: start</button>
+    </div>
     <div class="warmrow">
       <button class="btn" id="btn-warmup" type="button">Play the Noughts and Crosses Quiz while you wait</button>
       <span class="muted small">Holly against Ivy. The first right answer takes a square, and three in a row wins. It scores no points.</span>
@@ -1042,6 +1056,7 @@
       </div>
     </div>
     <div class="awards hidden" id="scores-awards"></div>
+    <div class="tomnext hidden" id="scores-tom"><span>QuizzBot-Tom is picking the next round</span><div class="nextbar" id="scores-bar"><i></i></div></div>
     <div class="ladder" id="ladder"></div>
     <div class="tttstrip hidden" id="ttt-scores"></div>
   </section>
@@ -1094,8 +1109,9 @@
     try { localStorage.setItem("quizmass-hostcfg", JSON.stringify(choices)); } catch (e) {}
   }
 
-  function startHosting(onError) {
-    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers, music: choices.music !== false }) })
+  function startHosting(onError, tom) {
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers, music: choices.music !== false },
+      tom ? { tom: true, spotify: QMSpotify.connected() } : {})) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
         if (!r.ok) { if (onError) onError(r.d.error || "Could not start the game."); else showSetup(); return; }
@@ -1456,6 +1472,12 @@
     stopVideo();
     lastQuestionKey = "";
     el("big-pin").textContent = state.pin;
+    el("tomrow").classList.toggle("hidden", !state.tom);
+    el("remote-line").classList.toggle("hidden", !!state.tom);
+    if (state.tom) {
+      el("tom-what").textContent = "He runs " + state.tom.rounds + " rounds, picked at random, and then gives out the league points. " +
+        "Tap start here, or on any phone that has joined. You can still start a round yourself below.";
+    }
     el("chk-penalty").checked = !!state.penaltyNext;
     el("penalty-points").textContent = state.penaltyPoints;
     el("btn-finish").classList.toggle("hidden", !state.canFinish);
@@ -2057,6 +2079,9 @@
     if (won && won.names.length) {
       wonLine.textContent = won.names.join(" and ") + " won the round, with " + won.gain.toLocaleString("en-GB") + " points.";
     }
+    var tomNext = state.tom && !final ? state.tom.next : null;
+    el("scores-tom").classList.toggle("hidden", !tomNext);
+    QMNext.paint(el("scores-bar"), tomNext);
     var awards = el("scores-awards");
     awards.textContent = "";
     awards.classList.toggle("hidden", !final || !state.awards);
@@ -2102,6 +2127,7 @@
     stopClock();
     musicOff();
     el("btn-open").disabled = false;
+    el("btn-open-tom").disabled = false;
     el("btn-menu").classList.add("hidden");
     el("btn-home").classList.remove("hidden");
     el("btn-phone").classList.remove("hidden");
@@ -2205,6 +2231,17 @@
     rememberChoices();
     el("btn-open").disabled = true;
     startHosting(function (message) { fail(message); el("btn-open").disabled = false; });
+  });
+  // Nobody hosting: QuizzBot-Tom runs the built-in rounds that need no host.
+  el("btn-open-tom").addEventListener("click", function () {
+    fail("");
+    rememberChoices();
+    el("btn-open-tom").disabled = true;
+    startHosting(function (message) { fail(message); el("btn-open-tom").disabled = false; }, true);
+  });
+  el("btn-tom-start").addEventListener("click", function () {
+    if (!state.playerCount) { alert("Somebody has to join first. Scan the code with a phone."); return; }
+    act({ action: "tomStart" });
   });
 
   /* ---------- editor: the host's own rounds ---------- */

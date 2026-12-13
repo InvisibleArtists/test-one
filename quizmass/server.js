@@ -143,6 +143,12 @@ const PENALTY = { points: 50, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 
 // The league: a game's quiz points only decide that game. What goes on the
 // table is where you came.
 const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 60 };
+// QuizzBot-Tom: the quizmaster for when nobody is hosting. He only runs
+// rounds that need no host, and on phones alone only ones that need no telly.
+const TOM = {
+  id: 'tom', name: 'QuizzBot-Tom', rounds: 3, roundChoices: [2, 3, 5], breakMs: 9000,
+  telly: ['quiz', 'lyric', 'emoji', 'tune', 'timeline', 'closest', 'likely'], spotify: ['song'], phones: ['quiz', 'lyric', 'emoji']
+};
 
 // Rounds written before styles and subjects were separate called a words
 // round "music", "film" or "mixed". Read those as what they meant.
@@ -1027,6 +1033,23 @@ function hostConfig(person, body) {
   return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds, buzzers, music: body.music !== false } };
 }
 
+// A game QuizzBot-Tom runs. On a telly it is the usual picture with nobody
+// pressing the buttons; with phones: true there is no telly at all, and
+// each phone shows the question and the answers in words.
+function tomConfig(person, body) {
+  const phones = body.phones === true;
+  const type = GAME_TYPES.some((t) => t.id === body.type && t.id !== 'own') ? body.type : 'christmas';
+  const pace = PACES[body.pace] ? body.pace : 'normal';
+  const kinds = phones ? TOM.phones : TOM.telly.concat(body.spotify === true ? TOM.spotify : []);
+  const rounds = roundsFor(type, TOM.id).filter((r) => kinds.includes(r.kind) && !r.own);
+  if (!rounds.length) return { error: 'QuizzBot-Tom has no rounds of that kind to run.' };
+  const count = TOM.roundChoices.includes(Number(body.rounds)) ? Number(body.rounds) : TOM.rounds;
+  return { config: {
+    host: { id: TOM.id, name: TOM.name, title: '' }, type, pace, rounds, buzzers: 'phone', music: body.music !== false && !phones,
+    tom: { phones, rounds: Math.min(count, rounds.length), starter: person.id }
+  } };
+}
+
 /* ------------------------------------------------------------------ *
  *  The question log, and dealing a round
  *
@@ -1235,7 +1258,9 @@ function createGame(config, joinHost) {
     leagueId: crypto.randomBytes(6).toString('hex'),
     settled: false,            // whether this game is on the league table yet
     awards: null,              // the league points it gave, once it is
-    tom: null,                 // QuizzBot-Tom's own state, when nobody is hosting
+    // QuizzBot-Tom's own state, when nobody is hosting: waiting for someone to
+    // tap start, running the rounds, or done.
+    tom: config.tom ? Object.assign({ state: 'waiting', nextAt: 0 }, config.tom) : null,
     warm: null,                // the noughts and crosses quiz in play, see startGrid
     gridWins: { a: 0, b: 0 },  // boards each team has won this evening
     party: null,               // a party round's own state, see partyStart
@@ -1339,6 +1364,7 @@ function hostView(game) {
     penaltyNext: !!game.penaltyNext,
     penaltyPoints: PENALTY.points,
     canFinish: game.playedRounds.length > 0 && !game.finished,
+    tom: tomView(game),
     finished: !!game.finished,
     roundWon: game.roundWon || null,
     awards: game.awards || null,
@@ -1899,6 +1925,7 @@ function playerView(game, playerToken) {
     playerCount: game.players.size,
     you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last, team: me.team, teamName: TEAM_NAMES[me.team],
       doubleLeft: !me.doubleUsed, doubled: !!game.doubled && game.doubled.has(playerToken) } : null,
+    tom: tomView(game),
     roundWon: game.roundWon || null,
     awards: game.awards || null,
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
@@ -1933,6 +1960,11 @@ function playerView(game, playerToken) {
     view.limitMs = game.limitMs;
     const mineAnswer = game.answers.get(playerToken);
     view.yourChoice = mineAnswer ? mineAnswer.choice : null;
+    // With no telly, the phone is where the question is read.
+    if (game.tom && game.tom.phones && TOM.phones.includes(round.kind)) {
+      view.ask = { text: question.q, options: question.a, quote: !!round.quote || round.kind === 'lyric' };
+      if (game.stage === 'reveal') view.ask.note = question.note || '';
+    }
     if (hosted) {
       view.buzz = { buzzed: nameOf(game, game.buzzed), youBuzzed: game.buzzed === playerToken, youOut: game.lockedOut.has(playerToken) };
     }
@@ -2591,6 +2623,91 @@ function leagueTable() {
   return rows;
 }
 
+/* ------------------------------------------------------------------ *
+ *  QuizzBot-Tom, the quizmaster for when nobody is hosting.
+ *
+ *  Anyone in the game taps Start. Tom picks a round at random, asks about
+ *  doubles, counts each question in, shows the answer when everyone has
+ *  answered or the clock runs out, shows the scores, and goes again. After
+ *  his rounds he finishes the game, which gives out the league points.
+ * ------------------------------------------------------------------ */
+function tomView(game) {
+  const tom = game.tom;
+  if (!tom) return null;
+  const waiting = game.stage === 'roundend' && tom.state === 'running' && tom.nextAt;
+  return {
+    phones: !!tom.phones, state: tom.state, rounds: tom.rounds, played: game.playedRounds.length,
+    bots: pretendOf(game).length,
+    next: waiting ? { in: Math.max(0, tom.nextAt - Date.now()), ms: TOM.breakMs } : null
+  };
+}
+function tomStart(game) {
+  if (!game.tom) return { error: 'Nobody asked QuizzBot-Tom.' };
+  if (game.stage !== 'lobby') return { error: 'It has already started.' };
+  if (!game.players.size) return { error: 'Somebody has to join first.' };
+  game.tom.state = 'running';
+  tomNext(game);
+  return { ok: true };
+}
+function tomNext(game) {
+  clearTimer(game);
+  if (!game.tom || games.get(game.pin) !== game) return;
+  const left = game.rounds.map((r, i) => i).filter((i) => !game.playedRounds.includes(game.rounds[i].id));
+  if (game.playedRounds.length >= game.tom.rounds || !left.length) return tomDone(game);
+  startRoundAt(game, left[Math.floor(Math.random() * left.length)]);
+}
+function tomDone(game) {
+  clearTimer(game);
+  game.tom.state = 'done';
+  game.tom.nextAt = 0;
+  game.warm = null;
+  game.finished = true;
+  game.roundIndex = null;
+  game.stage = 'final';
+  finishGame(game);
+  broadcast(game);
+}
+// As a round ends: on to the next after a look at the scores, or the finish.
+function tomAfterRound(game) {
+  if (!game.tom || game.tom.state !== 'running') return false;
+  if (game.stage === 'final' || game.playedRounds.length >= game.tom.rounds) { tomDone(game); return true; }
+  game.tom.nextAt = Date.now() + TOM.breakMs;
+  game.timer = setTimeout(() => { game.timer = null; tomNext(game); }, TOM.breakMs);
+  return false;
+}
+function startRoundAt(game, index) {
+  // A fresh shuffle each time, with nothing from the last hour.
+  dealRound(game, index);
+  game.warm = null;
+  game.roundIndex = index;
+  game.questionIndex = 0;
+  game.svTotals = { a: 0, b: 0 };
+  // Finished games of noughts and crosses are cleared away; ones still
+  // going wait for the next break.
+  game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
+  beginRound(game);
+}
+// A new game for the same people: the one just played goes on the league table first.
+function resetGame(game) {
+  finishGame(game);
+  for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; player.doubleUsed = false; }
+  game.leagueId = crypto.randomBytes(6).toString('hex');
+  game.finished = false;
+  game.roundWon = null;
+  game.settled = false;
+  game.awards = null;
+  game.roundLog = [];
+  game.doubled = new Set();
+  game.dbl = null;
+  game.penaltyNext = false;
+  game.playedRounds = [];
+  clearTimer(game);
+  game.warm = null;
+  game.stage = 'lobby';
+  game.roundIndex = null;
+  if (game.tom) { game.tom.state = 'waiting'; game.tom.nextAt = 0; }
+}
+
 function getReady(game) {
   clearTimer(game);
   const round = currentRound(game);
@@ -2855,6 +2972,7 @@ function nextQuestion(game) {
     if (!game.playedRounds.includes(round.id)) game.playedRounds.push(round.id);
     closeRound(game, round);
     game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'roundend';
+    if (tomAfterRound(game)) return;
     if (game.stage === 'final') finishGame(game);
     broadcast(game);
     return;
@@ -2895,17 +3013,10 @@ function hostAction(game, body) {
         return { error: 'No such round.' };
       }
       if (game.finished) return { error: 'That game is finished. Start a new one to play on.' };
-      // A fresh shuffle each time, with nothing from the last hour.
-      dealRound(game, index);
-      game.warm = null;
-      game.roundIndex = index;
-      game.questionIndex = 0;
-      game.svTotals = { a: 0, b: 0 };
-      // Finished games of noughts and crosses are cleared away; ones still
-      // going wait for the next break.
-      game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
       if (body.penalty === true || body.penalty === false) game.penaltyNext = body.penalty;
-      beginRound(game);
+      // Started by hand in one of Tom's games: he carries on from there.
+      if (game.tom) game.tom.state = 'running';
+      startRoundAt(game, index);
       return { ok: true };
     }
     // ---- on the buzzers: the host says who was first, and if they were right
@@ -3036,6 +3147,7 @@ function hostAction(game, body) {
       game.warm = null;
       game.stage = game.finished || game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
+      if (game.tom && game.tom.state === 'running') { game.tom.state = 'waiting'; game.tom.nextAt = 0; }
       broadcast(game);
       return { ok: true };
     // ---- pretend players, for trying it out alone
@@ -3068,25 +3180,12 @@ function hostAction(game, body) {
       return { ok: true };
     }
     case 'resetScores':
-      // The game just played goes on the league table before the slate is wiped.
-      finishGame(game);
-      for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; player.doubleUsed = false; }
-      game.leagueId = crypto.randomBytes(6).toString('hex');
-      game.finished = false;
-      game.roundWon = null;
-      game.settled = false;
-      game.awards = null;
-      game.roundLog = [];
-      game.doubled = new Set();
-      game.dbl = null;
-      game.penaltyNext = false;
-      game.playedRounds = [];
-      clearTimer(game);
-      game.warm = null;
-      game.stage = 'lobby';
-      game.roundIndex = null;
+    case 'tomAgain':
+      resetGame(game);
       broadcast(game);
       return { ok: true };
+    case 'tomStart':
+      return tomStart(game);
     default:
       return { error: 'Unknown action.' };
   }
@@ -3100,6 +3199,21 @@ function playerAction(game, playerToken, body) {
     return gridPlace(game, Number(body.cell));
   }
   if (body.action === 'double') return playerDouble(game, playerToken, body);
+  // With nobody hosting, anyone in the game may press Tom's buttons.
+  if (body.action === 'tomStart' || body.action === 'tomAgain' || body.action === 'tomBots') {
+    if (!game.tom || !game.players.has(playerToken)) return { error: 'Only in one of QuizzBot-Tom’s games.' };
+    if (body.action === 'tomStart') return tomStart(game);
+    if (body.action === 'tomAgain') {
+      if (game.stage !== 'final') return { error: 'The game is still going.' };
+      resetGame(game);
+    } else {
+      if (game.stage !== 'lobby') return { error: 'Add them before the game starts.' };
+      if (body.on === false) for (const pair of pretendOf(game)) dropPlayer(game, pair[0]);
+      else addPretend(game, 0);
+    }
+    broadcast(game);
+    return { ok: true };
+  }
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
   if (body.action === 'lie') return playerLie(game, playerToken, body);
   if (body.action === 'stake') return playerStake(game, playerToken, body);
@@ -3271,7 +3385,8 @@ function liveGames() {
   return [...games.values()]
     .filter((g) => g.stage !== 'final' || Date.now() - g.touchedAt < 30 * 60 * 1000)
     .sort((a, b) => b.createdAt - a.createdAt)
-    .map((g) => ({ pin: g.pin, host: g.host, type: typeName(g), players: g.players.size, stage: g.stage }));
+    .map((g) => Object.assign({ pin: g.pin, host: g.host, type: typeName(g), players: g.players.size, stage: g.stage },
+      g.tom ? { tom: true, phones: !!g.tom.phones } : {}));
 }
 
 const server = http.createServer((req, res) => {
@@ -3809,9 +3924,9 @@ async function route(req, res) {
     catch (e) { return sendJson(res, 400, { error: 'Could not read that request.' }); }
 
     if (pathname === '/api/host') {
-      const chosen = hostConfig(me, body);
+      const chosen = body.tom === true ? tomConfig(me, body) : hostConfig(me, body);
       if (chosen.error) return sendJson(res, 400, { error: chosen.error });
-      if (chosen.config.host.title !== me.title) {
+      if (!chosen.config.tom && chosen.config.host.title !== me.title) {
         const list = people();
         list.find((p) => p.id === me.id).title = chosen.config.host.title;
         await store.set('people', list);
@@ -3956,4 +4071,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { AUTO_NEXT, READY, DEAL, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

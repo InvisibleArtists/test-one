@@ -30,6 +30,7 @@
       ["Double this round?", "Before each round every phone asks whether to double it. Everyone has one double a game. The telly shows who you are waiting for: tap Start without them to get going."],
       ["Wrong answers count", "Tick the switch above the rounds and each wrong answer in the next round costs 50 points. It is the only time anyone loses points, and it switches itself off afterwards."],
       ["Finish the game", "Tap Finish the game when you have played enough. That gives out the league points: 5 for first, 3 for second, 2 for third and 1 for taking part."],
+      ["Nobody wants to host?", "Tap Let QuizzBot-Tom host. He picks three rounds, asks about doubles, shows the answers and gives out the league points, and everyone plays."],
       ["Your phone is the remote", "Scan the code in the lobby with your own phone. It shows you the answers and has the buttons, so you can host from the sofa."],
       ["Fill the telly", "Tap Full screen at the top of the host page, or press F11. Esc brings the browser back."],
       ["No sound?", "Click once anywhere on the telly’s page. Browsers keep quiet until somebody has clicked."],
@@ -37,6 +38,8 @@
       ["If the site restarts mid-game", "The game is lost but nothing else is. Open the doors again and everyone rejoins."]
     ] },
     { id: "play", icon: "phone", title: "Playing along", lead: "Your phone is your answer pad. Keep your eyes on the telly.", tips: [
+      ["No host, no telly", "Tap Play QuizzBot-Tom on the home page. The questions come up on your phone, friends join with the PIN, and you can add computer players to beat."],
+      ["The league", "Every finished game gives 5 points for first, 3 for second, 2 for third and 1 for taking part. The table is on the home page."],
       ["Joining", "Scan the code on the telly, or tap the game on your home page."],
       ["Speed counts", "A right answer scores 500, plus up to 500 more the faster you were."],
       ["One go", "Your first tap is your answer, so read all four before you press."],
