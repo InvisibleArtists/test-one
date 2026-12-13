@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
-const QRCode = require('qrcode');
+const ChristmasQR = require('./christmasqr');
 
 const BASE_QUIZ = require('./data/questions.js');
 const MORE_QUIZ = require('./data/general.js');
@@ -207,6 +207,8 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
   '.mid': 'audio/midi'
@@ -490,8 +492,10 @@ function movedTo(req, url) {
   return base + '/go/' + code;
 }
 
-function qrSvg(text) {
-  return QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2a1610', light: '#fbe9c8' } });
+// Christmas QR codes (christmasqr.js): a gift tag for joining a game, a
+// festive square for every other code. Both are plain QR codes underneath.
+function qrSvg(text, kind) {
+  return Promise.resolve(kind === 'tag' ? ChristmasQR.giftTag(text) : ChristmasQR.square(text));
 }
 
 /* ------------------------------------------------------------------ *
@@ -3909,7 +3913,7 @@ async function route(req, res) {
   const joinQr = pathname.match(/^\/api\/game\/(\d{4})\/qr$/);
   if (method === 'GET' && joinQr) {
     if (!games.has(joinQr[1])) return sendJson(res, 404, { error: 'That game has ended.' });
-    return sendSvg(res, await qrSvg(originOf(req) + '/join/' + joinQr[1]));
+    return sendSvg(res, await qrSvg(originOf(req) + '/join/' + joinQr[1], 'tag'));
   }
 
   if (method === 'GET' && pathname === '/api/events') return handleEvents(req, res, url);

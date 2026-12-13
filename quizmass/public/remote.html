@@ -6,7 +6,7 @@
 <title>Quizzmass host remote</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
   body { overscroll-behavior: none; }
@@ -21,7 +21,7 @@
   .where { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .where .count { font-weight: 700; color: var(--muted); }
   .stack { display: flex; flex-direction: column; gap: 12px; }
-  .panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .88); border: 2px solid var(--line); }
+  .panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r-big); background: rgba(42, 11, 48, .88); border: 2px solid var(--line); }
   .panel.gold { border-color: var(--mustard); }
   .qtext { font-family: var(--font-display); font-size: clamp(1.3rem, 5.6vw, 1.7rem); line-height: 1.25; }
 
@@ -39,7 +39,7 @@
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .btn-yes { background: var(--teal); border-color: var(--teal-hi); color: var(--cream); font-weight: 800; }
-  .btn-yes:hover { background: #2b958e; border-color: var(--teal-hi); }
+  .btn-yes:hover { background: #19c9b0; border-color: var(--teal-hi); }
   .btn-no { background: var(--rasp); border-color: var(--rasp-hi); color: var(--cream); font-weight: 800; }
   .btn-no:hover { background: #c83f5b; border-color: var(--rasp-hi); }
   .person { min-height: 60px; font-size: 1.05rem; }
@@ -63,7 +63,7 @@
 
   /* teams */
   .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .teamcol { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-big); border: 2px solid var(--team); background: rgba(26, 13, 8, .88); min-height: 120px; }
+  .teamcol { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-big); border: 2px solid var(--team); background: rgba(42, 11, 48, .88); min-height: 120px; }
   .teamcol h3 { font-size: 1.25rem; color: var(--team); }
   .teamcol button { min-height: 46px; padding: 0 12px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; text-align: left; }
 
@@ -84,6 +84,7 @@
   .penaltyswitch { text-transform: none; letter-spacing: 0; font-size: 1rem; display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 12px; color: var(--muted); font-weight: 600; font-size: .95rem; }
   .penaltyswitch input { width: 24px; height: 24px; flex: none; accent-color: var(--rasp); }
 </style>
+<link rel="stylesheet" href="/studio.css">
 </head>
 <body class="taponly">
 <div class="app">

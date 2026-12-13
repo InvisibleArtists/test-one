@@ -6,7 +6,7 @@
 <title>Question log · Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
   .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 18px; max-width: 760px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 40px; }
@@ -15,7 +15,7 @@
   .day { display: flex; flex-direction: column; gap: 10px; }
   .day h2 { font-size: 1.3rem; }
   .asked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  .asked li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-top: 1px solid rgba(255, 244, 221, .12); }
+  .asked li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, .12); }
   .asked li:first-child { border-top: 0; }
   .asked .when { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
   .asked .q { font-weight: 700; overflow-wrap: anywhere; }
@@ -23,6 +23,7 @@
   .asked .meta { grid-column: 2; font-size: .82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
   .rest { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: var(--plum, #5b2a52); color: var(--cream); }
 </style>
+<link rel="stylesheet" href="/studio.css">
 </head>
 <body>
 <div class="wrap">

@@ -1,6 +1,13 @@
 /* Small helpers shared by the Quizzmass pages. */
 (function () {
   "use strict";
+  // A long press on a button or link opens Android's menu for copying or
+  // sharing it. On a touch screen these are only for pressing.
+  document.addEventListener("contextmenu", function (e) {
+    if (!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches) return;
+    var t = e.target;
+    if (t && t.closest && t.closest("button, a, label, [role='button']")) e.preventDefault();
+  });
   window.QM = {
     el: function (id) { return document.getElementById(id); },
     node: function (tag, cls, text) {

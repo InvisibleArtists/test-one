@@ -1,36 +1,37 @@
-/* Quizzmass: the Christmas Telly Special look. A chocolate sunburst,
-   retro display type, mustard lozenges, rounded old-telly tiles and a
-   row of marquee bulbs for the clock. Three surfaces share these
+/* Quizzmass: the Christmas studio look. A pink-to-gold studio backdrop,
+   plum panels in white frames with clipped corners, yellow for the things
+   you press, and four bright answer colours. Three surfaces share these
    tokens: the join page, the host screen (read across a room) and the
-   phone buzzer. */
+   phone buzzer. studio.css, loaded last, gives the shapes. */
 :root {
   color-scheme: dark;
-  --night: #2a1610;
-  --ray: #3b2016;
-  --panel: #1a0d08;
-  --panel-hi: #3b2016;
-  --line: #5c3524;
-  --cream: #fbe9c8;
-  --muted: #d9bf94;
-  --ink: #2a1610;
+  --night: #2a0b30;
+  --ray: #3a1442;
+  --panel: #2a0b30;
+  --panel-hi: #4a1450;
+  --line: rgba(255, 255, 255, .38);
+  --cream: #ffffff;
+  --muted: #f0d4ea;
+  --ink: #2a0b30;
 
-  --orange: #e8742a;
-  --mustard: #e2b13c;
-  --teal: #23807a;
-  --teal-hi: #5fd0c4;
-  --rasp: #b8344f;
-  --rasp-hi: #f28aa1;
-  --bulb: #ffd77a;
-  /* Two cooler tones, so it is not all gold: holly for the frames round
-     things, plum for the small labels and tags. Gold is kept for the
-     buttons you press and for whatever is picked or winning. */
-  --holly: #24774b;
-  --holly-hi: #86cfa0;
-  --plum: #6f3d86;
-  --plum-hi: #cfa8e8;
-  --frame: var(--holly-hi);
-  --frame-glow: rgba(36, 119, 75, .5);
-  --label: var(--plum-hi);
+  --orange: #ff8a2a;
+  --mustard: #ffd23f;
+  --teal: #19c9b0;
+  --teal-hi: #5ff0dc;
+  --rasp: #ff4f9a;
+  --rasp-hi: #ff9cc6;
+  --bulb: #ffd23f;
+  /* White frames round things; yellow for the small labels, the buttons
+     you press and whatever is picked or winning. */
+  --holly: #19c9b0;
+  --holly-hi: #5ff0dc;
+  --plum: #6a2a7a;
+  --plum-hi: #f3b8ff;
+  --frame: #ffffff;
+  --frame-glow: rgba(255, 255, 255, .16);
+  --label: #ffd23f;
+  /* the soft plum halo that keeps white words readable on the backdrop */
+  --halo: 0 1px 2px rgba(60, 8, 50, .75), 0 0 12px rgba(60, 8, 50, .5);
 
   /* older names, kept so page styles read the same */
   --gold: var(--mustard);
@@ -38,40 +39,41 @@
   --sage: var(--teal-hi);
   --peri: var(--orange);
 
-  --font-display: "Shrikhand", "Cooper Black", Georgia, serif;
-  --font-body: "Work Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --r: 22px / 18px;       /* rounded like an old telly screen */
-  --r-big: 30px / 24px;
+  --font-display: "Fredoka", "Nunito", system-ui, sans-serif;
+  --font-body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --r: 16px;
+  --r-big: 22px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
   margin: 0;
-  background:
-    radial-gradient(120vmax 90vmax at 50% 55%, transparent 38%, rgba(15, 7, 4, .78) 100%),
-    repeating-conic-gradient(from 0deg at 50% 115%, var(--ray) 0deg 5deg, var(--night) 5deg 10deg);
-  background-attachment: fixed;
-  background-color: var(--night);
+  background: transparent;
+  text-shadow: var(--halo);
   color: var(--cream);
   font-family: var(--font-body);
   font-size: 16px; line-height: 1.45;
-  /* Shrikhand has one weight: never let the browser fake a bold or italic */
+  /* never let the browser fake a bold or italic */
   font-synthesis: none;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 /* Things you tap are not text to select. On a phone, a tap held a moment
-   too long would otherwise select the words instead of pressing the button. */
-button, .btn, label, summary, a.btn, [role="button"] {
+   too long would otherwise select the words instead of pressing the button.
+   Every link counts, not only the ones styled as buttons: the home page's
+   tiles are links, and Android selected their words on a long press. */
+button, .btn, a, label, summary, select, [role="button"], [role="radio"], [role="tab"] {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
+img { -webkit-user-drag: none; }
 /* The phone pages are all buttons: nothing on them is for copying. */
 .taponly, .taponly * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .taponly input, .taponly textarea { -webkit-user-select: text; user-select: text; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 400; margin: 0; text-wrap: balance; }
 p { margin: 0; }
 a { color: var(--mustard); }
-a:hover { color: #f3cd6a; }
+a:hover { color: #ffe27a; }
 .names { display: grid; gap: 10px; }
 .names .namegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
 .names .linkbtn { background: none; border: none; padding: 6px 0; min-height: 0; color: var(--label); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; justify-self: start; }
@@ -108,13 +110,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--bulb); outl
 .btn:hover { background: var(--panel-hi); border-color: var(--frame); color: var(--cream); }
 .btn:active { transform: translateY(1px); }
 .btn[disabled] { opacity: .4; cursor: default; transform: none; }
-.btn-primary { background: var(--mustard); border-color: var(--mustard); color: var(--ink); font-weight: 800; box-shadow: 0 5px 0 #8f6a17; }
-.btn-primary:hover { background: #f0c45a; border-color: #f0c45a; color: var(--ink); }
-.btn-primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #8f6a17; }
+.btn-primary { background: var(--mustard); border-color: var(--mustard); color: var(--ink); font-weight: 800; box-shadow: 0 5px 0 #a8730a; }
+.btn-primary:hover { background: #ffe27a; border-color: #ffe27a; color: var(--ink); }
+.btn-primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #a8730a; }
 .btn-ghost { background: transparent; border-color: transparent; min-height: 42px; padding: 0 12px; color: var(--muted); }
 .btn-ghost:hover { background: var(--panel); color: var(--cream); border-color: transparent; }
 .card {
-  background: rgba(26, 13, 8, .86); border: 2px solid var(--frame); border-radius: var(--r-big);
+  background: rgba(42, 11, 48, .86); border: 2px solid var(--frame); border-radius: var(--r-big);
   padding: clamp(16px, 2.6vw, 26px);
   box-shadow: 0 0 0 5px var(--frame-glow);
 }
@@ -130,7 +132,7 @@ input.pin {
   font-family: var(--font-display); font-size: 2.3rem; font-weight: 400;
   letter-spacing: .3em; text-indent: .3em; text-align: center; min-height: 78px;
 }
-::placeholder { color: #8a6650; font-weight: 400; letter-spacing: normal; text-indent: 0; }
+::placeholder { color: #c9a3c4; font-weight: 400; letter-spacing: normal; text-indent: 0; }
 label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; color: var(--label); font-weight: 800; }
 
 .wordmark { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
@@ -149,7 +151,7 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 .readyup .what { font-weight: 800; color: var(--muted); font-size: clamp(1rem, 2.2vw, 1.5rem); }
 .readyup .num {
   font-family: var(--font-display); font-size: clamp(7rem, 30vh, 16rem); line-height: 1; color: var(--bulb);
-  text-shadow: 0 6px 0 rgba(15, 7, 4, .6), 0 0 60px rgba(255, 215, 122, .35); font-variant-numeric: tabular-nums;
+  text-shadow: 0 6px 0 rgba(60, 8, 50, .6), 0 0 60px rgba(255, 210, 63, .35); font-variant-numeric: tabular-nums;
 }
 .readyup .num.tick { animation: readytick .9s ease-out; }
 @keyframes readytick { from { transform: scale(1.35); opacity: .2; } 30% { opacity: 1; } to { transform: scale(1); } }
@@ -188,10 +190,10 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 .bulbs { flex: 1; display: flex; align-items: center; justify-content: space-between; min-width: 0; }
 .bulbs i {
   width: 14px; height: 14px; border-radius: 50%; flex: none;
-  background: #4a2a1c; box-shadow: inset 0 0 0 2px #5c3524;
+  background: #4a1450; box-shadow: inset 0 0 0 2px #7a4a86;
   transition: background .25s ease, box-shadow .25s ease;
 }
-.bulbs i.on { background: var(--bulb); box-shadow: 0 0 10px 2px rgba(255, 196, 80, .75); }
+.bulbs i.on { background: var(--bulb); box-shadow: 0 0 10px 2px rgba(255, 210, 63, .75); }
 .timer.low .bulbs i.on { background: #ff9d7a; box-shadow: 0 0 10px 2px rgba(255, 120, 80, .8); }
 .timer .secs { font-family: var(--font-display); font-size: 1.6rem; line-height: 1; color: var(--bulb); min-width: 1.6em; text-align: right; font-variant-numeric: tabular-nums; }
 .timer.low .secs { color: #ff9d7a; }
@@ -214,7 +216,7 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 /* the mark that goes when its side next plays */
 .ttt .cell.fade svg { opacity: .38; }
 .ttt .cell.fade { border-style: dashed; }
-.ttt .cell.win { background: #3a2414; border-color: var(--bulb); box-shadow: 0 0 18px 2px rgba(255, 215, 122, .45); }
+.ttt .cell.win { background: #4a1450; border-color: var(--bulb); box-shadow: 0 0 18px 2px rgba(255, 210, 63, .45); }
 .ttt.mini { width: 132px; gap: 4px; }
 .ttt.mini .cell { border-radius: 8px; border-width: 1.5px; }
 .mark-x { color: var(--orange); }
@@ -229,7 +231,7 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 }
 
 /* ---- "Open on my phone": a QR code over the page ---- */
-.sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgba(12, 6, 4, .78); overflow: auto; }
+.sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgba(30, 6, 36, .78); overflow: auto; }
 .sheetcard { display: flex; flex-direction: column; gap: 12px; width: min(100%, 420px); text-align: center; }
 .sheetcard h2 { font-size: 1.6rem; }
 .sheetqr { width: min(280px, 72vw); aspect-ratio: 1; margin: 0 auto; border-radius: 18px; background: var(--cream); padding: 8px; display: block; }

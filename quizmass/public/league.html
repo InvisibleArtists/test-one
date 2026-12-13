@@ -6,7 +6,7 @@
 <title>League table · Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
   .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 18px; max-width: 760px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 40px; }
@@ -16,11 +16,11 @@
   table.league { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   .league th { text-align: right; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--label); padding: 6px 8px; white-space: nowrap; }
   .league th.nm, .league td.nm { text-align: left; }
-  .league td { text-align: right; padding: 12px 8px; border-top: 1px solid rgba(255, 244, 221, .12); font-weight: 700; white-space: nowrap; }
+  .league td { text-align: right; padding: 12px 8px; border-top: 1px solid rgba(255, 255, 255, .12); font-weight: 700; white-space: nowrap; }
   .league td.pos { text-align: left; color: var(--muted); width: 2.2em; }
   .league td.nm { font-weight: 800; font-size: 1.08rem; }
   .league td.pts { font-family: var(--font-display); font-size: 1.5rem; color: var(--bulb); }
-  .league tr.you td { background: rgba(111, 61, 134, .35); }
+  .league tr.you td { background: rgba(255, 79, 154, .35); }
   .league tr.top td.nm { color: var(--bulb); }
   .league tr.idle td { color: var(--muted); font-weight: 600; }
   @media (max-width: 560px) {
@@ -29,14 +29,15 @@
     .league td.nm { font-size: 1rem; }
   }
   .played { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  .played li { padding: 12px 0; border-top: 1px solid rgba(255, 244, 221, .12); display: flex; flex-direction: column; gap: 4px; }
+  .played li { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, .12); display: flex; flex-direction: column; gap: 4px; }
   .played li:first-child { border-top: 0; }
   .played .when { font-size: .82rem; color: var(--muted); font-weight: 700; }
   .played .who { font-weight: 700; overflow-wrap: anywhere; }
   .played .who b { color: var(--bulb); }
 </style>
+<link rel="stylesheet" href="/studio.css">
 </head>
-<body>
+<body class="taponly">
 <div class="wrap">
   <div class="bar">
     <div class="wordmark"><h1>Quizzmass</h1></div>

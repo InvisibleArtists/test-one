@@ -6,7 +6,7 @@
 <title>Secret Santa · Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
   .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 20px; max-width: 620px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 32px; }
@@ -28,7 +28,7 @@
   .facts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
   .fact { padding: 7px 16px; border-radius: 999px; background: var(--holly-hi); color: var(--ink); font-weight: 800; }
   .fact:nth-child(even) { background: var(--plum-hi); }
-  .santanote { border: 2px solid var(--frame); border-radius: var(--r-big); padding: 14px 18px; font-weight: 600; background: rgba(26, 13, 8, .88); max-width: 460px; }
+  .santanote { border: 2px solid var(--frame); border-radius: var(--r-big); padding: 14px 18px; font-weight: 600; background: rgba(42, 11, 48, .88); max-width: 460px; }
   .pop { animation: pop .5s cubic-bezier(.3,1.5,.5,1) both; }
   @keyframes pop { from { transform: scale(.6); opacity: 0; } }
 
@@ -51,8 +51,9 @@
   @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } .pairrow { grid-template-columns: 1fr 1fr; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
+<link rel="stylesheet" href="/studio.css">
 </head>
-<body>
+<body class="taponly">
 <div class="wrap">
   <div class="bar">
     <div class="wordmark"><h1>Quizzmass</h1></div>

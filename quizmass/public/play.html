@@ -6,7 +6,7 @@
 <title>Quizzmass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css">
 <style>
   body { overscroll-behavior: none; }
@@ -21,7 +21,7 @@
 
   .me {
     display: flex; align-items: center; gap: 12px; padding: 10px 16px;
-    border-radius: var(--r-big); background: rgba(26, 13, 8, .88); border: 2px solid var(--frame);
+    border-radius: var(--r-big); background: rgba(42, 11, 48, .88); border: 2px solid var(--frame);
   }
   .me .av { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--rasp); display: grid; place-items: center; font-family: var(--font-display); font-size: 1.35rem; color: var(--cream); }
   .me .who { flex: 1; min-width: 0; line-height: 1.2; }
@@ -34,20 +34,20 @@
   .buzz {
     border-radius: 40px / 32px; min-height: clamp(130px, 27vh, 260px);
     display: grid; place-items: center;
-    box-shadow: inset 0 0 0 4px rgba(42, 22, 16, .18), 0 6px 0 rgba(15, 7, 4, .6);
+    box-shadow: inset 0 0 0 4px rgba(42, 11, 48, .18), 0 6px 0 rgba(60, 8, 50, .6);
     transition: transform .1s ease, opacity .2s ease, box-shadow .2s ease;
   }
   .buzz .dot { width: clamp(76px, 24vw, 104px); height: clamp(76px, 24vw, 104px); font-size: clamp(2.6rem, 13vw, 3.6rem); }
-  .buzz:active { transform: translateY(4px); box-shadow: inset 0 0 0 4px rgba(42, 22, 16, .18), 0 2px 0 rgba(15, 7, 4, .6); }
+  .buzz:active { transform: translateY(4px); box-shadow: inset 0 0 0 4px rgba(42, 11, 48, .18), 0 2px 0 rgba(60, 8, 50, .6); }
   .buzz.dim { opacity: .22; }
-  .buzz.chosen { opacity: 1; box-shadow: 0 0 0 4px var(--cream), 0 0 26px 6px rgba(255, 215, 122, .55); }
+  .buzz.chosen { opacity: 1; box-shadow: 0 0 0 4px var(--cream), 0 0 26px 6px rgba(255, 210, 63, .55); }
   .buzz[disabled] { cursor: default; }
 
   /* ---- the party rounds: a list to pick from, or a box to type in ---- */
   .picks { display: flex; flex-direction: column; gap: 10px; }
   .pick {
     min-height: 60px; padding: 8px 16px 8px 8px; border-radius: var(--r-big); border: 2px solid var(--frame);
-    background: rgba(36, 119, 75, .2); color: var(--cream); font-weight: 800; font-size: 1.1rem; line-height: 1.25; text-align: left;
+    background: rgba(25, 201, 176, .2); color: var(--cream); font-weight: 800; font-size: 1.1rem; line-height: 1.25; text-align: left;
     display: flex; align-items: center; gap: 12px;
     transition: opacity .2s ease, transform .1s ease;
   }
@@ -55,12 +55,12 @@
   .pick .tag {
     flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
     background: var(--mustard); color: var(--ink); font-family: var(--font-display); font-size: 1.3rem; line-height: 1;
-    box-shadow: 0 3px 0 rgba(15, 7, 4, .55);
+    box-shadow: 0 3px 0 rgba(60, 8, 50, .55);
   }
   .pick .words { flex: 1; min-width: 0; }
   .pick.chosen .tag { background: var(--ink); color: var(--mustard); }
   .pick:active { transform: translateY(2px); }
-  .pick.chosen { border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 215, 122, .45); }
+  .pick.chosen { border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 210, 63, .45); }
   .pick.dim { opacity: .35; }
   .pick.mine { border-style: dashed; opacity: .55; }
   .pick[disabled] { cursor: default; }
@@ -68,7 +68,7 @@
   .typed { display: flex; flex-direction: column; gap: 10px; }
   .typed input {
     width: 100%; min-height: 60px; padding: 10px 16px; border-radius: var(--r-big); border: 2px solid var(--frame);
-    background: rgba(26, 13, 8, .88); color: var(--cream); font: inherit; font-weight: 800; font-size: 1.5rem; text-align: center;
+    background: rgba(42, 11, 48, .88); color: var(--cream); font: inherit; font-weight: 800; font-size: 1.5rem; text-align: center;
   }
   .typed input.words { font-size: 1.15rem; }
   .typed .oops { color: var(--orange); font-weight: 700; text-align: center; min-height: 1.3em; }
@@ -82,16 +82,16 @@
   .slots.many .yearchip { margin: -7px 0; position: relative; z-index: 1; padding: 0 16px; font-size: 1.1rem; }
   .slot {
     min-height: 54px; padding: 10px 16px; border-radius: var(--r-big); border: 2px dashed var(--frame);
-    background: rgba(36, 119, 75, .16); color: var(--cream); font-weight: 800; font-size: 1.05rem;
+    background: rgba(25, 201, 176, .16); color: var(--cream); font-weight: 800; font-size: 1.05rem;
     transition: opacity .2s ease, transform .1s ease;
   }
   .slot:active { transform: translateY(2px); }
-  .slot.chosen { border-style: solid; border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 215, 122, .45); }
+  .slot.chosen { border-style: solid; border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 210, 63, .45); }
   .slot.dim { opacity: .3; }
   .slot[disabled] { cursor: default; }
   .yearchip { align-self: center; padding: 3px 20px; border-radius: 999px; background: var(--plum); border: 2px solid var(--plum-hi); font-family: var(--font-display); font-size: 1.35rem; line-height: 1.3; }
   .myline { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-  .myline span { padding: 3px 12px; border-radius: 999px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); font-weight: 800; }
+  .myline span { padding: 3px 12px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .3); font-weight: 800; }
   .myline span.new { background: var(--holly); border-color: var(--holly-hi); }
   .myline span.gap { border-style: dashed; border-color: var(--cream); background: var(--mustard); color: var(--ink); }
   .callrow { display: flex; gap: 12px; }
@@ -101,7 +101,7 @@
   .call:active { transform: translateY(2px); }
   .hand { margin-top: 6px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
   .handcards { display: flex; flex-direction: column; gap: 6px; }
-  .handcard { display: flex; gap: 12px; align-items: baseline; padding: 8px 14px; border-radius: 12px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); }
+  .handcard { display: flex; gap: 12px; align-items: baseline; padding: 8px 14px; border-radius: 12px; background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .3); }
   .handcard .year { font-family: var(--font-display); font-size: 1.25rem; color: var(--mustard); }
   .handcard .what { font-weight: 700; overflow-wrap: anywhere; }
 
@@ -109,7 +109,7 @@
   .sub { text-align: center; color: var(--muted); font-weight: 600; line-height: 1.45; }
   .verdict { text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
   .verdict .mark { width: 100px; height: 100px; border-radius: 50%; display: grid; place-items: center; font-size: 3.2rem; font-weight: 800; }
-  .verdict .mark.yes { background: var(--teal); color: var(--cream); box-shadow: 0 0 0 5px var(--teal-hi), 0 0 30px 8px rgba(95, 208, 196, .45); }
+  .verdict .mark.yes { background: var(--teal); color: var(--cream); box-shadow: 0 0 0 5px var(--teal-hi), 0 0 30px 8px rgba(95, 240, 220, .45); }
   .verdict .mark.no { background: var(--rasp); color: var(--cream); box-shadow: 0 0 0 5px var(--rasp-hi); }
   .gained { font-family: var(--font-display); font-size: 2.4rem; color: var(--bulb); }
   .gained.lost { color: var(--rasp-hi); font-size: 1.6rem; text-align: center; }
@@ -127,12 +127,12 @@
   .streak { font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: var(--mustard); padding: 4px 14px; border-radius: 999px; }
 
   .top { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
-  .toprow { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 9px 14px; border-radius: var(--r); background: rgba(26, 13, 8, .86); border: 2px solid var(--line); font-size: .95rem; }
+  .toprow { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 9px 14px; border-radius: var(--r); background: rgba(42, 11, 48, .86); border: 2px solid var(--line); font-size: .95rem; }
   .toprow.you { border-color: var(--mustard); }
   .toprow .p { font-family: var(--font-display); color: var(--muted); text-align: center; }
   .toprow .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toprow .s { font-family: var(--font-display); font-variant-numeric: tabular-nums; color: var(--bulb); }
-  .hostcard { text-align: center; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); }
+  .hostcard { text-align: center; padding: 16px; border-radius: var(--r-big); background: rgba(42, 11, 48, .86); border: 2px solid var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); }
   .hostname { font-family: var(--font-display); font-size: clamp(1.5rem, 7vw, 2rem); line-height: 1.15; margin-top: 4px; color: var(--bulb); overflow-wrap: anywhere; }
   .foot { text-align: center; }
   .foot .lozenge:empty { display: none; }
@@ -143,10 +143,10 @@
     width: min(74vw, 300px); aspect-ratio: 1; border-radius: 50%; margin: 0 auto;
     display: grid; place-items: center; background: var(--rasp); color: var(--cream);
     font-family: var(--font-display); font-size: clamp(2.6rem, 14vw, 3.8rem); letter-spacing: .04em;
-    box-shadow: 0 12px 0 #6f1c2e, 0 0 0 8px rgba(242, 138, 161, .28), inset 0 -14px 30px rgba(0, 0, 0, .25);
+    box-shadow: 0 12px 0 #a3165a, 0 0 0 8px rgba(255, 156, 198, .28), inset 0 -14px 30px rgba(0, 0, 0, .25);
     transition: transform .08s ease, box-shadow .08s ease;
   }
-  .bigbuzz:active { transform: translateY(8px); box-shadow: 0 4px 0 #6f1c2e, 0 0 0 8px rgba(242, 138, 161, .28), inset 0 -14px 30px rgba(0, 0, 0, .25); }
+  .bigbuzz:active { transform: translateY(8px); box-shadow: 0 4px 0 #a3165a, 0 0 0 8px rgba(255, 156, 198, .28), inset 0 -14px 30px rgba(0, 0, 0, .25); }
   .bigbuzz[disabled] { opacity: .5; }
   .strikes { display: flex; gap: 10px; justify-content: center; }
   .strikes span { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 1.6rem; background: var(--panel); border: 2px solid var(--line); color: transparent; }
@@ -155,7 +155,7 @@
   .banked { font-family: var(--font-display); font-size: 2rem; color: var(--bulb); text-align: center; }
 
   /* ---- while you wait ---- */
-  .waitcard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-big); background: rgba(26, 13, 8, .86); border: 2px solid var(--teal); }
+  .waitcard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-big); background: rgba(42, 11, 48, .86); border: 2px solid var(--teal); }
   .waitcard h2 { font-size: 1.45rem; }
   .waitcard .turn { text-align: center; font-weight: 800; font-size: 1.1rem; }
   .waitcard .turn.yours { color: var(--bulb); }
@@ -163,6 +163,7 @@
   .waitcard .sides svg { width: 22px; height: 22px; }
   .timer .secs { font-size: 1.35rem; }
 </style>
+<link rel="stylesheet" href="/studio.css">
 </head>
 <body class="taponly">
 <div class="app">
@@ -194,6 +195,13 @@
 (function () {
   "use strict";
   var el = function (id) { return document.getElementById(id); };
+  // A long press on an answer opens Android's menu for copying it. On a
+  // touch screen the buttons are only for pressing.
+  document.addEventListener("contextmenu", function (e) {
+    if (!window.matchMedia || !window.matchMedia("(pointer: coarse)").matches) return;
+    var t = e.target;
+    if (t && t.closest && t.closest("button, a, label, [role='button']")) e.preventDefault();
+  });
   var LETTERS = ["A", "B", "C", "D"];
   var session = null, state = null, raf = null, pending = null;
 
