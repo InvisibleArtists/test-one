@@ -81,6 +81,7 @@ function stream(pin, token) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const BREAK_STAGES = ['lobby', 'roundend', 'final'];
 
 // Send a photo, the way the editor does: the bytes themselves, not JSON.
 function upload(buffer, who) {
@@ -3758,6 +3759,138 @@ function fetchBytes(urlPath, who) {
     check('only YouTube is ever asked', () => assert.ok(asked.length && asked.every((u) => u.startsWith('https://www.youtube.com/'))));
     const notOne = await app.youtubePlaylist('x');
     check('a bad playlist id is never sent to YouTube', () => assert.strictEqual(notOne.ok, false));
+  }
+
+  // --- the jukebox: one queue for the room, played on the telly ---------------
+  {
+    const g = await post('/api/host', { type: 'general' }, dan);
+    const pin = g.body.pin, hTok = g.body.token;
+    const act = (token, body) => post('/api/action', Object.assign({ pin, token, action: 'juke' }, body));
+    const sTok = (await post('/api/join', { pin }, sonia)).body.token;
+    const iTok = (await post('/api/join', { pin }, isla)).body.token;
+    const telly = stream(pin, hTok), sp = stream(pin, sTok), ip = stream(pin, iTok);
+    await wait(80);
+    check('a game on a telly has an empty jukebox', () => {
+      const j = telly.latest().juke;
+      assert.ok(j && j.now === null && j.queue.length === 0 && j.spotify === false);
+      assert.ok(sp.latest().juke && !('asks' in sp.latest().juke));
+    });
+    const tooSoon = await act(sTok, { op: 'search', text: 'wham' });
+    check('searching waits for a telly that is connected to Spotify', () => { assert.strictEqual(tooSoon.status, 409); assert.match(tooSoon.body.error, /YouTube link/); });
+    const cheek = await act(sTok, { op: 'hello', spotify: true });
+    check('a player cannot speak for the telly', () => assert.strictEqual(cheek.status, 409));
+    await act(hTok, { op: 'hello', spotify: true });
+    await act(sTok, { op: 'search', text: '  last   christmas ' });
+    await wait(60);
+    const ask = telly.latest().juke.asks[0];
+    check('a phone’s search is handed to the telly', () => { assert.strictEqual(ask.text, 'last christmas'); assert.strictEqual(sp.latest().juke.found.items, null); });
+    await act(hTok, { op: 'found', ask: ask.id, items: [
+      { uri: 'spotify:track:2FRnf9qhLbvw8fu4IBXx78', title: 'Last Christmas', by: 'Wham!' },
+      { uri: 'https://evil.example/x', title: 'Not a song', by: 'x' },
+      { uri: 'spotify:playlist:37i9dQZF1DX0Yxoavh5qJV', title: 'Christmas Hits', by: 'Playlist by Spotify' },
+      { uri: 'spotify:track:0bYg9bo50gSsH3LtXe2SQn', title: '', by: 'no title' }] });
+    await wait(60);
+    check('what the telly found goes back to that phone alone, tidied', () => {
+      const f = sp.latest().juke.found;
+      assert.deepStrictEqual(f.items.map((i) => i.title), ['Last Christmas', 'Christmas Hits']);
+      assert.strictEqual(f.items[1].list, true);
+      assert.strictEqual(ip.latest().juke.found, null);
+      assert.strictEqual(telly.latest().juke.asks.length, 0);
+    });
+    const bad = await act(sTok, { op: 'add', item: { uri: 'spotify:user:someone', title: 'Nope' } });
+    check('only songs, albums and playlists can be queued', () => assert.strictEqual(bad.status, 409));
+    await act(sTok, { op: 'add', item: { uri: 'spotify:track:2FRnf9qhLbvw8fu4IBXx78', title: 'Last Christmas', by: 'Wham!' } });
+    await act(iTok, { op: 'add', item: { uri: 'spotify:playlist:37i9dQZF1DX0Yxoavh5qJV', title: 'Christmas Hits', by: 'Playlist' } });
+    await act(iTok, { op: 'add', item: { uri: 'spotify:track:0bYg9bo50gSsH3LtXe2SQn', title: 'All I Want for Christmas Is You', by: 'Mariah Carey' } });
+    await wait(60);
+    check('the first song added plays, and the rest wait their turn', () => {
+      const j = telly.latest().juke;
+      assert.strictEqual(j.now.title, 'Last Christmas');
+      assert.strictEqual(j.now.from, 'Sonia');
+      assert.strictEqual(j.now.ref, 'spotify:track:2FRnf9qhLbvw8fu4IBXx78');
+      assert.deepStrictEqual(j.queue.map((q) => q.title), ['Christmas Hits', 'All I Want for Christmas Is You']);
+      assert.deepStrictEqual(ip.latest().juke.queue.map((q) => q.mine), [true, true]);
+      assert.deepStrictEqual(sp.latest().juke.queue.map((q) => q.mine), [false, false]);
+    });
+    const notHers = await act(sTok, { op: 'remove', id: telly.latest().juke.queue[1].id });
+    check('you can only take off what you added', () => assert.strictEqual(notHers.status, 409));
+    await act(sTok, { op: 'pause' });
+    await wait(40);
+    check('anyone can pause it', () => assert.strictEqual(telly.latest().juke.paused, true));
+    await act(hTok, { op: 'ended', id: 'j999' });
+    await wait(40);
+    check('a song that already went cannot end twice', () => assert.strictEqual(telly.latest().juke.now.title, 'Last Christmas'));
+    await act(hTok, { op: 'ended', id: telly.latest().juke.now.id });
+    await wait(40);
+    check('when a song ends the next one starts, unpaused', () => {
+      assert.strictEqual(telly.latest().juke.now.title, 'Christmas Hits');
+      assert.strictEqual(telly.latest().juke.paused, false);
+    });
+    await act(hTok, { op: 'track', id: telly.latest().juke.now.id, title: 'Fairytale of New York', by: 'The Pogues' });
+    await wait(40);
+    check('a playlist says which song it has reached', () => assert.deepStrictEqual(sp.latest().juke.now.track, { title: 'Fairytale of New York', by: 'The Pogues' }));
+    await act(hTok, { op: 'failed', id: telly.latest().juke.now.id, message: 'Spotify refused.' });
+    await wait(40);
+    check('one that will not play is skipped, and everyone is told why', () => {
+      assert.strictEqual(telly.latest().juke.now.title, 'All I Want for Christmas Is You');
+      assert.strictEqual(ip.latest().juke.note, 'Spotify refused.');
+    });
+    await act(iTok, { op: 'skip' });
+    await wait(40);
+    check('skipping the last song leaves nothing playing', () => assert.strictEqual(telly.latest().juke.now, null));
+    const nothing = await act(iTok, { op: 'skip' });
+    check('there is nothing to skip then', () => assert.strictEqual(nothing.status, 409));
+
+    // YouTube links are looked up first. YouTube is stood in for here.
+    const notALink = await act(sTok, { op: 'link', text: 'https://example.com/watch?v=dQw4w9WgXcQ' });
+    check('only YouTube links are looked up', () => { assert.strictEqual(notALink.status, 409); assert.match(notALink.body.error, /YouTube link/); });
+    const outsider = await post('/api/action', { pin, token: 'not-a-token', action: 'juke', op: 'link', text: 'https://youtu.be/dQw4w9WgXcQ' });
+    check('someone not in the game cannot add to it', () => assert.strictEqual(outsider.status, 403));
+    const realFetch = global.fetch;
+    global.fetch = async (url) => {
+      if (String(url).includes('feeds/videos.xml')) {
+        return { ok: true, status: 200, text: async () => '<feed>' +
+          '<entry><yt:videoId>CCCCCCCCCC1</yt:videoId><title>Carol one</title><author><name>Choir</name></author></entry>' +
+          '<entry><yt:videoId>CCCCCCCCCC2</yt:videoId><title>Carol two</title><author><name>Choir</name></author></entry></feed>' };
+      }
+      return { ok: true, status: 200, json: async () => ({ title: 'Slade - Merry Xmas Everybody', author_name: 'Slade' }) };
+    };
+    const one = await act(sTok, { op: 'link', text: 'https://youtu.be/DDDDDDDDDD1?si=abc' });
+    const many = await act(hTok, { op: 'link', text: 'https://www.youtube.com/playlist?list=PLjukeboxstandin1' });
+    global.fetch = realFetch;
+    await wait(60);
+    check('a YouTube link is queued under the video’s real title', () => {
+      assert.strictEqual(one.body.added, 1);
+      const now = telly.latest().juke.now;
+      assert.deepStrictEqual([now.kind, now.ref, now.title, now.by, now.from], ['youtube', 'DDDDDDDDDD1', 'Slade - Merry Xmas Everybody', 'Slade', 'Sonia']);
+    });
+    check('a YouTube playlist queues every clip in it', () => {
+      assert.strictEqual(many.body.added, 2);
+      assert.deepStrictEqual(telly.latest().juke.queue.map((q) => q.ref), ['CCCCCCCCCC1', 'CCCCCCCCCC2']);
+    });
+    await act(hTok, { op: 'remove', id: telly.latest().juke.queue[0].id });
+    await wait(40);
+    check('the host can take anything off', () => assert.deepStrictEqual(telly.latest().juke.queue.map((q) => q.ref), ['CCCCCCCCCC2']));
+
+    // In a round the phones have other things to do; the queue is kept.
+    await post('/api/action', { pin, token: hTok, action: 'startRound', round: 0 });
+    await wait(120);
+    check('the jukebox leaves the phones while a round is on, and keeps its place', () => {
+      assert.ok(!BREAK_STAGES.includes(sp.latest().stage));
+      assert.strictEqual(sp.latest().juke, undefined);
+      assert.strictEqual(telly.latest().juke.now.ref, 'DDDDDDDDDD1');
+    });
+    const cleared = await act(sTok, { op: 'clear' });
+    check('only the host can clear it', () => assert.strictEqual(cleared.status, 409));
+    await act(hTok, { op: 'clear' });
+    await wait(40);
+    check('clearing empties it', () => { const j = telly.latest().juke; assert.ok(j.now === null && j.queue.length === 0); });
+    telly.close(); sp.close(); ip.close();
+
+    const phonesOnly = await post('/api/host', { tom: true, phones: true, rounds: 2 }, sonia);
+    const pTok = (await post('/api/join', { pin: phonesOnly.body.pin }, sonia)).body.token;
+    const none = await post('/api/action', { pin: phonesOnly.body.pin, token: pTok, action: 'juke', op: 'skip' });
+    check('a game with no telly has no jukebox', () => { assert.strictEqual(none.status, 409); assert.match(none.body.error, /telly/); });
   }
 
   // --- sign out -------------------------------------------------------------

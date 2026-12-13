@@ -168,6 +168,7 @@
   <div class="nextbar hidden" id="nextbar" aria-hidden="true"><i></i></div>
   <div class="timer hidden" id="timer"></div>
 
+  <details class="hidden" id="jukebox" style="margin-bottom:14px"></details>
   <main class="stage" id="stage"></main>
 </div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
@@ -177,6 +178,7 @@
 <script src="/ttt.js"></script>
 <script src="/tips.js"></script>
 <script src="/nextbar.js"></script>
+<script src="/juke.js"></script>
 <script>
 (function () {
   "use strict";
@@ -233,6 +235,7 @@
 
   // Everything a phone sends that is not an answer: a buzz, or a move in
   // noughts and crosses. Refusals are shown for a moment and forgotten.
+  var jukePanel = QMJuke.panel(el("jukebox"), function () { return session || {}; });
   function send(payload) {
     payload.pin = session.pin;
     payload.token = session.token;
@@ -262,6 +265,7 @@
     // A two-part round starts its second part with a clean slate.
     if (sameQuestion && next.party && state.party && next.party.phase !== state.party.phase) pending = null;
     state = next;
+    jukePanel.draw(state.juke || null);
 
     if (state.you) {
       setName(state.you.name);

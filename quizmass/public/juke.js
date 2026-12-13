@@ -1,0 +1,158 @@
+/* Quizzmass jukebox, on a phone.
+ *
+ * One queue for the room, played on the telly. This is the panel a player
+ * or the host sees on their own phone: what is playing, pause and skip, a
+ * box to search Spotify or paste a YouTube link, and what is up next.
+ *
+ *   var panel = QMJuke.panel(boxElement, function () { return { pin: …, token: … }; });
+ *   panel.draw(state.juke);      // on every update; null hides it
+ */
+(function () {
+  "use strict";
+  function h(parent, tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  // "Song", or for a playlist the song it has reached.
+  function titleOf(it) { return it.track ? it.track.title : it.title; }
+  function byOf(it) {
+    var by = it.track ? it.track.by : it.by;
+    return (by ? by + " · " : "") + (it.track ? "from “" + it.title + "” · " : "") + "added by " + it.from;
+  }
+
+  function panel(box, who) {
+    box.classList.add("juke");
+    box.textContent = "";
+    var summary = h(box, "summary", "", "Jukebox");
+    var body = h(box, "div", "jukebody");
+    var now = h(body, "div", "jukenow");
+    var nowText = h(now, "div", "jn");
+    var title = h(nowText, "p", "t", "Nothing playing");
+    var by = h(nowText, "p", "muted small", "");
+    var btns = h(now, "div", "jukebtns");
+    var pause = h(btns, "button", "btn", "Pause");
+    var skip = h(btns, "button", "btn", "Skip");
+    pause.type = skip.type = "button";
+    var form = h(body, "form", "jukeform");
+    var input = h(form, "input");
+    input.type = "text"; input.maxLength = 300; input.autocomplete = "off"; input.enterKeyHint = "search";
+    input.setAttribute("aria-label", "Search Spotify, or paste a YouTube link");
+    var go = h(form, "button", "btn btn-primary", "Find");
+    go.type = "submit";
+    var status = h(body, "p", "savestate", "");
+    status.setAttribute("role", "status");
+    var results = h(body, "ul", "jukelist");
+    var nextHead = h(body, "p", "eyebrow", "Up next");
+    var next = h(body, "ol", "jukelist");
+    var state = null, shown = "", waiting = null, noted = "";
+
+    // Closed, the one line says what is on; open, the panel says it itself.
+    function drawSummary() {
+      var it = state && state.now;
+      summary.textContent = box.open ? "Jukebox" : "Jukebox" + (it ? " · " + (state.paused ? "paused" : "playing") + ": " + titleOf(it) : " · add a song for the telly");
+    }
+    box.addEventListener("toggle", drawSummary);
+    function say(text, bad) {
+      status.classList.toggle("bad", !!bad);
+      status.textContent = text || "";
+    }
+    function send(payload) {
+      var w = who();
+      payload.action = "juke";
+      payload.pin = w.pin;
+      payload.token = w.token;
+      return fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+        .then(function (r) { return r.json(); })
+        .catch(function () { return { error: "Could not reach Quizzmass." }; })
+        .then(function (d) { if (d && d.error) say(d.error, true); return d || {}; });
+    }
+    pause.addEventListener("click", function () { if (state) send({ op: "pause", on: !state.paused }); });
+    skip.addEventListener("click", function () { send({ op: "skip" }); });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var text = input.value.trim();
+      if (!text) return;
+      if (/youtu\.?be/i.test(text)) {
+        say("Asking YouTube…");
+        go.disabled = true;
+        send({ op: "link", text: text }).then(function (d) {
+          go.disabled = false;
+          if (!d.ok) return;
+          input.value = "";
+          say(d.added === 1 ? "Added to the jukebox." : "Added " + d.added + " clips to the jukebox.");
+        });
+        return;
+      }
+      if (/^https?:\/\//i.test(text) && !/spotify/i.test(text)) return say("Only YouTube and Spotify links work here.", true);
+      say("Searching Spotify…");
+      clearTimeout(waiting);
+      waiting = setTimeout(function () {
+        if (state && state.found && state.found.items === null) say("The telly did not answer. Is it still showing the game?", true);
+      }, 9000);
+      send({ op: "search", text: text });
+    });
+
+    function drawFound(found) {
+      var key = JSON.stringify(found || null);
+      if (key === shown) return;
+      shown = key;
+      results.textContent = "";
+      if (!found) return;
+      if (found.items === null) return say("Searching Spotify for “" + found.text + "”…");
+      clearTimeout(waiting);
+      if (!found.items.length) return say(found.error || "Spotify found nothing for that.", true);
+      say("Tap one to add it.");
+      found.items.forEach(function (it) {
+        var li = h(results, "li");
+        var text = h(li, "div", "jl");
+        h(text, "p", "t", it.title);
+        h(text, "p", "muted small", it.list && !/^Playlist/.test(it.by) ? it.by + " · album" : it.by);
+        var add = h(li, "button", "btn", "Add");
+        add.type = "button";
+        add.addEventListener("click", function () {
+          add.disabled = true;
+          send({ op: "add", item: { uri: it.uri, title: it.title, by: it.by } }).then(function (d) {
+            if (d.ok) { add.textContent = "Added"; say("Added “" + it.title + "”."); } else add.disabled = false;
+          });
+        });
+      });
+    }
+
+    return {
+      draw: function (j) {
+        state = j || null;
+        box.classList.toggle("hidden", !j);
+        if (!j) return;
+        var it = j.now;
+        drawSummary();
+        title.textContent = it ? titleOf(it) : "Nothing playing";
+        by.textContent = it ? byOf(it) : "Add a song and it plays on the telly between rounds.";
+        pause.textContent = j.paused ? "Play" : "Pause";
+        pause.disabled = skip.disabled = !it;
+        input.placeholder = j.spotify ? "Search Spotify, or paste a YouTube link" : "Paste a YouTube link or playlist";
+        if (j.note && j.note !== noted) say(j.note, true);
+        noted = j.note || "";
+        drawFound(j.found);
+        next.textContent = "";
+        nextHead.classList.toggle("hidden", !j.queue.length);
+        j.queue.forEach(function (q) {
+          var li = h(next, "li");
+          var text = h(li, "div", "jl");
+          h(text, "p", "t", q.title);
+          h(text, "p", "muted small", (q.by ? q.by + " · " : "") + q.from);
+          if (q.mine || j.asks) {
+            var off = h(li, "button", "btn-ghost small", "Remove");
+            off.type = "button";
+            off.addEventListener("click", function () { send({ op: "remove", id: q.id }); });
+          }
+        });
+        if (j.more) h(next, "li", "muted small", "and " + j.more + " more");
+      }
+    };
+  }
+
+  window.QMJuke = { panel: panel, titleOf: titleOf, byOf: byOf };
+}());

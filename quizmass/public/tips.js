@@ -79,6 +79,9 @@
       ["Write your own", "Type three to eight answers and tap Fill in the points for me."]
     ] },
     { id: "music", icon: "note", title: "Music", lead: "Song clips play from one Spotify Premium account, on the telly’s laptop.", tips: [
+      ["The jukebox", "In the lobby and between rounds, tap Jukebox on your phone to queue songs for the telly. Everyone shares one queue."],
+      ["Adding a song", "Search Spotify if the telly is connected to it, or paste a YouTube link or playlist. YouTube clips show their video on the telly."],
+      ["Pause and skip", "Anyone can pause or skip from their phone. You can remove your own songs; the host can remove any."],
       ["Connect once", "On the telly’s laptop, tap Host a quiz, then Connect Spotify. It stays connected in that browser."],
       ["It starts by itself", "Song clips, Name That Tune and the film songs play as soon as the question comes up. The buttons are for hearing them again."],
       ["No Spotify?", "Name That Tune falls back to the telly’s own piano. The other music rounds need Spotify."],

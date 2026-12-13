@@ -808,6 +808,174 @@ async function youtubePlaylist(id) {
   return result;
 }
 
+// Which video or playlist a pasted YouTube link points at. The answer is only
+// ever an id: nothing is fetched from an address somebody typed.
+function youtubeLinkIn(text) {
+  text = clean(text, 400);
+  if (YOUTUBE_ID.test(text)) return { id: text };
+  let link;
+  try { link = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text); } catch (e) { return null; }
+  const host = link.hostname.replace(/^www\.|^m\.|^music\./, '');
+  if (host !== 'youtu.be' && host !== 'youtube.com' && host !== 'youtube-nocookie.com') return null;
+  let id = host === 'youtu.be' ? link.pathname.slice(1).split('/')[0] : link.searchParams.get('v');
+  const m = link.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})/);
+  if (!id && m) id = m[1];
+  if (id && YOUTUBE_ID.test(id)) return { id };
+  const list = link.searchParams.get('list') || '';
+  return YOUTUBE_LIST.test(list) ? { list } : null;
+}
+
+/* ------------------------------------------------------------------ *
+ *  The jukebox: one queue for the room, played on the telly
+ *
+ *  Anyone in the game adds to it from their phone. The telly does the
+ *  playing, and, because it is the one connected to Spotify, the
+ *  searching too: a phone's search is handed to the telly, and what it
+ *  finds is handed back to that phone alone.
+ * ------------------------------------------------------------------ */
+
+const JUKE = { queue: 40, shown: 8, asks: 6, found: 9, text: 80 };
+const SPOTIFY_PLAYABLE = /^spotify:(track|playlist|album):[A-Za-z0-9]{22}$/;
+
+function newJuke() {
+  return { now: null, queue: [], paused: false, n: 0, asks: [], spotify: false, found: new Map(), note: '' };
+}
+function jukeNext(game) {
+  const juke = game.juke;
+  juke.now = juke.queue.shift() || null;
+  juke.paused = false;
+}
+function jukeAdd(game, who, items) {
+  const juke = game.juke;
+  let added = 0;
+  for (const it of items) {
+    if (juke.queue.length >= JUKE.queue) break;
+    juke.n += 1;
+    juke.queue.push({ id: 'j' + juke.n, kind: it.kind, ref: it.ref, title: it.title, by: it.by || '', from: who.name, key: who.key });
+    added += 1;
+  }
+  if (!added) return { error: 'The jukebox is full. Skip a few first.' };
+  juke.note = '';
+  if (!juke.now) jukeNext(game);
+  broadcast(game);
+  return { ok: true, added };
+}
+// What a search on the telly found, tidied before it goes to a phone.
+function jukeFound(items) {
+  const out = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || typeof it.uri !== 'string' || !SPOTIFY_PLAYABLE.test(it.uri)) continue;
+    const title = clean(it.title, 120);
+    if (!title) continue;
+    out.push({ uri: it.uri, title, by: clean(it.by, 120), list: !it.uri.startsWith('spotify:track:') });
+    if (out.length >= JUKE.found) break;
+  }
+  return out;
+}
+function jukeAction(game, who, body) {
+  const juke = game.juke;
+  if (!juke) return { error: 'There is no jukebox in this game: it plays on a telly.' };
+  const op = clean(body.op, 12);
+  game.touchedAt = Date.now();
+  switch (op) {
+    case 'add': {
+      const found = jukeFound([body.item])[0];
+      if (!found) return { error: 'That cannot be played.' };
+      return jukeAdd(game, who, [{ kind: 'spotify', ref: found.uri, title: found.title, by: found.by }]);
+    }
+    case 'search': {
+      const text = clean(body.text, JUKE.text).replace(/\s+/g, ' ');
+      if (text.length < 2) return { error: 'Type a song, a singer or a playlist.' };
+      if (!juke.spotify) return { error: 'The telly is not connected to Spotify. Paste a YouTube link here.' };
+      juke.asks = juke.asks.filter((a) => a.key !== who.key).slice(-(JUKE.asks - 1));
+      juke.n += 1;
+      juke.asks.push({ id: 'a' + juke.n, key: who.key, text });
+      juke.found.set(who.key, { text, items: null, error: '' });
+      broadcast(game);
+      return { ok: true };
+    }
+    case 'skip':
+      if (!juke.now) return { error: 'Nothing is playing.' };
+      jukeNext(game);
+      break;
+    case 'pause':
+      if (!juke.now) return { error: 'Nothing is playing.' };
+      juke.paused = body.on === undefined ? !juke.paused : !!body.on;
+      break;
+    case 'remove': {
+      const i = juke.queue.findIndex((it) => it.id === body.id);
+      if (i < 0) return { error: 'That one has gone already.' };
+      if (!who.host && juke.queue[i].key !== who.key) return { error: 'Only the host, or whoever added it, can take it off.' };
+      juke.queue.splice(i, 1);
+      break;
+    }
+    case 'clear':
+      if (!who.host) return { error: 'Only the host can clear the jukebox.' };
+      juke.queue = [];
+      juke.now = null;
+      juke.paused = false;
+      break;
+    // ---- from the telly itself ------------------------------------------
+    case 'hello':
+      if (!who.host) return { error: 'Only the telly says that.' };
+      juke.spotify = body.spotify === true;
+      break;
+    case 'found': {
+      if (!who.host) return { error: 'Only the telly says that.' };
+      const ask = juke.asks.find((a) => a.id === body.ask);
+      if (!ask) return { ok: true };
+      juke.asks = juke.asks.filter((a) => a !== ask);
+      const items = jukeFound(body.items);
+      juke.found.set(ask.key, { text: ask.text, items, error: items.length ? '' : clean(body.error, 160) || 'Spotify found nothing for that.' });
+      break;
+    }
+    case 'ended':
+    case 'failed':
+      if (!who.host) return { error: 'Only the telly says that.' };
+      if (!juke.now || juke.now.id !== body.id) return { ok: true };
+      juke.note = op === 'failed' ? (clean(body.message, 160) || 'That one would not play.') : '';
+      jukeNext(game);
+      break;
+    case 'track': {
+      if (!who.host) return { error: 'Only the telly says that.' };
+      if (!juke.now || juke.now.id !== body.id) return { ok: true };
+      const title = clean(body.title, 120);
+      if (!title || (juke.now.track && juke.now.track.title === title)) return { ok: true };
+      juke.now.track = { title, by: clean(body.by, 120) };
+      break;
+    }
+    default:
+      return { error: 'The jukebox does not know that one.' };
+  }
+  broadcast(game);
+  return { ok: true };
+}
+// A YouTube link, looked up with YouTube, then queued.
+async function jukeLink(game, who, text) {
+  if (!game.juke) return { error: 'There is no jukebox in this game: it plays on a telly.' };
+  const link = youtubeLinkIn(text);
+  if (!link) return { error: 'That does not look like a YouTube link. Copy it from YouTube’s Share button.' };
+  const found = await youtubeImport(link.list || '', link.id ? [link.id] : []);
+  if (!found.ok) return { error: (found.problems[0] || 'YouTube could not find that.').replace(/^One video was left out: /, '') };
+  return jukeAdd(game, who, found.items.map((it) => ({ kind: 'youtube', ref: it.id, title: it.title, by: it.channel })));
+}
+function jukeView(game, key) {
+  const juke = game.juke;
+  if (!juke) return null;
+  const show = (it) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, by: it.by, from: it.from, mine: it.key === key });
+  const view = {
+    now: juke.now ? Object.assign(show(juke.now), { track: juke.now.track || null }) : null,
+    paused: juke.paused,
+    queue: juke.queue.slice(0, JUKE.shown).map(show),
+    more: Math.max(0, juke.queue.length - JUKE.shown),
+    spotify: juke.spotify,
+    note: juke.note,
+    found: juke.found.get(key) || null
+  };
+  if (key === 'host') view.asks = juke.asks.map((a) => ({ id: a.id, text: a.text }));
+  return view;
+}
+
 // The clips for a "What song is this?" round: a playlist, single videos, or both.
 async function youtubeImport(list, ids) {
   const items = [];
@@ -1290,6 +1458,8 @@ function createGame(config, joinHost) {
     // Background music on the telly: on or off, and a count that goes up when
     // the host asks for a different tune.
     music: { on: config.music !== false, skip: 0 },
+    // The jukebox plays on a telly, so a game on phones alone has none.
+    juke: config.tom && config.tom.phones ? null : newJuke(),
     type: config.type,
     pace: config.pace,
     rounds: config.rounds,
@@ -1412,6 +1582,7 @@ function hostView(game) {
     pace: (PACES[game.pace] || PACES.normal).name,
     buzzers: game.buzzers,
     music: { on: game.music.on, skip: game.music.skip },
+    juke: jukeView(game, 'host'),
     pretend: pretendOf(game).length,
     joinHost: game.joinHost,
     stage: game.stage,
@@ -1993,6 +2164,7 @@ function playerView(game, playerToken) {
     awards: game.awards || null,
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
   };
+  if (BREAKS.includes(game.stage) && me) view.juke = jukeView(game, me.id);
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
   if (game.warm) view.grid = gridView(game, playerToken);
   if (round) {
@@ -3220,6 +3392,8 @@ function hostAction(game, body) {
       broadcast(game);
       return { ok: true };
     // ---- background music on the telly, from the telly or the host's phone
+    case 'juke':
+      return jukeAction(game, { key: 'host', name: game.host.name, host: true }, body);
     case 'music':
       if (body.skip) game.music.skip += 1;
       else game.music.on = body.on === undefined ? !game.music.on : !!body.on;
@@ -3262,6 +3436,11 @@ function playerAction(game, playerToken, body) {
     return gridPlace(game, Number(body.cell));
   }
   if (body.action === 'double') return playerDouble(game, playerToken, body);
+  if (body.action === 'juke') {
+    const player = game.players.get(playerToken);
+    if (!player || player.pretend) return { error: 'Not in this game.' };
+    return jukeAction(game, { key: player.id, name: player.name, host: false }, body);
+  }
   // With nobody hosting, anyone in the game may press Tom's buttons.
   if (body.action === 'tomStart' || body.action === 'tomAgain' || body.action === 'tomBots') {
     if (!game.tom || !game.players.has(playerToken)) return { error: 'Only in one of QuizzBot-Tom’s games.' };
@@ -3658,6 +3837,15 @@ async function route(req, res) {
     catch (e) { return sendJson(res, 400, { error: 'Could not read that request.' }); }
     const game = games.get(clean(body.pin, 8));
     if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
+    // A YouTube link for the jukebox is looked up with YouTube first.
+    if (body.action === 'juke' && body.op === 'link') {
+      const hosting = typeof body.token === 'string' && (body.token === game.hostToken || body.token === game.remoteToken);
+      const player = hosting ? null : game.players.get(body.token);
+      if (!hosting && (!player || player.pretend)) return sendJson(res, 403, { error: 'Not in this game.' });
+      const who = hosting ? { key: 'host', name: game.host.name, host: true } : { key: player.id, name: player.name, host: false };
+      const result = await jukeLink(game, who, body.text);
+      return sendJson(res, result.error ? 409 : 200, result);
+    }
     if (typeof body.token === 'string' && (body.token === game.hostToken || body.token === game.remoteToken)) {
       // The remote can ask the telly to press one of its own buttons
       // (play the clip, play the tune), since the sound comes from there.
@@ -4143,4 +4331,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

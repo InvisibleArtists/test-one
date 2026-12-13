@@ -83,7 +83,10 @@
               onReady: function () { resolve(); },
               onStateChange: function (e) {
                 if (e.data === 1) { if (!playing) { playing = true; tell("playing"); } }
-                else if (e.data === 0 || e.data === 2) { if (playing) { playing = false; tell("stopped"); } }
+                else if (e.data === 0 || e.data === 2) {
+                  if (playing) { playing = false; tell("stopped"); }
+                  if (e.data === 0) tell("ended");
+                }
               },
               onError: function (e) {
                 playing = false;
@@ -124,6 +127,21 @@
         if (yt && yt.pauseVideo) { try { yt.pauseVideo(); } catch (e) {} }
         if (playing) { playing = false; tell("stopped"); }
       },
+      // The whole video, for the jukebox: no end to stop at, and it can be
+      // held and carried on from where it was.
+      playAll: function (id) {
+        var mine = ++token;
+        clearTimeout(timer);
+        tell("loading");
+        return make().then(function () {
+          if (mine !== token) return;
+          yt.loadVideoById({ videoId: id, startSeconds: 0 });
+          yt.unMute();
+          yt.setVolume(100);
+        }).catch(function (e) { tell("error", e.message); });
+      },
+      hold: function () { if (yt && yt.pauseVideo) { try { yt.pauseVideo(); } catch (e) {} } },
+      carryOn: function () { if (yt && yt.playVideo) { try { yt.playVideo(); } catch (e) {} } },
       isPlaying: function () { return playing; }
     };
   }

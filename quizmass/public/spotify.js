@@ -194,10 +194,62 @@
     });
   }
 
+  /* ---- the jukebox: whole songs, albums and playlists ---- */
+  var LINK = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|track|album)[\/:]([A-Za-z0-9]{22})/;
+  function names(list) { return (list || []).map(function (a) { return a.name; }).join(", "); }
+  // Songs and playlists for some words, or whatever a pasted Spotify link is.
+  function find(text) {
+    var link = LINK.exec(text);
+    if (link) {
+      return api("GET", "/" + link[1] + "s/" + link[2]).then(function (d) {
+        if (!d || !d.uri || !d.name) return [];
+        var by = link[1] === "playlist" ? "Playlist" + (d.owner && d.owner.display_name ? " by " + d.owner.display_name : "") : names(d.artists);
+        return [{ uri: d.uri, title: d.name, by: by }];
+      });
+    }
+    return api("GET", "/search?type=track,playlist&limit=6&q=" + encodeURIComponent(text)).then(function (d) {
+      var tracks = ((d && d.tracks && d.tracks.items) || []).filter(Boolean).map(function (t) {
+        return { uri: t.uri, title: t.name, by: names(t.artists) };
+      });
+      var lists = ((d && d.playlists && d.playlists.items) || []).filter(Boolean).slice(0, 3).map(function (p) {
+        return { uri: p.uri, title: p.name, by: "Playlist" + (p.owner && p.owner.display_name ? " by " + p.owner.display_name : "") };
+      });
+      return tracks.concat(lists);
+    });
+  }
+  // Play a song, or a whole album or playlist, to the end. `at` picks a
+  // playlist or song back up: { position: ms, track: the song's uri }.
+  function playWhole(uri, at) {
+    clearTimeout(stopTimer);
+    clipToken++;
+    clipOn = false;
+    if (player && player.activateElement) { try { player.activateElement(); } catch (e) {} }
+    return startPlayer().then(function (device) {
+      var body = /^spotify:track:/.test(uri) ? { uris: [uri] } : { context_uri: uri };
+      if (at && at.position > 0) body.position_ms = Math.round(at.position);
+      if (at && at.track && body.context_uri) body.offset = { uri: at.track };
+      var ask = function () { return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(device), body); };
+      return ask().catch(function (e) {
+        if (e.status !== 404 && e.status !== 502) throw e;
+        return new Promise(function (go) { setTimeout(go, 1200); }).then(ask);
+      });
+    });
+  }
+  // What this tab's player is doing right now, or null.
+  function current() {
+    if (!player || !player.getCurrentState) return Promise.resolve(null);
+    return player.getCurrentState().catch(function () { return null; });
+  }
+  function hush() { if (player) player.pause().catch(function () {}); }
+
+  // Stop a quiz clip. The jukebox's own song is left alone: screens call
+  // this freely to make sure no clip is still running.
+  var clipOn = false;
   function pause() {
     clearTimeout(stopTimer);
     clipToken++;
-    if (player) player.pause().catch(function () {});
+    if (player && clipOn) player.pause().catch(function () {});
+    clipOn = false;
     emit("stopped");
   }
 
@@ -207,6 +259,7 @@
   function playClip(song, ms, offset) {
     clearTimeout(stopTimer);
     var mine = ++clipToken;
+    clipOn = true;
     if (player && player.activateElement) { try { player.activateElement(); } catch (e) {} }
     emit("loading");
     return Promise.all([startPlayer(), resolve(song)]).then(function (both) {
@@ -318,6 +371,10 @@
     resolve: resolve,
     search: search,
     songs: songs,
+    find: find,
+    playWhole: playWhole,
+    current: current,
+    hush: hush,
     playClip: playClip,
     pause: pause,
     on: function (fn) { listeners.push(fn); }

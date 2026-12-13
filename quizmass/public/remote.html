@@ -100,6 +100,7 @@
     <button class="btn-ghost small" id="btn-music-next" type="button">Next tune</button>
   </div>
   <main class="stack" id="main"><p class="muted">Finding your game&hellip;</p></main>
+  <details class="hidden" id="jukebox" style="margin-top:14px"></details>
   <p class="flash" id="flash" role="status"></p>
 </div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
@@ -107,6 +108,7 @@
 <script src="/qm.js"></script>
 <script src="/icons.js"></script>
 <script src="/nextbar.js"></script>
+<script src="/juke.js"></script>
 <script src="/ttt.js"></script>
 <script>
 (function () {
@@ -196,8 +198,10 @@
     act({ action: "music", skip: true }).then(function (r) { if (r && r.ok) flash("A different tune is on its way."); });
   });
 
+  var jukePanel = QMJuke.panel(el("jukebox"), function () { return session || {}; });
   function render(next) {
     state = next;
+    jukePanel.draw(state.juke && { lobby: 1, roundend: 1, final: 1 }[state.stage] ? state.juke : null);
     if (state.music) {
       el("musicrow").classList.remove("hidden");
       el("btn-music").setAttribute("aria-pressed", state.music.on ? "true" : "false");

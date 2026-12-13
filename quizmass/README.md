@@ -437,6 +437,34 @@ A browser cannot play a MIDI file by itself, so `public/muzak.js` reads the
 files and plays the notes on a small band made in the browser: electric
 piano, bass, vibraphone, flute, guitar, celesta, marimba, strings and drums.
 
+## The jukebox
+
+In the lobby and between rounds, the telly's players card has a **Jukebox**:
+one queue for the room, played on the telly. It is there so the telly can be
+left on over Christmas with everyone choosing the music.
+
+- **Adding.** Every phone in the game, and the host remote, has a *Jukebox*
+  line above the lobby. Open it and either search Spotify (songs and
+  playlists) or paste a YouTube link to a video or a playlist. A YouTube
+  playlist adds its first fifteen videos.
+- **Spotify searches go through the telly**, because that is the browser
+  connected to Spotify: a phone's search is handed to the telly, and what it
+  finds is handed back to that phone. With no Spotify on the telly, the
+  jukebox takes YouTube links only.
+- **Playing.** Spotify songs, albums and playlists play through the same
+  Premium account as the song clips. YouTube clips play in a small frame on
+  the card, picture and all. When one ends the next starts.
+- **Controls.** Anyone can pause, play or skip, from a phone or on the telly.
+  You can remove what you added; the host can remove anything.
+- **During a round** the jukebox goes quiet and leaves the phones, and it
+  carries on from the same place at the next break. The built-in background
+  tunes stand aside while it is playing.
+- **Leaving it on.** A game stays open for as long as its telly page is open,
+  and that page calls the site every few minutes so a free Render service
+  does not fall asleep. A restart of the site (a new deploy, say) still ends
+  the game and empties the queue.
+- A game played on phones alone (QuizzBot-Tom with no telly) has no jukebox.
+
 ## Tips and tricks
 
 *How to play* on the home page opens `/tips`: short tips on signing in,
@@ -776,6 +804,7 @@ public/muzak.js      the background music player: reads the MIDI files and plays
 public/music/        the background tunes, as MIDI files, and tracks.json listing them
 tools/make-music.js  writes the background tunes
 public/famous.js     famous people to suggest, and the Wikipedia photo lookup
+public/juke.js       the jukebox panel on phones and the host remote
 public/icons.js      the icons: one for each kind of round, subject and main button
 public/tips.html     how to play: tips and tricks
 public/tips.js       the tips themselves, also shown in the lobby and on waiting phones

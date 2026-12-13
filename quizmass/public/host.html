@@ -45,6 +45,11 @@
   .joinqr { width: clamp(130px, 13vw, 190px); aspect-ratio: 1; border-radius: 16px; background: var(--cream); padding: 7px; display: block; flex: none; }
   .joinrow .bigpin { font-size: clamp(3rem, 7.6vw, 5.4rem); }
   .joinurl { font-weight: 800; font-size: clamp(1.3rem, 3.2vw, 2rem); word-break: break-all; color: var(--bulb); }
+  .jukecard { margin-top: 16px; padding-top: 14px; border-top: 2px dashed var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .jukecard .t { font-family: var(--font-display); font-size: 1.25rem; overflow-wrap: anywhere; }
+  .jukeplaying { display: flex; gap: 14px; align-items: center; }
+  .jukecard .vframe.jukeframe { width: 240px; max-width: 42%; flex: 0 0 240px; margin: 0; align-self: flex-start; }
+  .jukecard #juke-hint.bad { color: var(--bad, #ff9a8a); }
   .playerwall { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; min-height: 48px; }
   .who {
     display: inline-flex; align-items: center; gap: 9px; padding: 8px 15px;
@@ -883,6 +888,24 @@
           <span id="pretend-note">Trying it out by yourself?</span>
           <button class="linkbtn" id="btn-pretend" type="button">Add pretend players</button>
         </p>
+        <div class="jukecard hidden" id="jukebox">
+          <div class="spread" style="align-items:center">
+            <p class="eyebrow">Jukebox</p>
+            <div class="row" style="gap:8px">
+              <button class="btn-ghost small" id="juke-pause" type="button">Pause</button>
+              <button class="btn-ghost small" id="juke-skip" type="button">Skip</button>
+            </div>
+          </div>
+          <div class="jukeplaying">
+            <div class="vframe jukeframe hidden" id="juke-frame"><div class="vplayer" id="juke-player"></div></div>
+            <div style="min-width:0;flex:1">
+              <p class="t" id="juke-title">Nothing playing</p>
+              <p class="muted small" id="juke-by"></p>
+              <p class="muted small" id="juke-next"></p>
+            </div>
+          </div>
+          <p class="muted small" id="juke-hint"></p>
+        </div>
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
@@ -1098,6 +1121,7 @@
 <script src="/bulbs.js"></script>
 <script src="/spotify.js"></script>
 <script src="/youtube.js"></script>
+<script src="/juke.js"></script>
 <script src="/tiktok.js"></script>
 <script src="/ttt.js"></script>
 <script src="/sfx.js"></script>
@@ -1227,6 +1251,7 @@
     heard = hearing(state);
     noises(before, heard);
     music(state);
+    jukebox(state);
 
     if (state.stage === "lobby") renderLobby();
     else if (state.stage === "ready") renderReady();
@@ -1348,9 +1373,127 @@
     el("musicbox").classList.toggle("off", !on);
     el("btn-music").setAttribute("aria-pressed", on ? "true" : "false");
     el("btn-music").title = on ? "Background music is on. Click to turn it off." : "Background music is off. Click to turn it on.";
-    QMMuzak.set(on, musicLevel(st));
+    // The jukebox has the floor whenever it is playing.
+    QMMuzak.set(on && !jukeSounding(st), musicLevel(st));
   }
+  /* ---------- the jukebox: the room's queue, played here ---------- */
+  var BREAK = { lobby: 1, roundend: 1, final: 1 };
+  var jk = { id: null, item: null, on: false, begun: false, seen: false, at: null, stuck: null, asked: {}, track: "", hello: "", yt: null };
+  function jukeSounding(st) { return !!(st.juke && st.juke.now && !st.juke.paused && BREAK[st.stage]); }
+  function jukeSend(body) { body.action = "juke"; return act(body); }
+  function jukeTube() {
+    if (jk.yt) return jk.yt;
+    jk.yt = QMYouTube.player(el("juke-player"), function (what, detail) {
+      if (!jk.item || jk.item.kind !== "youtube") return;
+      if (what === "playing") { jk.seen = true; jukeUnstick(); }
+      if (what === "ended" && jk.on) jukeSend({ op: "ended", id: jk.id });
+      if (what === "error") jukeSend({ op: "failed", id: jk.id, message: "“" + jk.item.title + "” would not play: " + detail });
+    });
+    return jk.yt;
+  }
+  function jukeUnstick() { clearTimeout(jk.stuck); jk.stuck = null; el("juke-hint").classList.remove("bad"); }
+  // Browsers only let a page make sound after a click on it.
+  function jukeWatch(item) {
+    clearTimeout(jk.stuck);
+    jk.stuck = setTimeout(function () {
+      if (jk.id !== item.id || jk.seen || !jk.on) return;
+      jk.begun = false; jk.on = false;
+      el("juke-hint").classList.add("bad");
+      el("juke-hint").textContent = "The jukebox is waiting: click once anywhere on this screen so it may play.";
+    }, 12000);
+  }
+  document.addEventListener("click", function () {
+    if (state && jk.item && !jk.begun && el("juke-hint").classList.contains("bad")) { QMSpotify.touch(); jukebox(state); }
+  });
+  function jukeStart(item) {
+    jk.begun = true; jk.on = true; jk.seen = false;
+    jukeWatch(item);
+    el("juke-frame").classList.toggle("hidden", item.kind !== "youtube");
+    if (item.kind === "youtube") return jukeTube().playAll(item.ref);
+    QMSpotify.playWhole(item.ref, jk.at).catch(function (e) {
+      if (jk.id === item.id) jukeSend({ op: "failed", id: item.id, message: "“" + item.title + "” would not play: " + e.message });
+    });
+  }
+  function jukeHush() {
+    jk.on = false;
+    clearTimeout(jk.stuck);
+    if (jk.item.kind === "youtube") return jukeTube().hold();
+    QMSpotify.current().then(function (s) {
+      var t = s && s.track_window && s.track_window.current_track;
+      if (t && jk.seen) jk.at = { position: s.position, track: t.uri };
+      QMSpotify.hush();
+    });
+  }
+  function jukeCarryOn() {
+    jk.on = true;
+    if (jk.item.kind === "youtube") return jukeTube().carryOn();
+    // A round may have used Spotify in between, so ask for the song again
+    // from where it was, rather than just pressing play.
+    jukeWatch(jk.item);
+    jk.seen = false;
+    QMSpotify.playWhole(jk.item.ref, jk.at).catch(function () {});
+  }
+  function jukeDrop() {
+    if (jk.item && jk.begun) { if (jk.item.kind === "youtube") jukeTube().stop(); else QMSpotify.hush(); }
+    clearTimeout(jk.stuck);
+    jk.id = null; jk.item = null; jk.on = false; jk.begun = false; jk.seen = false; jk.at = null; jk.track = "";
+    el("juke-frame").classList.add("hidden");
+  }
+  // Has the Spotify song finished, and which song has a playlist reached?
+  setInterval(function () {
+    if (!jk.item || jk.item.kind !== "spotify" || !jk.on) return;
+    var id = jk.id;
+    QMSpotify.current().then(function (s) {
+      if (!s || jk.id !== id || !jk.on) return;
+      var t = s.track_window && s.track_window.current_track;
+      if (!s.paused && s.position > 0) { jk.seen = true; jukeUnstick(); }
+      if (jk.seen && s.paused && s.position === 0) { jk.on = false; jukeSend({ op: "ended", id: id }); return; }
+      if (t && !/^spotify:track:/.test(jk.item.ref) && jk.track !== t.uri) {
+        jk.track = t.uri;
+        jukeSend({ op: "track", id: id, title: t.name, by: (t.artists || []).map(function (a) { return a.name; }).join(", ") });
+      }
+    });
+  }, 1500);
+  function jukebox(st) {
+    var j = st.juke;
+    el("jukebox").classList.toggle("hidden", !j);
+    if (!j) return jukeDrop();
+    // Tell the game whether this telly can search and play Spotify.
+    var ready = QMSpotify.ready();
+    if (j.spotify !== ready && jk.hello !== st.pin + ready) { jk.hello = st.pin + ready; jukeSend({ op: "hello", spotify: ready }); }
+    // Searches from the phones are done here, where Spotify is connected.
+    (j.asks || []).forEach(function (a) {
+      if (jk.asked[a.id]) return;
+      jk.asked[a.id] = true;
+      QMSpotify.find(a.text).then(function (items) { jukeSend({ op: "found", ask: a.id, items: items }); },
+        function (e) { jukeSend({ op: "found", ask: a.id, items: [], error: e.message }); });
+    });
+    var now = j.now;
+    if (!now || now.id !== jk.id) {
+      jukeDrop();
+      if (now) { jk.id = now.id; jk.item = now; el("juke-hint").classList.remove("bad"); }
+    }
+    var may = jukeSounding(st);
+    if (may && !jk.begun) jukeStart(now);
+    else if (may && !jk.on) jukeCarryOn();
+    else if (!may && jk.on) jukeHush();
+    el("juke-title").textContent = now ? QMJuke.titleOf(now) + (j.paused ? " (paused)" : "") : "Nothing playing";
+    el("juke-by").textContent = now ? QMJuke.byOf(now) : "";
+    el("juke-next").textContent = j.queue.length ? "Up next: " + j.queue.slice(0, 3).map(function (q) { return q.title; }).join(" · ") + (j.queue.length + j.more > 3 ? " and " + (j.queue.length + j.more - 3) + " more" : "") : "";
+    el("juke-pause").textContent = j.paused ? "Play" : "Pause";
+    el("juke-pause").disabled = el("juke-skip").disabled = !now;
+    if (!el("juke-hint").classList.contains("bad")) {
+      el("juke-hint").textContent = j.note || (now ? "" : "Add songs from your phone: open the game and tap Jukebox. " +
+        (ready ? "Search Spotify or paste a YouTube link." : "Paste a YouTube link or playlist."));
+    }
+  }
+  el("juke-pause").addEventListener("click", function () { if (state && state.juke) jukeSend({ op: "pause", on: !state.juke.paused }); });
+  el("juke-skip").addEventListener("click", function () { jukeSend({ op: "skip" }); });
+  // A free site falls asleep when nobody calls it; a telly left on keeps it up.
+  setInterval(function () { if (session && session.pin && source) fetch("/healthz").catch(function () {}); }, 4 * 60 * 1000);
+
   function musicOff() {
+    jukeDrop();
     musicPin = "";
     QMMuzak.set(false);
     el("musicbox").classList.add("hidden");

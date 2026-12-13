@@ -241,3 +241,21 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 .pinform .field { display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .pinform input { font-size: 1.5rem; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
 .pinform input::placeholder { letter-spacing: 0; font-size: 1rem; }
+
+/* ---- the jukebox panel on a phone ---- */
+details.juke { border: 2px solid var(--line); border-radius: 16px; background: var(--panel); text-align: left; }
+details.juke > summary { padding: 12px 16px; font-weight: 700; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-space: normal; }
+.juke .jukebody { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+.juke .jukenow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.juke .jn { flex: 1 1 180px; min-width: 0; }
+.juke .t { font-weight: 700; overflow-wrap: anywhere; }
+.juke .jukebtns { display: flex; gap: 8px; }
+.juke .jukebtns .btn, .juke .jukelist .btn { min-height: 42px; padding: 0 14px; font-size: .92rem; }
+.juke .jukeform { display: flex; gap: 8px; }
+.juke .jukeform input { flex: 1 1 auto; min-width: 0; }
+.juke .jukeform .btn { min-height: 46px; padding: 0 16px; }
+.juke .jukelist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.juke .jukelist li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.juke .jukelist .jl { min-width: 0; flex: 1 1 auto; }
+.juke .savestate { min-height: 1.2em; }
