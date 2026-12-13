@@ -128,6 +128,9 @@ const REVEAL_TOP = 1000, REVEAL_FLOOR = 300;
 // Timeline: a card that lands is worth this much more for every card already
 // on your line, because the gaps it has to fit keep getting smaller.
 const LINE_BONUS = 100, LINE_BONUS_MAX = 500;
+// A timeline round played as a card game: one player's turn at a time, the
+// rest call it right or wrong, and the first to this many cards wins.
+const CARDS = { target: 5, targets: [3, 5, 7], callMs: 10000, call: 150, win: 1000 };
 const TEAM_NAMES = { a: 'Holly', b: 'Ivy' };
 const SURVEY_SCALE = 10;        // a board's points, times this, for each of the winning team
 const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and crosses
@@ -656,7 +659,12 @@ function tidyBank(input) {
       if (image) question.image = image;
       questions.push(question);
     }
-    rounds.push({ id, name, kind, topic, questions });
+    const made = { id, name, kind, topic, questions };
+    if (kind === 'timeline' && raw.cards === true) {
+      made.cards = true;
+      made.target = CARDS.targets.includes(Number(raw.target)) ? Number(raw.target) : CARDS.target;
+    }
+    rounds.push(made);
   }
   return { bank: { rounds } };
 }
@@ -715,9 +723,10 @@ function santaRound() {
 function roundsFor(type, personId) {
   const own = bankOf(personId).rounds
     .filter((r) => r.questions.length && suits(type, r, true))
-    .map((r) => ({ id: r.id, name: r.name, kind: r.kind, topic: r.topic, own: true,
-      blurb: r.questions.length === 1 ? 'One question of your own.' : r.questions.length + ' questions of your own.',
-      questions: JSON.parse(JSON.stringify(r.questions)) }));
+    .map((r) => Object.assign({ id: r.id, name: r.name, kind: r.kind, topic: r.topic, own: true,
+      blurb: r.cards ? r.questions.length + ' cards of your own, played as a card game.'
+        : r.questions.length === 1 ? 'One question of your own.' : r.questions.length + ' questions of your own.',
+      questions: JSON.parse(JSON.stringify(r.questions)) }, r.cards ? { cards: true, target: r.target || CARDS.target } : {}));
   const builtIn = QUIZ.rounds.filter((r) => suits(type, r, false))
     .map((r) => Object.assign({}, r, { quote: QUOTE_ROUNDS.includes(r.id) }));
   const guess = type === 'christmas' ? santaRound() : null;
@@ -1272,7 +1281,7 @@ function tomConfig(person, body) {
   const type = GAME_TYPES.some((t) => t.id === body.type && t.id !== 'own') ? body.type : 'christmas';
   const pace = PACES[body.pace] ? body.pace : 'normal';
   const kinds = phones ? TOM.phones : TOM.telly.concat(body.spotify === true ? TOM.spotify : []);
-  const rounds = roundsFor(type, TOM.id).filter((r) => kinds.includes(r.kind) && !r.own);
+  const rounds = roundsFor(type, TOM.id).filter((r) => kinds.includes(r.kind) && !r.own && !r.cards);
   if (!rounds.length) return { error: 'QuizzBot-Tom has no rounds of that kind to run.' };
   const count = TOM.roundChoices.includes(Number(body.rounds)) ? Number(body.rounds) : TOM.rounds;
   return { config: {
@@ -1440,7 +1449,10 @@ function dealQuestions(round, now) {
 }
 function dealRound(game, index) {
   const round = game.rounds[index];
-  if (!DEAL.on || !round || round.own || NOT_DEALT.includes(round.kind)) return;
+  if (!DEAL.on || !round) return;
+  // A card game plays its whole deck, in a new order every time.
+  if (round.cards) { game.rounds[index] = Object.assign({}, round, { questions: shuffled(round.questions) }); return; }
+  if (round.own || NOT_DEALT.includes(round.kind)) return;
   if (!game.fullRounds) game.fullRounds = new Map();
   if (!game.fullRounds.has(round.id)) game.fullRounds.set(round.id, round.questions);
   const full = Object.assign({}, round, { questions: game.fullRounds.get(round.id) });
@@ -1593,7 +1605,7 @@ function hostView(game) {
     rounds: game.rounds.map((r, i) => ({
       index: i, id: r.id, name: r.name, kind: r.kind, topic: r.topic, blurb: r.blurb, own: !!r.own,
       questions: (game.fullRounds && game.fullRounds.get(r.id) || r.questions).length, played: game.playedRounds.includes(r.id),
-      canPenalty: PENALTY.kinds.includes(r.kind)
+      canPenalty: PENALTY.kinds.includes(r.kind), cards: !!r.cards
     })),
     penaltyNext: !!game.penaltyNext,
     penaltyPoints: PENALTY.points,
@@ -1607,7 +1619,7 @@ function hostView(game) {
   if (game.warm) view.grid = gridView(game, null);
   if (round) {
     view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
-      firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
+      firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind), cards: !!round.cards };
     if (!game.warm) {
       view.round.penalty = game.roundPenalty ? PENALTY.points : 0;
       view.round.doubled = [...(game.doubled || [])].map((t) => game.players.get(t)).filter(Boolean).map((pl) => pl.name);
@@ -1651,6 +1663,10 @@ function hostView(game) {
     if (round.kind === 'timeline') {
       view.line = { anchor: game.anchor, players: linesView(game, game.stage === 'reveal') };
       if (game.stage === 'reveal') { view.line.year = question.year; view.answerText = String(question.year); }
+      if (round.cards && game.cg) {
+        view.cards = cardsView(game, null);
+        if (game.stage === 'question' && game.cg.phase === 'call') { view.deadline = game.cg.callAt + CARDS.callMs; view.limitMs = CARDS.callMs; }
+      }
     }
     if (game.stage === 'reveal') {
       view.note = question.note || '';
@@ -1718,9 +1734,184 @@ function linesView(game, revealed) {
   return leaderboard(game).map((p) => {
     const playerToken = [...game.players.keys()].find((t) => game.players.get(t).id === p.id);
     const placed = revealed && game.placed ? game.placed.get(playerToken) : null;
-    return { id: p.id, name: p.name, years: lineOf(game, playerToken).slice(), at: placed && placed.ok ? placed.slot : null,
+    const row = { id: p.id, name: p.name, years: lineOf(game, playerToken).slice(), at: placed && placed.ok ? placed.slot : null,
       ok: revealed ? (placed ? placed.ok : null) : undefined };
+    const cg = (currentRound(game) || {}).cards ? game.cg : null;
+    if (cg) {
+      row.turn = playerToken === cg.holder;
+      row.cards = row.years.length - 1;
+      // Put down but not yet turned over: everyone can see where it went.
+      if (row.turn && !revealed && cg.phase === 'call') row.pending = cg.slot;
+      if (cg.winners && cg.winners.includes(playerToken)) row.won = true;
+    }
+    return row;
   });
+}
+
+/* The card game. A timeline round with cards: true is played in turns. The
+ * card on the telly is one player's to place on their own line. Once it is
+ * down, everyone else calls it right or wrong before the year is shown. A
+ * card in the right gap is won and kept; the first player to the target
+ * number of cards wins the round, or whoever has most when the deck is out. */
+function cardsTarget(game, round) {
+  const wanted = CARDS.targets.includes(round.target) ? round.target : CARDS.target;
+  const each = Math.floor(round.questions.length / Math.max(1, game.players.size));
+  return Math.max(2, Math.min(wanted, each - 1));
+}
+function cardsHand(game, playerToken) {
+  const cg = game.cg;
+  if (!cg.hands.has(playerToken)) cg.hands.set(playerToken, []);
+  return cg.hands.get(playerToken);
+}
+function cardsTurn(game, round) {
+  if (game.questionIndex === 0 || !game.cg) {
+    game.cg = { order: DEAL.on ? shuffled([...game.players.keys()]) : [...game.players.keys()], holder: null,
+      target: cardsTarget(game, round), hands: new Map(), winners: null, ranOut: false };
+  }
+  const cg = game.cg;
+  const was = cg.order;
+  const at = was.indexOf(cg.holder);
+  cg.order = was.filter((t) => game.players.has(t));
+  for (const t of game.players.keys()) if (!cg.order.includes(t)) cg.order.push(t);
+  let next = cg.order.length ? cg.order[0] : null;
+  if (cg.holder !== null && at >= 0) {
+    // Whoever comes after the last player and is still here.
+    for (let k = 1; k <= was.length; k++) {
+      const t = was[(at + k) % was.length];
+      if (cg.order.includes(t)) { next = t; break; }
+    }
+  }
+  cg.holder = next;
+  cg.phase = 'place';
+  cg.calls = new Map();
+  cg.callAt = 0;
+  cg.slot = null;
+  cg.ok = null;
+}
+function cardsAnswer(game, playerToken, body) {
+  const cg = game.cg, question = currentQuestion(game);
+  if (!cg || !question) return { error: 'Not taking answers right now.' };
+  if (playerToken !== cg.holder) return { error: 'It is ' + possessive(nameOf(game, cg.holder) || 'someone else') + ' turn.' };
+  if (cg.phase !== 'place' || game.answers.has(playerToken)) return { error: 'You have already put it down.' };
+  const choice = Number(body.choice);
+  if (!Number.isInteger(choice) || choice < 0 || choice > lineOf(game, playerToken).length) return { error: 'That is not a gap on your line.' };
+  const at = Date.now();
+  if (at > game.askedAt + game.limitMs + 1500) return { error: 'Time is up.' };
+  game.answers.set(playerToken, { choice, at });
+  clearTimer(game);
+  cg.slot = choice;
+  if (game.players.size < 2) {
+    game.timer = setTimeout(() => revealAnswer(game), 350);
+  } else {
+    cg.phase = 'call';
+    cg.callAt = at;
+    game.timer = setTimeout(() => revealAnswer(game), CARDS.callMs + 400);
+  }
+  broadcast(game);
+  return { ok: true, choice };
+}
+function cardsCall(game, playerToken, body) {
+  const cg = game.cg, round = currentRound(game);
+  if (game.stage !== 'question' || !round || !round.cards || !cg || cg.phase !== 'call') return { error: 'There is nothing to call just now.' };
+  if (!game.players.has(playerToken)) return { error: 'Not in this game.' };
+  if (playerToken === cg.holder) return { error: 'It is your own card.' };
+  if (cg.calls.has(playerToken)) return { error: 'You have already called it.' };
+  if (typeof body.right !== 'boolean') return { error: 'Right or wrong?' };
+  cg.calls.set(playerToken, body.right);
+  if (cg.calls.size >= game.players.size - 1) {
+    clearTimer(game);
+    game.timer = setTimeout(() => revealAnswer(game), 350);
+  }
+  broadcast(game);
+  return { ok: true };
+}
+function cardsReveal(game, question) {
+  const cg = game.cg, round = currentRound(game);
+  const holder = game.players.get(cg.holder);
+  const answer = game.answers.get(cg.holder);
+  let ok = false;
+  if (holder && answer) {
+    const line = lineOf(game, cg.holder);
+    ok = fitsLine(line, answer.choice, question.year);
+    game.placed.set(cg.holder, { slot: answer.choice, ok });
+    if (ok) {
+      const elapsed = Math.max(0, answer.at - game.askedAt);
+      const remaining = Math.max(0, 1 - elapsed / game.limitMs);
+      const bonus = Math.min(LINE_BONUS_MAX, LINE_BONUS * (line.length - 1));
+      const points = BASE_POINTS + Math.round(SPEED_POINTS * remaining) + bonus;
+      line.splice(answer.choice, 0, question.year);
+      const hand = cardsHand(game, cg.holder);
+      hand.push({ year: question.year, text: question.q });
+      hand.sort((a, b) => a.year - b.year);
+      holder.score += points;
+      holder.streak += 1;
+      holder.last = { correct: true, points, streak: holder.streak, cards: line.length - 1, turn: true };
+    } else {
+      holder.streak = 0;
+      holder.last = { correct: false, points: 0, streak: 0, turn: true };
+    }
+  } else if (holder) {
+    holder.streak = 0;
+    holder.last = { correct: false, points: 0, streak: 0, missed: true, turn: true };
+  }
+  cg.ok = ok;
+  // Everyone else: a small prize for calling it, and no harm in being wrong.
+  for (const [playerToken, player] of game.players) {
+    if (playerToken === cg.holder) continue;
+    const called = cg.calls.has(playerToken) ? cg.calls.get(playerToken) : null;
+    const right = !!answer && called !== null && called === ok;
+    if (right) player.score += CARDS.call;
+    player.last = { correct: right, points: right ? CARDS.call : 0, streak: player.streak, called, missed: called === null };
+  }
+  const count = (t) => lineOf(game, t).length - 1;
+  if (holder && ok && count(cg.holder) >= cg.target) {
+    cg.winners = [cg.holder];
+  } else if (game.questionIndex + 1 >= round.questions.length) {
+    // Out of cards: whoever has most, and a tie is shared.
+    const most = Math.max(0, ...[...game.players.keys()].map(count));
+    cg.winners = most > 0 ? [...game.players.keys()].filter((t) => count(t) === most) : [];
+    cg.ranOut = true;
+  }
+  for (const t of cg.winners || []) {
+    const player = game.players.get(t);
+    if (!player) continue;
+    player.score += CARDS.win;
+    player.last.points += CARDS.win;
+    player.last.won = true;
+  }
+  cg.phase = 'done';
+  settle(game);
+  game.stage = 'reveal';
+  autoNext(game);
+  broadcast(game);
+}
+function cardsView(game, playerToken) {
+  const cg = game.cg;
+  const holder = game.players.get(cg.holder);
+  const revealed = game.stage === 'reveal';
+  const view = {
+    target: cg.target, phase: revealed ? 'done' : cg.phase,
+    turn: holder ? { id: holder.id, name: holder.name } : null,
+    called: cg.calls.size, callers: Math.max(0, game.players.size - (holder ? 1 : 0)),
+    winners: revealed && cg.winners ? cg.winners.map((t) => nameOf(game, t)).filter(Boolean) : null,
+    ranOut: revealed && !!cg.ranOut
+  };
+  if (cg.phase === 'call' && !revealed && holder) {
+    // Where it went on their line, for everyone calling it.
+    view.their = { years: lineOf(game, cg.holder).slice(), slot: cg.slot };
+  }
+  if (revealed) {
+    view.ok = !!cg.ok;
+    view.placed = game.answers.has(cg.holder);
+    view.said = { right: [...cg.calls.values()].filter((v) => v === true).length, wrong: [...cg.calls.values()].filter((v) => v === false).length };
+  }
+  if (playerToken) {
+    view.yourTurn = playerToken === cg.holder;
+    view.youCalled = cg.calls.has(playerToken) ? cg.calls.get(playerToken) : null;
+    view.hand = cardsHand(game, playerToken).slice();
+    view.youWon = !!(revealed && cg.winners && cg.winners.includes(playerToken));
+  }
+  return view;
 }
 
 /* ------------------------------------------------------------------ *
@@ -2168,7 +2359,8 @@ function playerView(game, playerToken) {
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
   if (game.warm) view.grid = gridView(game, playerToken);
   if (round) {
-    view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
+    view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind),
+      cards: !!round.cards };
     if (!game.warm) view.round.penalty = game.roundPenalty ? PENALTY.points : 0;
     // The noughts and crosses quiz has no last question: it runs until someone wins.
     view.progress = game.warm ? { n: game.warm.count + (game.stage === 'ready' ? 1 : 0), total: 0 }
@@ -2193,6 +2385,13 @@ function playerView(game, playerToken) {
     if (timeline) view.line = { anchor: game.anchor, years: lineOf(game, playerToken).slice() };
     view.deadline = game.limitMs ? game.askedAt + game.limitMs : null;
     view.limitMs = game.limitMs;
+    const cards = timeline && round.cards && game.cg ? cardsView(game, playerToken) : null;
+    if (cards) {
+      view.cards = cards;
+      // Only the player whose turn it is has gaps to tap.
+      if (!cards.yourTurn) view.optionCount = 0;
+      if (game.stage === 'question' && game.cg.phase === 'call') { view.deadline = game.cg.callAt + CARDS.callMs; view.limitMs = CARDS.callMs; }
+    }
     const mineAnswer = game.answers.get(playerToken);
     view.yourChoice = mineAnswer ? mineAnswer.choice : null;
     // With no telly, the phone is where the question is read.
@@ -2218,7 +2417,7 @@ function playerView(game, playerToken) {
       view.line.year = question.year;
       view.line.text = question.q;
       view.line.at = placed && placed.ok ? placed.slot : null;
-      view.correct = !!(placed && placed.ok);
+      view.correct = cards && !cards.yourTurn ? !!(me && me.last && me.last.correct) : !!(placed && placed.ok);
     } else if (game.stage === 'reveal') {
       if (BUZZED.includes(round.kind)) {
         // Said out loud and up on the telly by now, so the phone may know.
@@ -2422,7 +2621,7 @@ function dropPlayer(game, playerToken) {
 // Where the game has got to. A pretend player thinks once about each.
 function momentOf(game) {
   return [game.roundIndex, game.warm ? 'w' + game.warm.count : '', game.questionIndex, game.stage, game.party ? game.party.phase || '' : '',
-    game.buzzed ? 'buzzed' : '', game.lockedOut.size, game.intro ? game.intro.step : '', game.sv ? game.sv.phase : ''].join(':');
+    game.buzzed ? 'buzzed' : '', game.lockedOut.size, game.intro ? game.intro.step : '', game.sv ? game.sv.phase : '', game.cg ? game.cg.phase || '' : ''].join(':');
 }
 // What one pretend player does about the question in front of it, if anything.
 function pretendMove(game, playerToken, index) {
@@ -2439,6 +2638,16 @@ function pretendMove(game, playerToken, index) {
     return Math.random() < 0.5 ? { action: 'buzz' } : null;
   }
   if (game.answers.has(playerToken)) return null;
+  if (kind === 'timeline' && round.cards) {
+    const cg = game.cg;
+    if (!cg) return null;
+    if (cg.phase === 'call') {
+      if (playerToken === cg.holder || cg.calls.has(playerToken)) return null;
+      const ok = fitsLine(lineOf(game, cg.holder), cg.slot, question.year);
+      return { action: 'call', right: Math.random() < PRETEND_RIGHT ? ok : !ok };
+    }
+    if (cg.phase !== 'place' || playerToken !== cg.holder) return null;
+  }
   if (kind === 'timeline') {
     const line = lineOf(game, playerToken);
     const fits = line.map((y, i) => i).concat(line.length).filter((slot) => fitsLine(line, slot, question.year));
@@ -2981,6 +3190,8 @@ function askQuestion(game) {
     game.lines = new Map();
     game.anchor = anchorFor(round);
   }
+  if (round.kind === 'timeline' && round.cards) cardsTurn(game, round);
+  else game.cg = null;
   game.askedAt = Date.now();
   game.before = new Map([...game.players].map(([t, pl]) => [t, pl.score]));
   if (game.warm) game.warm.count += 1;
@@ -3106,6 +3317,7 @@ function revealAnswer(game) {
   // A board put away early: nobody takes the points.
   if (kind === 'survey') return surveyDone(game, null);
   if (PARTY.includes(kind)) return partyReveal(game, kind, question);
+  if (kind === 'timeline' && currentRound(game).cards && game.cg) return cardsReveal(game, question);
   if (BUZZED.includes(kind)) {
     // Whoever the host said was right takes the lot. A wrong answer only
     // costs you your streak and the rest of that question.
@@ -3202,7 +3414,9 @@ function nextQuestion(game) {
     game.warm.pick = null;
     if (game.questionIndex + 1 >= round.questions.length) { round.questions = gridQuestions(); game.questionIndex = -1; }
   }
-  if (game.questionIndex + 1 >= round.questions.length) {
+  // A card game is over as soon as somebody has enough cards.
+  const won = !!(round.cards && game.cg && game.cg.winners);
+  if (won || game.questionIndex + 1 >= round.questions.length) {
     clearTimer(game);
     if (!game.playedRounds.includes(round.id)) game.playedRounds.push(round.id);
     closeRound(game, round);
@@ -3457,6 +3671,7 @@ function playerAction(game, playerToken, body) {
     return { ok: true };
   }
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
+  if (body.action === 'call') return cardsCall(game, playerToken, body);
   if (body.action === 'lie') return playerLie(game, playerToken, body);
   if (body.action === 'stake') return playerStake(game, playerToken, body);
   return playerAnswer(game, playerToken, body);
@@ -3482,6 +3697,7 @@ function playerAnswer(game, playerToken, body) {
   if (HOSTED.includes((currentRound(game) || {}).kind)) return { error: 'This one is said out loud.' };
   const partyKind = (currentRound(game) || {}).kind;
   if (PARTY.includes(partyKind)) return partyAnswer(game, playerToken, body, partyKind);
+  if (partyKind === 'timeline' && currentRound(game).cards) return cardsAnswer(game, playerToken, body);
   if (game.answers.has(playerToken)) return { error: 'You have already answered.' };
   const question = currentQuestion(game);
   const choice = Number(body.choice);
@@ -4331,4 +4547,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

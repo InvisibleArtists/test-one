@@ -123,6 +123,17 @@
   .lrow.none .mk { color: var(--muted); }
   .lchips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
   .lchip { padding: 2px 9px; border-radius: 999px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); font-weight: 800; font-size: clamp(.85rem, 1.25vw, 1.1rem); }
+  .lrow.turn { border-color: var(--bulb); box-shadow: 0 0 0 2px rgba(255, 215, 122, .35); }
+  .lrow.turn .nm { color: var(--bulb); }
+  .lrow.won { border-color: var(--bulb); background: rgba(255, 215, 122, .14); }
+  .lchip.gap { border-style: dashed; border-color: var(--cream); background: var(--bulb); color: #1a0d08; padding: 2px 12px; }
+  /* A long line is packed tighter, so that it stays on one row. */
+  .lrow.long .lchips { gap: 4px; }
+  .lrow.long .lchip { padding: 1px 6px; font-size: clamp(.8rem, 1.05vw, .95rem); }
+  /* The card game says more when the year goes up, so the card itself is set smaller. */
+  .screen.cardreveal .qtext { font-size: clamp(1.3rem, 2.8vw, 2.1rem); }
+  .screen.cardreveal .bigans { font-size: clamp(1.6rem, 3.8vw, 2.8rem); }
+  .firstline.cardline { color: var(--cream); font-size: clamp(1.05rem, 1.9vw, 1.5rem); }
   .lchip.new { background: var(--holly); border-color: var(--holly-hi); color: var(--cream); box-shadow: 0 0 14px rgba(134, 207, 160, .6); animation: pop .35s ease; }
 
   /* A question with a picture or a video: the answers stand beside it, so
@@ -697,6 +708,10 @@
           <div class="field" style="flex:1 1 100%">
             <label>What it is about</label>
             <div class="chips" id="topic-choices" role="radiogroup" aria-label="Subject of the round"></div>
+          </div>
+          <div class="field hidden" id="cards-field" style="flex:1 1 100%">
+            <label class="penaltyswitch" style="margin:0"><input id="chk-cards" type="checkbox"><span><b>Play as a card game</b>: take turns, keep each card you put in the right place, and the first to
+              <select id="cards-target" aria-label="Cards needed to win"><option value="3">3</option><option value="5" selected>5</option><option value="7">7</option></select> cards wins. Best with 20 cards or more.</span></label>
           </div>
         </div>
         <div class="qlist" id="qlist"></div>
@@ -1711,6 +1726,7 @@
       var meta = document.createElement("span"); meta.className = "meta";
       var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
         emoji: "Emojis", closest: "Type a guess", likely: "The room votes", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
+      if (r.cards) style = "Card game";
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
       if (r.own) {
@@ -1832,9 +1848,12 @@
     if (isReveal && isPhoto) clearing(q.image, revealed); else stopClearing();
     // The close-up pulls back to the whole photo once the answer is out.
     if (isPhoto && revealed) el("pimg").style.transform = "scale(1)";
-    el("firstline").classList.toggle("hidden", !firstWins && !(isLine && !revealed));
-    el("firstline").classList.toggle("won", firstWins && revealed && !!state.winner);
-    el("firstline").textContent = isLine ? "Where does it go on your line? Before, after or in between."
+    var cg = isLine ? state.cards : null;
+    el("firstline").classList.toggle("hidden", !firstWins && !(isLine && !revealed) && !cg);
+    el("firstline").classList.toggle("won", (firstWins && revealed && !!state.winner) || !!(cg && cg.winners && cg.winners.length));
+    el("firstline").classList.toggle("cardline", !!cg);
+    el("qtext").parentNode.classList.toggle("cardreveal", !!cg && revealed);
+    el("firstline").textContent = cg ? cardLine(cg, revealed) : isLine ? "Where does it go on your line? Before, after or in between."
       : !firstWins ? "" : !revealed ? (state.grid ? "First right answer takes a square. One guess each." : "First right answer wins. One guess each.")
       : state.winner ? state.winner + " got it first!" : "Nobody got it.";
     drawGridSide(revealed);
@@ -1897,7 +1916,7 @@
     if (revealed && isTune) el("tune-hint").textContent = "The answer is " + LETTERS[state.answer] + ".";
 
     el("btn-advance").textContent = state.grid && revealed ? (state.grid.pick ? "Place it for them" : "Next question") : revealed
-      ? (state.progress.n >= state.progress.total ? "Finish the round" : isLine ? "Next card" : "Next question")
+      ? (state.progress.n >= state.progress.total || (state.cards && state.cards.winners) ? "Finish the round" : isLine ? "Next card" : "Next question")
       : isBuzz ? "Nobody knows: show the answer" : isLine ? "Show the year" : "Show the answer";
     if (party) drawParty(kind, party, q, revealed);
     else { el("party").classList.add("hidden"); el("party").parentNode.classList.remove("board"); }
@@ -2059,16 +2078,44 @@
 
   // Timeline: everyone's line of years is on show. At the reveal the card
   // drops into the lines it fitted.
+  // The card game: whose turn it is, where the card went, and who has won.
+  function cardLine(cg, revealed) {
+    var who = cg.turn ? cg.turn.name : "Someone";
+    var owns = who + (/s$/i.test(who) ? "’" : "’s");
+    if (revealed) {
+      if (cg.winners && cg.winners.length) {
+        return cg.winners.join(" and ") + (cg.winners.length > 1 ? " win" : " wins") + " the round" + (cg.ranOut ? " with the most cards!" : "!");
+      }
+      if (cg.winners) return "Out of cards, and nobody won one.";
+      var calls = cg.said && (cg.said.right || cg.said.wrong) ? " " + cg.said.right + " said right, " + cg.said.wrong + " said wrong." : "";
+      return (!cg.placed ? who + " ran out of time. The card is lost." : cg.ok ? "It fits. " + who + " keeps the card." : "Not there. The card is lost.") + calls;
+    }
+    if (cg.phase === "call" && cg.their) {
+      var y = cg.their.years, s = cg.their.slot;
+      var where = s === 0 ? "before " + y[0] : s === y.length ? "after " + y[s - 1] : y[s - 1] === y[s] ? "in " + y[s] : "between " + y[s - 1] + " and " + y[s];
+      return who + " put it " + where + ". Right or wrong? Call it on your phone. " + cg.called + " of " + cg.callers + " in.";
+    }
+    return owns + " turn. Where does it go on your line? First to " + cg.target + " cards wins.";
+  }
   function drawLines(revealed) {
     var box = el("lines"), players = (state.line && state.line.players) || [];
     box.textContent = "";
     box.classList.toggle("few", players.length < 4);
     players.forEach(function (p) {
-      var row = add(box, "div", "lrow" + (!revealed ? "" : p.ok ? " hit" : p.ok === false ? " miss" : " none"), "");
+      var game = state.cards;
+      var row = add(box, "div", "lrow" + (!revealed ? "" : p.ok ? " hit" : p.ok === false ? " miss" : game ? "" : " none") +
+        (game && p.turn ? " turn" : "") + (game && p.won ? " won" : "") + (p.years.length > 4 ? " long" : ""), "");
       add(row, "span", "nm", p.name);
       var chips = add(row, "span", "lchips", "");
-      p.years.forEach(function (year, i) { add(chips, "span", "lchip tnum" + (revealed && p.at === i ? " new" : ""), String(year)); });
-      if (revealed) add(row, "span", "mk", p.ok ? "✓" : p.ok === false ? "✕" : "–");
+      p.years.forEach(function (year, i) {
+        // The card game: a card that is down but not yet turned over.
+        if (p.pending === i) add(chips, "span", "lchip gap", "?");
+        add(chips, "span", "lchip tnum" + (revealed && p.at === i ? " new" : ""), String(year));
+      });
+      if (p.pending === p.years.length) add(chips, "span", "lchip gap", "?");
+      if (game && p.won) add(row, "span", "mk", "Wins!");
+      else if (game && !(revealed && p.turn)) add(row, "span", "n tnum", p.cards + " of " + game.target);
+      else if (revealed) add(row, "span", "mk", p.ok ? "✓" : p.ok === false ? "✕" : "–");
       else add(row, "span", "n tnum", p.years.length + (p.years.length === 1 ? " card" : " cards"));
     });
   }
@@ -2453,7 +2500,9 @@
 
   function save() {
     var copy = JSON.stringify({ rounds: bank.rounds.map(function (r) {
-      return { id: r.id, name: r.name || "My round", kind: r.kind, topic: r.topic, questions: r.questions };
+      var out = { id: r.id, name: r.name || "My round", kind: r.kind, topic: r.topic, questions: r.questions };
+      if (r.kind === "timeline" && r.cards) { out.cards = true; out.target = r.target || 5; }
+      return out;
     }) });
     el("save-state").classList.remove("bad");
     el("save-state").textContent = "Saving…";
@@ -2667,6 +2716,9 @@
     var line = kind === "timeline";
     el("song-fields").classList.toggle("hidden", !(song || lyric || intro || line));
     el("year-field").classList.toggle("hidden", !line);
+    el("cards-field").classList.toggle("hidden", !line);
+    el("chk-cards").checked = line && !!current().cards;
+    el("cards-target").value = String(current().target || 5);
     el("s-stop-field").classList.toggle("hidden", !lyric);
     el("btn-s-answer").classList.toggle("hidden", !song);
     el("btn-s-test").textContent = lyric ? "Hear it" : "Hear 2 seconds";
@@ -3126,6 +3178,15 @@
     if (pick) pick.firstChild.textContent = current().name || "Untitled round";
   });
   el("round-name").addEventListener("change", function () { if (current().questions.length) save(); });
+  // A timeline round can be played in turns, as a card game.
+  function cardsChanged() {
+    var round = current();
+    round.cards = round.kind === "timeline" && el("chk-cards").checked;
+    round.target = Number(el("cards-target").value) || 5;
+    if (round.questions.length) save();
+  }
+  el("chk-cards").addEventListener("change", cardsChanged);
+  el("cards-target").addEventListener("change", cardsChanged);
   Array.prototype.forEach.call(document.querySelectorAll('input[name="round-kind"]'), function (box) {
     QMIcons.lead(box.nextElementSibling, QMIcons.KIND[box.value]);
     box.addEventListener("change", function () {

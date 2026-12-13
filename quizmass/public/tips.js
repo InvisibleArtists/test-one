@@ -63,6 +63,14 @@
       ["With Spotify", "Songs play without their name, so you have to place them by ear. Without Spotify, the name is shown on the telly."],
       ["Write your own", "Choose Timeline in the editor and give each card its year. Family events work well: holidays, house moves, first cars."]
     ] },
+    { id: "cards", icon: "timeline", title: "The card game", lead: "Timeline in turns. Win cards, and the first to five takes the round.", tips: [
+      ["Taking turns", "Each card is one player’s to place. The telly says whose turn it is, and only their phone has the gaps to tap."],
+      ["Win the card", "Put it in the right place on your line and the card is yours. It shows on your phone under Your cards."],
+      ["Call it", "Once a card is down, everyone else taps Right or Wrong before the year is shown. A good call scores 150. A bad one costs nothing."],
+      ["First to five", "The first player with five cards wins the round and 1000 points. If the deck runs out, whoever has most cards wins."],
+      ["Two decks", "The Card Game: Films needs no Spotify. The Card Game: Songs plays each record unnamed when the telly has Spotify."],
+      ["Your own deck", "In the editor, choose Timeline and tick Play as a card game. Twenty cards or more makes a good game."]
+    ] },
     { id: "party", icon: "dice", title: "Party games", lead: "Less quiz, more game. Most need no writing at all.", tips: [
       ["Emojis", "A film or a song told in little pictures on the telly. Four answers, tap the right one."],
       ["Closest wins", "Nobody knows the number, so type your best guess. The nearest scores 1000, the next 600, the next 300, and spot on adds 250."],

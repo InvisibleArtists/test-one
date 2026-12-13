@@ -536,10 +536,10 @@ function fetchBytes(urlPath, who) {
   // --- game types and pace --------------------------------------------------
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
-  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 10));
-  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 6));
+  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
+  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 7));
   check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 9));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 26));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 28));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -619,8 +619,8 @@ function fetchBytes(urlPath, who) {
 
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
-    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 7);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 11);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 8);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
     assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 9);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
@@ -671,8 +671,8 @@ function fetchBytes(urlPath, who) {
   });
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 7);
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 10);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 8);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 11);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
   const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
@@ -707,8 +707,8 @@ function fetchBytes(urlPath, who) {
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 10);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 10);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 6);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 7);
   });
   check('setup lists the five names for the answer chips', () =>
     assert.deepStrictEqual(rachelSetup.names, ['Dan', 'Sonia', 'Autumn', 'Isla', 'Rachel']));
@@ -1406,7 +1406,7 @@ function fetchBytes(urlPath, who) {
 
   // --- timeline rounds: a card with a year, slotted into your own line -------
   await (async () => {
-  const lineRounds = QUIZ.rounds.filter((r) => r.kind === 'timeline');
+  const lineRounds = QUIZ.rounds.filter((r) => r.kind === 'timeline' && !r.cards);
   const films = lineRounds.find((r) => r.id === 'timeline-christmas-films');
   check('the built-in timeline rounds are whole, and not in date order', () => {
     assert.strictEqual(lineRounds.length, 3);
@@ -1556,6 +1556,289 @@ function fetchBytes(urlPath, who) {
   telly.close(); remote.close(); phones.dan.close(); phones.sonia.close();
   })();
 
+  // --- the card game: a timeline round in turns, with cards to win ----------
+  await (async () => {
+  const deck = QUIZ.rounds.find((r) => r.id === 'cards-films');
+  check('the card games are big decks, flagged as card games, with years on every card', () => {
+    const games = QUIZ.rounds.filter((r) => r.cards);
+    assert.deepStrictEqual(games.map((r) => r.id), ['cards-songs', 'cards-films']);
+    for (const r of games) {
+      assert.strictEqual(r.kind, 'timeline');
+      assert.strictEqual(r.target, 5);
+      assert.strictEqual(r.questions.length, 40);
+      assert.strictEqual(new Set(r.questions.map((q) => q.q)).size, 40);
+      for (const q of r.questions) {
+        assert.ok(Number.isInteger(q.year) && q.year > 1900 && q.year < 2030, q.q);
+        assert.strictEqual(!!q.song, r.topic === 'music', q.q);
+      }
+    }
+  });
+  check('your own timeline round can be a card game, and only a timeline round', () => {
+    const cards = [{ q: 'We moved house', year: 2011 }, { q: 'The wedding', year: 2003 }];
+    const made = app.tidyBank({ rounds: [
+      { name: 'Us', kind: 'timeline', cards: true, target: 3, questions: cards },
+      { name: 'Us again', kind: 'timeline', cards: true, target: 4, questions: cards },
+      { name: 'Plain', kind: 'timeline', questions: cards },
+      { name: 'Quiz', kind: 'quiz', cards: true, questions: [{ q: 'Which?', a: ['A', 'B'], c: 0 }] }
+    ] }).bank.rounds;
+    assert.strictEqual(made[0].cards, true);
+    assert.strictEqual(made[0].target, 3);
+    assert.strictEqual(made[1].target, app.CARDS.target, 'an odd target falls back to five');
+    assert.strictEqual(made[2].cards, undefined);
+    assert.strictEqual(made[3].cards, undefined);
+  });
+  check('the target shrinks when the deck is too small for everyone to reach it', () => {
+    const players = (n) => ({ players: { size: n } });
+    assert.strictEqual(app.cardsTarget(players(2), deck), 5);
+    assert.strictEqual(app.cardsTarget(players(6), deck), 5);
+    assert.strictEqual(app.cardsTarget(players(4), { target: 7, questions: Array(20) }), 4);
+    assert.strictEqual(app.cardsTarget(players(6), { target: 5, questions: Array(12) }), 2);
+    assert.strictEqual(app.cardsTarget(players(3), { target: 3, questions: Array(30) }), 3);
+  });
+  check('QuizzBot-Tom leaves the card games to a host', () => {
+    const made = app.tomConfig({ id: 'dan' }, { type: 'film' });
+    assert.ok(made.config.rounds.length > 0);
+    assert.ok(made.config.rounds.every((r) => !r.cards));
+  });
+
+  const g = await post('/api/host', { type: 'film', pace: 'normal' }, rachelAgain);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seats = { dan: (await post('/api/join', { pin }, dan)).body.token, sonia: (await post('/api/join', { pin }, sonia)).body.token };
+  const rTok = (await post('/api/remote', { pin }, rachelAgain)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok);
+  const phones = { dan: stream(pin, seats.dan), sonia: stream(pin, seats.sonia) };
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const lineFor = (name) => telly.latest().line.players.find((p) => p.name === name);
+  await wait(120);
+  const listed = telly.latest().rounds.find((r) => r.id === 'cards-films');
+  check('the lobby lists it as a card game with its whole deck', () => {
+    assert.strictEqual(listed.cards, true);
+    assert.strictEqual(listed.questions, 40);
+    assert.strictEqual(telly.latest().rounds.find((r) => r.id === 'timeline-christmas-films').cards, false);
+  });
+  await act(hTok, { action: 'startRound', round: listed.index });
+  await wait(100);
+  // The deck runs in date order here: Snow White, 1937, is the first card.
+  check('the first card is one player’s turn, and everyone starts on the same year', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.round.cards, true);
+    assert.strictEqual(v.question.text, 'Snow White and the Seven Dwarfs');
+    assert.strictEqual(v.line.anchor, 1985);
+    assert.deepStrictEqual(v.cards.turn.name, 'Dan');
+    assert.strictEqual(v.cards.phase, 'place');
+    assert.strictEqual(v.cards.target, 5);
+    assert.strictEqual(v.cards.winners, null);
+    assert.strictEqual(lineFor('Dan').turn, true);
+    assert.strictEqual(lineFor('Sonia').turn, false);
+    assert.strictEqual(lineFor('Dan').cards, 0);
+  });
+  check('only the player whose turn it is has gaps to tap, and nobody’s phone names the card', () => {
+    const mine = phones.dan.latest(), theirs = phones.sonia.latest();
+    assert.strictEqual(mine.cards.yourTurn, true);
+    assert.strictEqual(mine.optionCount, 2);
+    assert.strictEqual(theirs.cards.yourTurn, false);
+    assert.strictEqual(theirs.optionCount, 0);
+    assert.deepStrictEqual(theirs.cards.hand, []);
+    assert.ok(!JSON.stringify(mine).includes('Snow White') && !JSON.stringify(theirs).includes('Snow White'));
+  });
+  const outOfTurn = await act(seats.sonia, { action: 'answer', choice: 0 });
+  const earlyCall = await act(seats.sonia, { action: 'call', right: true });
+  check('placing out of turn, and calling before the card is down, are refused', () => {
+    assert.strictEqual(outOfTurn.status, 409);
+    assert.match(outOfTurn.body.error, /Dan’s turn/);
+    assert.strictEqual(earlyCall.status, 409);
+    assert.match(earlyCall.body.error, /nothing to call/);
+  });
+  const offLine = await act(seats.dan, { action: 'answer', choice: 2 });
+  check('a gap that is not on the line is still refused', () => assert.strictEqual(offLine.status, 409));
+  await act(seats.dan, { action: 'answer', choice: 0 });
+  await wait(100);
+  check('once the card is down, everyone sees where it went and the others are asked to call it', () => {
+    const v = telly.latest(), theirs = phones.sonia.latest();
+    assert.strictEqual(v.stage, 'question');
+    assert.strictEqual(v.cards.phase, 'call');
+    assert.deepStrictEqual(v.cards.their, { years: [1985], slot: 0 });
+    assert.strictEqual(v.cards.callers, 1);
+    assert.strictEqual(v.cards.called, 0);
+    assert.strictEqual(lineFor('Dan').pending, 0);
+    assert.strictEqual(v.limitMs, app.CARDS.callMs);
+    assert.strictEqual(v.line.year, undefined);
+    assert.deepStrictEqual(theirs.cards.their, { years: [1985], slot: 0 });
+    assert.strictEqual(theirs.cards.youCalled, null);
+    assert.strictEqual(theirs.limitMs, app.CARDS.callMs);
+  });
+  const again = await act(seats.dan, { action: 'answer', choice: 1 });
+  const ownCard = await act(seats.dan, { action: 'call', right: true });
+  const vague = await act(seats.sonia, { action: 'call' });
+  const called = await act(seats.sonia, { action: 'call', right: true });
+  const twice = await act(seats.sonia, { action: 'call', right: false });
+  check('one placing, one call each, and not on your own card', () => {
+    assert.strictEqual(again.status, 409);
+    assert.match(ownCard.body.error, /your own card/);
+    assert.match(vague.body.error, /Right or wrong/);
+    assert.strictEqual(called.status, 200);
+    assert.match(twice.body.error, /already called/);
+  });
+  await wait(500);
+  check('in the right gap the card is won, and a good call earns a little', () => {
+    const v = telly.latest(), mine = phones.dan.latest(), theirs = phones.sonia.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.line.year, 1937);
+    assert.strictEqual(v.cards.ok, true);
+    assert.strictEqual(v.cards.placed, true);
+    assert.deepStrictEqual(v.cards.said, { right: 1, wrong: 0 });
+    assert.deepStrictEqual(lineFor('Dan').years, [1937, 1985]);
+    assert.strictEqual(lineFor('Dan').ok, true);
+    assert.strictEqual(lineFor('Dan').cards, 1);
+    assert.strictEqual(lineFor('Sonia').ok, null);
+    assert.strictEqual(mine.correct, true);
+    assert.strictEqual(mine.you.last.cards, 1);
+    assert.ok(mine.you.last.points >= 500 && mine.you.last.points <= 1000);
+    assert.deepStrictEqual(mine.cards.hand, [{ year: 1937, text: 'Snow White and the Seven Dwarfs' }]);
+    assert.strictEqual(theirs.correct, true);
+    assert.strictEqual(theirs.you.last.points, app.CARDS.call);
+    assert.strictEqual(theirs.you.last.called, true);
+    assert.strictEqual(theirs.you.score, app.CARDS.call);
+    assert.deepStrictEqual(theirs.cards.hand, []);
+    assert.strictEqual(theirs.line.text, 'Snow White and the Seven Dwarfs');
+  });
+
+  // The Wizard of Oz, 1939: Sonia's turn. She puts it after 1985, and Dan says so.
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('the turn passes to the next player', () => {
+    assert.strictEqual(telly.latest().cards.turn.name, 'Sonia');
+    assert.strictEqual(phones.sonia.latest().cards.yourTurn, true);
+    assert.strictEqual(phones.dan.latest().optionCount, 0);
+  });
+  await act(seats.sonia, { action: 'answer', choice: 1 });
+  await act(seats.dan, { action: 'call', right: false });
+  await wait(500);
+  check('in the wrong gap the card is lost, and calling it wrong was the good call', () => {
+    const v = telly.latest(), theirs = phones.sonia.latest(), mine = phones.dan.latest();
+    assert.strictEqual(v.cards.ok, false);
+    assert.deepStrictEqual(lineFor('Sonia').years, [1985]);
+    assert.strictEqual(lineFor('Sonia').ok, false);
+    assert.strictEqual(theirs.correct, false);
+    assert.strictEqual(theirs.you.last.points, 0);
+    assert.deepStrictEqual(theirs.cards.hand, []);
+    assert.strictEqual(mine.correct, true);
+    assert.strictEqual(mine.you.last.points, app.CARDS.call);
+  });
+
+  // Casablanca, 1942: Dan's again. Nobody calls it, and the wait runs out.
+  const usual = app.CARDS.callMs;
+  app.CARDS.callMs = 250;
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(seats.dan, { action: 'answer', choice: 1 });
+  await wait(900);
+  app.CARDS.callMs = usual;
+  check('the year is shown when the time to call runs out, and not calling costs nothing', () => {
+    const v = telly.latest(), theirs = phones.sonia.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.deepStrictEqual(lineFor('Dan').years, [1937, 1942, 1985]);
+    assert.deepStrictEqual(v.cards.said, { right: 0, wrong: 0 });
+    assert.strictEqual(theirs.you.last.missed, true);
+    assert.strictEqual(theirs.you.last.points, 0);
+    assert.strictEqual(theirs.you.score, app.CARDS.call);
+  });
+
+  // It's a Wonderful Life, 1946: Sonia never places it, and the host shows the year.
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('a card nobody put down is lost', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.cards.placed, false);
+    assert.strictEqual(v.cards.ok, false);
+    assert.deepStrictEqual(lineFor('Sonia').years, [1985]);
+    assert.strictEqual(phones.sonia.latest().you.last.missed, true);
+    assert.strictEqual(phones.dan.latest().you.last.points, 0);
+  });
+
+  // Dan lands the next three of his, Sonia two of hers.
+  const turn = async (who, other, slot) => {
+    await act(hTok, { action: 'next' });
+    await wait(80);
+    await act(seats[who], { action: 'answer', choice: slot });
+    await act(seats[other], { action: 'call', right: true });
+    await wait(450);
+  };
+  await turn('dan', 'sonia', 2);      // 1952
+  await turn('sonia', 'dan', 0);      // 1960
+  await turn('dan', 'sonia', 3);      // 1962
+  check('no winner yet with four cards, and the remote says the next card', () => {
+    assert.strictEqual(telly.latest().cards.winners, null);
+    assert.strictEqual(lineFor('Dan').cards, 4);
+    assert.strictEqual(lineFor('Sonia').cards, 1);
+    assert.deepStrictEqual(phones.sonia.latest().cards.hand, [{ year: 1960, text: 'Psycho' }]);
+  });
+  await turn('sonia', 'dan', 1);      // 1964
+  const before = phones.dan.latest().you.score;
+  await turn('dan', 'sonia', 4);      // 1965
+  check('the fifth card wins the round, with a prize', () => {
+    const v = telly.latest(), mine = phones.dan.latest();
+    assert.deepStrictEqual(v.cards.winners, ['Dan']);
+    assert.strictEqual(v.cards.ranOut, false);
+    assert.strictEqual(lineFor('Dan').won, true);
+    assert.strictEqual(lineFor('Dan').cards, 5);
+    assert.strictEqual(mine.cards.youWon, true);
+    assert.strictEqual(mine.you.last.won, true);
+    assert.ok(mine.you.score - before >= app.CARDS.win + 500);
+    assert.strictEqual(mine.cards.hand.length, 5);
+    assert.deepStrictEqual(mine.cards.hand.map((c) => c.year), [1937, 1942, 1952, 1962, 1965]);
+    assert.strictEqual(phones.sonia.latest().cards.youWon, false);
+    assert.deepStrictEqual(phones.sonia.latest().cards.winners, ['Dan']);
+  });
+  await act(hTok, { action: 'next' });
+  await wait(100);
+  check('the round ends there, with most of the deck unplayed', () => {
+    const v = telly.latest();
+    assert.ok(v.stage === 'roundend' || v.stage === 'final', v.stage);
+    assert.strictEqual(v.rounds.find((r) => r.id === 'cards-films').played, true);
+  });
+  telly.close(); remote.close(); phones.dan.close(); phones.sonia.close();
+
+  // A deck of three, 1937, 1939 and 1942, so everyone starts on 1940. It runs
+  // out before anyone has enough.
+  const g2 = await post('/api/host', { type: 'film', pace: 'normal' }, rachelAgain);
+  const pin2 = g2.body.pin, hTok2 = g2.body.token;
+  const seats2 = { dan: (await post('/api/join', { pin: pin2 }, dan)).body.token, sonia: (await post('/api/join', { pin: pin2 }, sonia)).body.token };
+  const telly2 = stream(pin2, hTok2);
+  const act2 = (token, body) => post('/api/action', Object.assign({ pin: pin2, token }, body));
+  await wait(120);
+  const short = app.games.get(pin2);
+  const at = short.rounds.findIndex((r) => r.id === 'cards-films');
+  short.rounds[at] = Object.assign({}, short.rounds[at], { questions: short.rounds[at].questions.slice(0, 3) });
+  await act2(hTok2, { action: 'startRound', round: at });
+  await wait(100);
+  check('a short deck asks for fewer cards', () => assert.strictEqual(telly2.latest().cards.target, 2));
+  const go = async (who, other, slot) => {
+    await act2(seats2[who], { action: 'answer', choice: slot });
+    await act2(seats2[other], { action: 'call', right: true });
+    await wait(450);
+  };
+  await go('dan', 'sonia', 0);
+  await act2(hTok2, { action: 'next' }); await wait(80);
+  await go('sonia', 'dan', 0);
+  await act2(hTok2, { action: 'next' }); await wait(80);
+  await go('dan', 'sonia', 0);          // 1942 before 1937: wrong
+  check('out of cards, whoever has most wins, and a tie is shared', () => {
+    const v = telly2.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.cards.ranOut, true);
+    assert.deepStrictEqual(v.cards.winners.slice().sort(), ['Dan', 'Sonia']);
+    assert.ok(v.line.players.every((p) => p.won && p.cards === 1));
+  });
+  await act2(hTok2, { action: 'next' });
+  await wait(100);
+  check('and the round is over', () => assert.ok(['roundend', 'final'].includes(telly2.latest().stage)));
+  telly2.close();
+  })();
+
   // --- tips and tricks: one list, for a page, the telly and the phones ------
   await (async () => {
   const tips = require('../public/tips.js');
@@ -1604,6 +1887,7 @@ function fetchBytes(urlPath, who) {
     assert.deepStrictEqual([app.REVEAL_TOP, app.REVEAL_FLOOR, app.LINE_BONUS], [1000, 300, 100]);
     assert.deepStrictEqual([app.CLOSEST_POINTS, app.CLOSEST_EXACT], [[1000, 600, 300], 250]);
     assert.deepStrictEqual([app.LIKELY_POINTS, app.BLUFF_TRUTH, app.BLUFF_FOOL, app.SANTA_POINTS, app.WAGER_FLOOR], [500, 1000, 500, 1000, 500]);
+    assert.deepStrictEqual([app.CARDS.target, app.CARDS.call, app.CARDS.win, app.CARDS.callMs], [5, 150, 1000, 10000]);
   });
   })();
 

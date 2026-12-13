@@ -368,6 +368,31 @@ To write your own, choose *Timeline* in the editor and give each card its
 year. Leave the words blank and name a song to make it a record. Cards do not
 have to be music: house moves, holidays and first cars work well.
 
+### The card game
+
+A timeline round can also be played in turns, as a card game. Two decks of
+forty cards are built in: *The Card Game: Songs* and *The Card Game: Films*.
+
+- **Turns:** each card is one player's to place. The telly says whose turn it
+  is, and only that player's phone has the gaps to tap. The order is drawn at
+  the start of the round.
+- **Winning a card:** in the right gap, the card joins that player's line and
+  is theirs to keep. Their phone lists it under *Your cards*, with its year.
+  It scores as any timeline card does. In the wrong gap, or with no gap chosen
+  in time, the card is lost.
+- **Calling it:** once the card is down, the telly shows where it went and
+  everyone else has ten seconds to tap *Right* or *Wrong*. A good call scores
+  150. A wrong call, or none, costs nothing.
+- **Winning the round:** the first player to five cards wins the round and
+  1000 points, and the round ends there. If the deck runs out first, whoever
+  has the most cards wins, and a tie is shared.
+- **Small decks:** when there are too few cards for everyone to reach the
+  target, the target is lowered, never below two.
+
+To make your own, choose *Timeline* in the editor and tick *Play as a card
+game*, then choose three, five or seven cards to win. QuizzBot-Tom does not
+run card games; they need a host.
+
 ## Party games
 
 Seven rounds that are more game than quiz. Six of them are styles in the
@@ -749,6 +774,8 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | Christmas Hits: When Was That? | Twelve Christmas records to slot into your timeline |
 | Pop Through the Years | Twelve pop records from the sixties to now, for your timeline |
 | Christmas Films: When Was That? | Twelve Christmas films for your timeline. No Spotify needed |
+| The Card Game: Songs | Forty records, played in turns. First to five cards wins |
+| The Card Game: Films | Forty films, played in turns. First to five cards wins. No Spotify needed |
 | Emoji Films | Twelve Christmas films told in emojis |
 | Emoji Christmas Songs | Twelve Christmas songs told in emojis |
 | Closest Wins | Twelve numbers nobody quite knows |

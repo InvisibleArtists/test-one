@@ -293,6 +293,7 @@
     return box;
   }
   function nextLabel(word) {
+    if (state.cards && state.cards.winners) return "Finish the round";
     return state.progress.total && state.progress.n >= state.progress.total ? "Finish the round" : "Next " + word;
   }
   function secretBox(label, answer, note) {
@@ -322,7 +323,14 @@
       opts.appendChild(row);
     });
     if (!line) card.appendChild(opts);
-    card.appendChild(node("p", "muted small", line
+    var cg = line ? state.cards : null;
+    var holder = cg && cg.turn ? cg.turn.name : "Someone";
+    card.appendChild(node("p", "muted small", cg
+      ? (revealed ? (cg.winners && cg.winners.length ? cg.winners.join(" and ") + (cg.winners.length > 1 ? " win" : " wins") + " the round."
+          : !cg.placed ? holder + " ran out of time." : cg.ok ? holder + " keeps the card." : holder + " loses the card.")
+        : cg.phase === "call" ? holder + " has put it down. " + cg.called + " of " + cg.callers + " have called it right or wrong."
+        : "It is " + holder + (/s$/i.test(holder) ? "’" : "’s") + " turn to place it. First to " + cg.target + " cards wins.")
+      : line
       ? "Everyone slots it into their own line of years. " + state.answered + " of " + state.playerCount + " have placed it."
       : "Only you can see which is right. " + state.answered + " of " + state.playerCount + " have answered."));
     if (secret.note && !line) card.appendChild(node("p", "muted small", secret.note));
@@ -680,7 +688,7 @@
         act({ action: "startRound", round: r.index });
       });
       QMIcons.lead(b.appendChild(node("span", "t", r.name)), QMIcons.forRound(r.kind, r.topic));
-      b.appendChild(node("span", "m", [STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s"), r.played ? "played" : ""].filter(Boolean).join(" · ")));
+      b.appendChild(node("span", "m", [r.cards ? "Card game" : STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s"), r.played ? "played" : ""].filter(Boolean).join(" · ")));
       pick.appendChild(b);
     });
     main.appendChild(pick);

@@ -93,6 +93,17 @@
   .myline { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .myline span { padding: 3px 12px; border-radius: 999px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); font-weight: 800; }
   .myline span.new { background: var(--holly); border-color: var(--holly-hi); }
+  .myline span.gap { border-style: dashed; border-color: var(--cream); background: var(--mustard); color: var(--ink); }
+  .callrow { display: flex; gap: 12px; }
+  .call { flex: 1; min-height: 92px; border-radius: 18px; border: 3px solid var(--cream); color: var(--cream); font: inherit; font-size: 1.5rem; font-weight: 800; cursor: pointer; }
+  .call.yes { background: var(--teal); }
+  .call.no { background: var(--rasp); }
+  .call:active { transform: translateY(2px); }
+  .hand { margin-top: 6px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .handcards { display: flex; flex-direction: column; gap: 6px; }
+  .handcard { display: flex; gap: 12px; align-items: baseline; padding: 8px 14px; border-radius: 12px; background: rgba(251, 233, 200, .08); border: 2px solid rgba(251, 233, 200, .3); }
+  .handcard .year { font-family: var(--font-display); font-size: 1.25rem; color: var(--mustard); }
+  .handcard .what { font-weight: 700; overflow-wrap: anywhere; }
 
   .headline { font-family: var(--font-display); font-size: clamp(1.9rem, 8vw, 2.6rem); text-align: center; line-height: 1.12; text-wrap: balance; text-shadow: 3px 3px 0 var(--rasp); }
   .sub { text-align: center; color: var(--muted); font-weight: 600; line-height: 1.45; }
@@ -828,8 +839,67 @@
   }
 
   /* ---------- timeline: slot the card into your own line of years ---------- */
-  function linePrompt() { return "Look at the big screen. Where does it go on your line?"; }
+  function linePrompt() { return (state.cards ? "Your turn. " : "") + "Look at the big screen. Where does it go on your line?"; }
+  // The card game: the cards you have won, each with its year.
+  function handNode() {
+    var c = state.cards, wrap = node("div", "hand");
+    wrap.appendChild(node("p", "eyebrow", "Your cards: " + c.hand.length + " of " + c.target));
+    if (!c.hand.length) wrap.appendChild(node("p", "muted small", "None yet. Put a card in the right place on your turn and it is yours."));
+    var list = node("div", "handcards");
+    c.hand.forEach(function (card) {
+      var k = node("div", "handcard");
+      k.appendChild(node("span", "year tnum", String(card.year)));
+      k.appendChild(node("span", "what", card.text));
+      list.appendChild(k);
+    });
+    wrap.appendChild(list);
+    return wrap;
+  }
+  function gapWords(years, slot) {
+    return slot === 0 ? "before " + years[0]
+      : slot === years.length ? "after " + years[slot - 1]
+      : years[slot - 1] === years[slot] ? "in " + years[slot]
+      : "between " + years[slot - 1] + " and " + years[slot];
+  }
+  function sendCall(right) {
+    send({ action: "call", right: right }).then(function (r) { if (!r.ok && r.d && r.d.error) el("foot").textContent = r.d.error; })
+      .catch(function () { el("foot").textContent = "That did not send. Try again."; });
+  }
+  // Somebody else's turn: wait for the card to go down, then call it.
+  function renderCardsWatch() {
+    var c = state.cards, s = clearStage();
+    s.removeAttribute("data-line");
+    var who = c.turn ? c.turn.name : "Someone";
+    if (c.phase === "call" && c.their) {
+      s.appendChild(node("p", "headline", "Right or wrong?"));
+      s.appendChild(node("p", "sub", who + " put it " + gapWords(c.their.years, c.their.slot) + "."));
+      var chips = node("div", "myline tnum");
+      c.their.years.forEach(function (year, i) {
+        if (i === c.their.slot) chips.appendChild(node("span", "gap", "?"));
+        chips.appendChild(node("span", "", String(year)));
+      });
+      if (c.their.slot === c.their.years.length) chips.appendChild(node("span", "gap", "?"));
+      s.appendChild(chips);
+      if (c.youCalled === null || c.youCalled === undefined) {
+        var row = node("div", "callrow");
+        var yes = node("button", "call yes", "Right"), no = node("button", "call no", "Wrong");
+        yes.type = "button"; no.type = "button";
+        yes.addEventListener("click", function () { yes.disabled = no.disabled = true; sendCall(true); });
+        no.addEventListener("click", function () { yes.disabled = no.disabled = true; sendCall(false); });
+        row.appendChild(yes); row.appendChild(no);
+        s.appendChild(row);
+      } else {
+        s.appendChild(node("p", "sub", "You said " + (c.youCalled ? "right" : "wrong") + ". Hold tight."));
+      }
+    } else {
+      s.appendChild(node("p", "headline", QM_possessive(who) + " turn"));
+      s.appendChild(node("p", "sub", "Watch the big screen. Once the card is down, say whether it is in the right place."));
+    }
+    s.appendChild(handNode());
+    el("foot").textContent = state.round.name + " · first to " + c.target + " cards";
+  }
   function renderLine() {
+    if (state.cards && !state.cards.yourTurn) return renderCardsWatch();
     var s = el("stage"), years = state.line.years;
     var key = state.progress.n + "|" + years.join(",");
     if (!s.querySelector(".slots") || s.getAttribute("data-line") !== key) {
@@ -854,10 +924,12 @@
         }(i));
       }
       s.appendChild(list);
+      if (state.cards) s.appendChild(handNode());
     }
     if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
     paintSlots();
-    el("foot").textContent = state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
+    el("foot").textContent = state.cards ? state.round.name + " · first to " + state.cards.target + " cards"
+      : state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
   }
   function paintSlots() {
     var list = document.querySelector(".slots");
@@ -869,14 +941,35 @@
       slots[i].disabled = pending !== null;
     }
     var sub = document.querySelector(".stage .sub");
-    if (sub) sub.textContent = pending !== null ? "Locked in. Hold tight." : linePrompt();
+    if (sub) sub.textContent = pending !== null ? (state.cards ? "It is down. The others are calling it." : "Locked in. Hold tight.") : linePrompt();
+  }
+  // The card game, when the card was somebody else's: how your call went.
+  function renderCardsResult() {
+    var s = clearStage(), c = state.cards, mine = state.line;
+    var last = state.you && state.you.last, got = !!state.correct;
+    var who = c.turn ? c.turn.name : "Someone";
+    var noCall = !last || last.called === null || last.called === undefined;
+    var wrap = node("div", "verdict");
+    wrap.appendChild(node("div", "mark " + (got ? "yes" : "no"), got ? "✓" : "✕"));
+    wrap.appendChild(node("p", "headline", c.youWon ? "You win the round!" : !c.placed ? "Too slow" : noCall ? "No call" : got ? "Good call" : "Wrong call"));
+    if (last && last.points > 0) wrap.appendChild(node("p", "gained", "+" + last.points));
+    wrap.appendChild(node("p", "sub", mine.text + ": " + mine.year + ". " +
+      (!c.placed ? who + " ran out of time." : c.ok ? who + " keeps the card." : who + " loses the card.")));
+    if (c.winners && c.winners.length && !c.youWon) wrap.appendChild(node("p", "sub", c.winners.join(" and ") + (c.winners.length > 1 ? " win" : " wins") + " the round."));
+    s.appendChild(wrap);
+    s.appendChild(handNode());
+    if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
+    el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
   function renderLineResult() {
+    if (state.cards && !state.cards.yourTurn) return renderCardsResult();
     var s = clearStage();
     var last = state.you && state.you.last, got = !!state.correct, mine = state.line;
     var wrap = node("div", "verdict");
     wrap.appendChild(node("div", "mark " + (got ? "yes" : "no"), got ? "✓" : "✕"));
-    wrap.appendChild(node("p", "headline", got ? "It fits" : last && last.missed ? "Too slow" : "Not there"));
+    var cardGame = state.cards;
+    wrap.appendChild(node("p", "headline", cardGame && cardGame.youWon ? "You win the round!"
+      : got ? (cardGame ? "It fits. The card is yours" : "It fits") : last && last.missed ? "Too slow" : "Not there"));
     if (got && last) {
       wrap.appendChild(node("p", "gained", "+" + last.points));
       if (last.streak >= 2) wrap.appendChild(node("p", "streak", last.streak + " in a row"));
@@ -886,6 +979,7 @@
     var chips = node("div", "myline tnum");
     mine.years.forEach(function (year, i) { chips.appendChild(node("span", got && mine.at === i ? "new" : "", String(year))); });
     s.appendChild(chips);
+    if (cardGame) s.appendChild(handNode());
     if (state.you && state.you.rank) s.appendChild(node("p", "sub", state.you.score + " points, " + ordinal(state.you.rank) + " place"));
     el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
