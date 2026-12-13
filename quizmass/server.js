@@ -27,6 +27,9 @@ const TIMELINE_QUIZ = require('./data/timeline.js');
 const SOUNDTRACK = require('./data/soundtrack.js');
 const PARTY_QUIZ = require('./data/party.js');
 const SUGGESTIONS = require('./data/suggestions.js');
+// A second helping, added to each subject as genres of its own.
+const MORE_SUGGESTIONS = require('./data/suggestions-more.js');
+for (const topic of SUGGESTIONS.topics) topic.genres = topic.genres.concat(MORE_SUGGESTIONS[topic.id] || []);
 const { makeStore } = require('./store.js');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -578,6 +581,8 @@ function tidyBank(input) {
         if (end - start > VIDEO_MAX_SECONDS) return { error: where + ' is longer than five minutes. Keep clips short.' };
         video = { id: v.id, start, end };
         if (site === 'tiktok') video.site = 'tiktok';
+        // Sound only: the picture stays covered until the answer is shown.
+        if (v.hide === true) video.hide = true;
       }
       let image = null;
       if (kind === 'photo' || kind === 'hair' || kind === 'reveal') {
@@ -763,6 +768,64 @@ async function checkYouTube(id) {
   if (youtubeChecks.size > 500) youtubeChecks.clear();
   youtubeChecks.set(id, { at: Date.now(), result });
   return result;
+}
+
+// A YouTube playlist's clips, read from YouTube's own public feed of it. The
+// feed only ever lists a playlist's first fifteen videos.
+const YOUTUBE_LIST = /^[A-Za-z0-9_-]{12,64}$/;
+const YOUTUBE_IMPORT = { clips: 20 };
+const youtubeLists = new Map();
+function xmlText(text) {
+  return String(text || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, '’').replace(/&amp;/g, '&');
+}
+async function youtubePlaylist(id) {
+  if (!YOUTUBE_LIST.test(id)) return { ok: false, error: 'That does not look like a YouTube playlist link.' };
+  const cached = youtubeLists.get(id);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.result;
+  let result;
+  try {
+    const r = await fetch('https://www.youtube.com/feeds/videos.xml?playlist_id=' + id, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) {
+      result = { ok: false, error: 'YouTube cannot find that playlist. It has to be public or unlisted.' };
+    } else {
+      const xml = (await r.text()).slice(0, 600000);
+      const items = [];
+      for (const entry of xml.split('<entry>').slice(1)) {
+        const vid = (entry.match(/<yt:videoId>([A-Za-z0-9_-]{11})<\/yt:videoId>/) || [])[1];
+        const title = clean(xmlText((entry.match(/<title>([^<]*)<\/title>/) || [])[1]), 200);
+        const channel = clean(xmlText((entry.match(/<name>([^<]*)<\/name>/) || [])[1]), 100);
+        if (vid && title && !items.some((it) => it.id === vid)) items.push({ id: vid, title, channel });
+      }
+      result = items.length ? { ok: true, items }
+        : { ok: false, error: 'YouTube shows no videos in that playlist. It has to be public or unlisted.' };
+    }
+  } catch (e) {
+    return { ok: false, error: 'Could not reach YouTube just now. Try again in a moment.' };
+  }
+  if (youtubeLists.size > 200) youtubeLists.clear();
+  youtubeLists.set(id, { at: Date.now(), result });
+  return result;
+}
+
+// The clips for a "What song is this?" round: a playlist, single videos, or both.
+async function youtubeImport(list, ids) {
+  const items = [];
+  const problems = [];
+  const add = (it) => { if (items.length < YOUTUBE_IMPORT.clips && !items.some((x) => x.id === it.id)) items.push(it); };
+  if (list) {
+    const found = await youtubePlaylist(list);
+    if (found.ok) found.items.forEach(add); else problems.push(found.error);
+  }
+  const wanted = [...new Set(ids.filter((id) => YOUTUBE_ID.test(id)))].slice(0, YOUTUBE_IMPORT.clips);
+  const checks = await Promise.all(wanted.map((id) => checkYouTube(id)));
+  wanted.forEach((id, i) => {
+    const c = checks[i];
+    if (c.ok) add({ id, title: c.title, channel: c.channel });
+    else if (c.ok === false) problems.push('One video was left out: ' + c.error);
+    else problems.push(c.error);
+  });
+  return { ok: items.length > 0, items, problems: [...new Set(problems)].slice(0, 4) };
 }
 
 /* ------------------------------------------------------------------ *
@@ -3807,6 +3870,15 @@ async function route(req, res) {
     return sendJson(res, 200, await checkTikTok(url.searchParams.get('url') || ''));
   }
 
+  // ---- The clips in a YouTube playlist, or behind a handful of links ----
+  if (method === 'GET' && pathname === '/api/youtube/list') {
+    const list = url.searchParams.get('list') || '';
+    const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean).slice(0, 40);
+    if (!list && !ids.length) return sendJson(res, 400, { ok: false, error: 'Paste a YouTube link first.' });
+    if (list && !YOUTUBE_LIST.test(list)) return sendJson(res, 400, { ok: false, error: 'That does not look like a YouTube playlist link.' });
+    return sendJson(res, 200, await youtubeImport(list, ids));
+  }
+
   // ---- Is this YouTube video there, and may it play on other sites? -----
   if (method === 'GET' && pathname === '/api/youtube') {
     const id = url.searchParams.get('id') || '';
@@ -4071,4 +4143,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

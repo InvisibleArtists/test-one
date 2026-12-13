@@ -246,6 +246,10 @@
   .arow .right { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap; text-transform: none; letter-spacing: 0; }
   .arow .right input { width: 20px; height: 20px; accent-color: var(--teal-hi); }
   .savestate { font-size: .85rem; font-weight: 700; color: var(--muted); }
+  .makeit { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .makeit .row .btn { min-height: 46px; padding: 0 14px; font-size: .92rem; flex: 1 1 auto; }
+  .makeit textarea { width: 100%; min-height: 96px; resize: vertical; font-size: .9rem; }
+  .makeit .savestate { min-height: 1.2em; }
   .backup { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--line); }
   .backup .btn { min-height: 46px; padding: 0 14px; font-size: .92rem; flex: 1 1 auto; }
   .savestate.bad { color: var(--rasp-hi); }
@@ -618,6 +622,27 @@
         <p class="eyebrow">Your rounds</p>
         <div class="roundlist" id="my-rounds"></div>
         <button class="btn" id="btn-add-round" type="button" style="width:100%">Add a round</button>
+        <div class="makeit">
+          <button class="btn btn-primary" id="btn-make" type="button" style="width:100%">Create it for me</button>
+          <div class="stack hidden" id="make" style="gap:12px">
+            <div class="row" style="justify-content:space-between;align-items:center">
+              <p class="eyebrow">Create it for me</p>
+              <button class="btn-ghost small" id="make-close" type="button">Close</button>
+            </div>
+            <p class="muted small">Pick a subject and Quizzmass writes the round. You can change anything afterwards.</p>
+            <div class="chips" id="make-topics" role="radiogroup" aria-label="Subject"></div>
+            <div class="chips" id="make-size" role="radiogroup" aria-label="How many questions"></div>
+            <div class="row">
+              <button class="btn btn-primary" id="make-round" type="button">Create a round</button>
+              <button class="btn" id="make-quiz" type="button">Create a whole quiz</button>
+            </div>
+            <p class="eyebrow" style="margin-top:6px">Or from your own songs</p>
+            <p class="muted small">Paste YouTube or Spotify links, one on each line: clips, songs or a whole playlist. Or type songs as “Title - Artist”.</p>
+            <textarea id="make-links" rows="4" maxlength="6000" placeholder="https://www.youtube.com/playlist?list=…&#10;https://open.spotify.com/playlist/…&#10;Last Christmas - Wham!" autocomplete="off" spellcheck="false"></textarea>
+            <button class="btn" id="make-songs" type="button">Make a “What song is this?” round</button>
+            <p class="savestate" id="make-state" role="status"></p>
+          </div>
+        </div>
         <div class="backup">
           <p class="eyebrow">Keep a copy</p>
           <p class="muted small">A backup is one file with all your rounds and photos in it. Keep it somewhere safe.</p>
@@ -715,6 +740,7 @@
               <div class="field"><label for="v-start">Start at</label><input id="v-start" type="text" inputmode="numeric" maxlength="8" placeholder="1:05" autocomplete="off"></div>
               <div class="field"><label for="v-end">Stop at</label><input id="v-end" type="text" inputmode="numeric" maxlength="8" placeholder="1:15" autocomplete="off"></div>
             </div>
+            <label class="penaltyswitch" style="margin:0"><input id="v-hide" type="checkbox"><span>Sound only: keep the picture covered until the answer is shown</span></label>
             <div class="row" style="align-items:center;gap:10px">
               <button class="btn" id="btn-v-test" type="button">Preview the clip</button>
               <span class="muted small" id="v-status" role="status"></span>
@@ -1697,6 +1723,8 @@
       if (isTune) playSoon("btn-tune");
       else if (isLyric && QMSpotify.ready()) playSoon("btn-lplay");
       else if (isSong && QMSpotify.ready()) playSoon(el("cliprow").querySelector(backing || isLine ? "[data-more]" : '[data-ms="5000"]'));
+      // A sound-only clip is a song to name, so it starts like one.
+      else if (isVideo && q.video && q.video.hide) playSoon("btn-vplay");
     } else if (fresh) clearTimeout(soonTimer);
 
     var box = el("options");
@@ -2860,6 +2888,7 @@
     if (end - start > 300) return { error: "Keep the clip under five minutes." };
     var video = { id: link.id, start: start, end: end };
     if (link.site === "tiktok") video.site = "tiktok";
+    if (el("v-hide").checked) video.hide = true;
     return { video: video };
   }
   el("v-link").addEventListener("input", function () {
@@ -2996,6 +3025,238 @@
     el("round-name").focus();
   });
 
+  /* ---------- Create it for me ---------- */
+  var mk = { topic: "all", size: 8 };
+  var MAKE_SIZES = [{ id: 6, name: "6 questions" }, { id: 8, name: "8 questions" }, { id: 10, name: "10 questions" }];
+  var SONG_DECOYS = ["Dancing Queen", "Bohemian Rhapsody", "Wonderwall", "Hey Jude", "Billie Jean", "Imagine",
+    "Like a Prayer", "Mr. Brightside", "Rolling in the Deep", "Sweet Caroline", "Livin’ on a Prayer", "Viva la Vida",
+    "Angels", "Common People", "Karma Chameleon", "Africa"];
+  function makeSay(text, bad) {
+    el("make-state").classList.toggle("bad", !!bad);
+    el("make-state").textContent = text || "";
+  }
+  function mixed(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function getPool() {
+    if (pool) return Promise.resolve(pool);
+    return fetch("/api/suggest").then(function (r) { return r.json(); }).then(function (d) { pool = d; return d; });
+  }
+  function drawMake() {
+    if (!pool) return;
+    chipRow(el("make-topics"), [{ id: "all", name: "A bit of everything" }].concat(pool.topics), mk.topic, function (id) { mk.topic = id; drawMake(); });
+    chipRow(el("make-size"), MAKE_SIZES, mk.size, function (id) { mk.size = id; drawMake(); });
+  }
+  el("btn-make").addEventListener("click", function () {
+    getPool().then(function () {
+      el("make").classList.remove("hidden");
+      el("btn-make").classList.add("hidden");
+      makeSay("");
+      drawMake();
+    }).catch(function () { el("save-state").classList.add("bad"); el("save-state").textContent = "Could not fetch the questions."; });
+  });
+  el("make-close").addEventListener("click", function () {
+    el("make").classList.add("hidden");
+    el("btn-make").classList.remove("hidden");
+  });
+  // A name nobody else in your list has: “Dan’s Music Round”, then “… 2”.
+  function freshName(base) {
+    base = base.slice(0, 36);
+    var taken = {};
+    bank.rounds.forEach(function (r) { taken[(r.name || "").toLowerCase()] = true; });
+    if (!taken[base.toLowerCase()]) return base;
+    for (var n = 2; n < 50; n++) if (!taken[(base + " " + n).toLowerCase()]) return base + " " + n;
+    return base;
+  }
+  function possessive(name) { return name + (/s$/i.test(name) ? "’" : "’s"); }
+  // Rounds you have not written anything in make way for a made one.
+  function dropEmptyRounds() {
+    bank.rounds = bank.rounds.filter(function (r) { return r.questions.length || (r.name || "").trim(); });
+  }
+  function roomFor(n) {
+    dropEmptyRounds();
+    if (bank.rounds.length + n <= 20) return true;
+    if (!bank.rounds.length) bank.rounds.push(newRound());
+    makeSay("You have twenty rounds, which is the most. Delete one first.", true);
+    return false;
+  }
+  // Questions for one subject that are in none of your rounds yet.
+  function madeQuestions(topicId, size, used) {
+    var have = {};
+    bank.rounds.forEach(function (r) { r.questions.forEach(function (q) { have[q.q] = true; }); });
+    var all = [];
+    pool.topics.forEach(function (t) {
+      if (topicId !== "all" && t.id !== topicId) return;
+      t.genres.forEach(function (g) { g.questions.forEach(function (q) { if (!have[q.q] && !used[q.q]) all.push(q); }); });
+    });
+    return mixed(all).slice(0, size).map(function (q) {
+      used[q.q] = true;
+      var order = mixed([0, 1, 2, 3]);
+      var made = { q: q.q, a: order.map(function (i) { return q.a[i]; }), c: order.indexOf(q.c) };
+      if (q.note) made.note = q.note;
+      return made;
+    });
+  }
+  function makeRounds(topicIds) {
+    if (!roomFor(topicIds.length)) return;
+    var used = {}, made = [];
+    topicIds.forEach(function (id) {
+      var questions = madeQuestions(id, mk.size, used);
+      if (!questions.length) return;
+      var topic = pool.topics.filter(function (t) { return t.id === id; })[0];
+      var round = newRound();
+      round.topic = topic ? topic.id : "mixed";
+      round.name = freshName(possessive(me.name) + " " + (topic ? topic.name + " Round" : "Mixed Bag"));
+      round.questions = questions;
+      bank.rounds.push(round);
+      made.push(round);
+    });
+    if (!made.length) {
+      if (!bank.rounds.length) bank.rounds.push(newRound());
+      drawEditor(); resetForm();
+      return makeSay("You already have every question I know on that. Pick another subject.", true);
+    }
+    openRound = bank.rounds.indexOf(made[0]);
+    drawEditor(); resetForm();
+    save();
+    var count = made.reduce(function (n, r) { return n + r.questions.length; }, 0);
+    makeSay(made.length === 1 ? "Made “" + made[0].name + "” with " + count + " questions. Change anything you like."
+      : "Made " + made.length + " rounds with " + count + " questions. Change anything you like.");
+  }
+  el("make-round").addEventListener("click", function () { makeRounds([mk.topic]); });
+  el("make-quiz").addEventListener("click", function () {
+    // Three rounds on three subjects: the one picked, and two others.
+    var others = mixed(pool.topics.map(function (t) { return t.id; }).filter(function (id) { return id !== mk.topic; }));
+    makeRounds(mk.topic === "all" ? others.slice(0, 3) : [mk.topic].concat(others.slice(0, 2)));
+  });
+
+  // "Wham! - Last Christmas (Official Video)" -> "Wham! - Last Christmas"
+  function tidyTitle(title) {
+    var t = String(title || "")
+      .replace(/[\(\[][^\)\]]*(official|video|audio|lyric|visuali[sz]er|remaster|4k|hd|hq|mv|version|live)[^\)\]]*[\)\]]/gi, " ")
+      .replace(/\s*[\|｜].*$/, "")
+      .replace(/\s+/g, " ").trim();
+    return (t || String(title || "").trim()).slice(0, 90);
+  }
+  function tidySong(title) {
+    var t = String(title || "").replace(/\s+-\s+.*(remaster|version|edit|mix|mono|stereo|live|from ).*$/i, "")
+      .replace(/\s*[\(\[][^\)\]]*(feat|with|remaster|version|edit|from )[^\)\]]*[\)\]]/gi, "").trim();
+    return (t || String(title || "").trim()).slice(0, 90);
+  }
+  // What was pasted: YouTube clips and a playlist, Spotify links, typed songs.
+  function readPasted(text) {
+    var out = { list: null, ids: [], spotify: [], typed: [], odd: 0 };
+    text.split(/\n/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).forEach(function (line) {
+      var sp = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|track|album)[\/:]([A-Za-z0-9]{22})/.exec(line);
+      if (sp) return out.spotify.push({ kind: sp[1], id: sp[2] });
+      if (/youtu\.?be/i.test(line)) {
+        var list = /[?&]list=([A-Za-z0-9_-]{12,64})/.exec(line);
+        var yt = QMYouTube.parse(line);
+        // A link to one video inside a playlist means that one video.
+        if (yt) out.ids.push(yt.id);
+        else if (list && !out.list) out.list = list[1];
+        else out.odd++;
+        return;
+      }
+      if (/^https?:\/\//i.test(line) || /^www\./i.test(line)) return out.odd++;
+      var parts = line.split(/\s+[-–—]\s+|\s+by\s+/i);
+      var title = parts[0].trim().slice(0, 120);
+      if (title) out.typed.push({ title: title, artist: (parts.slice(1).join(" ") || "").trim().slice(0, 120) });
+    });
+    return out;
+  }
+  // Four answers: the right one and three of the others, in a random order.
+  function songAnswers(right, others) {
+    var wrong = [];
+    mixed(others).concat(mixed(SONG_DECOYS)).forEach(function (o) {
+      var same = function (x) { return x.toLowerCase() === o.toLowerCase(); };
+      if (wrong.length < 3 && !same(right) && !wrong.some(same)) wrong.push(o);
+    });
+    var a = mixed([right].concat(wrong));
+    return { a: a, c: a.indexOf(right) };
+  }
+  function songRound(kind, name, items, toQuestion) {
+    var seen = {}, list = [];
+    items.forEach(function (it) {
+      var key = it.answer.toLowerCase();
+      if (!seen[key] && list.length < 20) { seen[key] = true; list.push(it); }
+    });
+    var round = newRound();
+    round.kind = kind;
+    round.topic = "music";
+    round.name = freshName(possessive(me.name) + " " + name);
+    round.questions = list.map(function (it) {
+      var ans = songAnswers(it.answer, list.filter(function (o) { return o !== it; }).map(function (o) { return o.answer; }));
+      return toQuestion(it, ans);
+    });
+    return round;
+  }
+  el("make-songs").addEventListener("click", function () {
+    var pasted = readPasted(el("make-links").value);
+    if (!pasted.list && !pasted.ids.length && !pasted.spotify.length && !pasted.typed.length) {
+      return makeSay(pasted.odd ? "Those do not look like YouTube or Spotify links." : "Paste some links first, or type songs as “Title - Artist”.", true);
+    }
+    if (pasted.spotify.length && !QMSpotify.connected()) {
+      return makeSay("Spotify links can only be read on the laptop that is connected to Spotify. Do this there, or type the songs as “Title - Artist”.", true);
+    }
+    var btn = el("make-songs");
+    btn.disabled = true;
+    makeSay("Looking those up…");
+    var notes = [];
+    var clips = !pasted.list && !pasted.ids.length ? Promise.resolve([])
+      : fetch("/api/youtube/list?list=" + encodeURIComponent(pasted.list || "") + "&ids=" + encodeURIComponent(pasted.ids.join(",")))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            (d.problems || []).forEach(function (p) { notes.push(p); });
+            if (d.error) notes.push(d.error);
+            return d.items || [];
+          }, function () { notes.push("Could not reach YouTube just now."); return []; });
+    var songs = pasted.spotify.slice(0, 20).reduce(function (chain, link) {
+      return chain.then(function (all) {
+        return QMSpotify.songs(link.kind, link.id).then(function (found) { return all.concat(found); },
+          function (e) { if (notes.indexOf(e.message) < 0) notes.push(e.message); return all; });
+      });
+    }, Promise.resolve([]));
+    Promise.all([clips, songs]).then(function (got) {
+      btn.disabled = false;
+      var made = [];
+      var want = (got[0].length ? 1 : 0) + (got[1].length || pasted.typed.length ? 1 : 0);
+      if (!want) return makeSay(notes.join(" ") || "Nothing could be read from those links.", true);
+      if (!roomFor(want)) return;
+      if (got[0].length) {
+        made.push(songRound("video", "YouTube Songs", got[0].map(function (c) {
+          return { answer: tidyTitle(c.title), clip: c };
+        }), function (it, ans) {
+          var q = { q: "What song is this?", a: ans.a, c: ans.c, video: { id: it.clip.id, start: 30, end: 50, hide: true } };
+          if (it.clip.channel) q.note = "From " + it.clip.channel + " on YouTube.";
+          return q;
+        }));
+      }
+      var tracks = got[1].map(function (t) { return { answer: tidySong(t.title), song: t }; })
+        .concat(pasted.typed.map(function (t) { return { answer: tidySong(t.title), song: t }; }));
+      if (tracks.length) {
+        made.push(songRound("song", got[1].length ? "Spotify Songs" : "Songs", tracks, function (it, ans) {
+          var song = { title: it.song.title.slice(0, 120), artist: (it.song.artist || "").slice(0, 120) };
+          if (it.song.uri) song.uri = it.song.uri;
+          var q = { q: "What’s that song?", a: ans.a, c: ans.c, song: song };
+          if (song.artist) q.note = "By " + song.artist + (/[.!?]$/.test(song.artist) ? "" : ".");
+          return q;
+        }));
+      }
+      made.forEach(function (r) { bank.rounds.push(r); });
+      openRound = bank.rounds.indexOf(made[0]);
+      drawEditor(); resetForm();
+      save();
+      var said = made.map(function (r) { return "“" + r.name + "” with " + r.questions.length + (r.questions.length === 1 ? " song" : " songs"); }).join(" and ");
+      if (made.some(function (r) { return r.questions.length < 4; })) notes.push("Four or more songs make better wrong answers.");
+      if (got[0].length) notes.push("Each clip plays from 0:30 to 0:50 with the picture covered. Change any of them below.");
+      makeSay("Made " + said + ". " + notes.join(" "));
+      el("make-links").value = "";
+    }).catch(function (e) { btn.disabled = false; makeSay(e.message || "That did not work. Try again.", true); });
+  });
+
   el("btn-del-round").addEventListener("click", function () {
     var round = current();
     if (round.questions.length && !confirm("Delete “" + (round.name || "this round") + "” and all its questions?")) return;
@@ -3091,6 +3352,7 @@
     photo = null; el("p-status").textContent = ""; pickRadio("p-fx", "blur"); drawPhoto();
     found = null; el("f-result").classList.add("hidden"); el("f-status").textContent = ""; el("f-name").value = "";
     el("v-link").value = ""; el("v-start").value = ""; el("v-end").value = ""; el("v-status").textContent = "";
+    el("v-hide").checked = false;
     el("v-preview-frame").classList.add("hidden"); stopPreview();
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
     for (var k = 0; k < 8; k++) { el("bt-" + k).value = ""; el("bp-" + k).value = ""; }
@@ -3116,6 +3378,7 @@
     el("v-link").value = !q.video ? "" : q.video.site === "tiktok" ? "https://www.tiktok.com/@_/video/" + q.video.id : "https://youtu.be/" + q.video.id;
     el("v-start").value = q.video ? clock(q.video.start) : "";
     el("v-end").value = q.video ? clock(q.video.end) : "";
+    el("v-hide").checked = !!(q.video && q.video.hide);
     el("v-status").textContent = "";
     if (q.video) checkLink();
     el("q-note").value = q.note || "";
@@ -3332,11 +3595,20 @@
     var maker = site === "tiktok" ? QMTikTok : QMYouTube;
     tellies[site] = maker.player(el(site === "tiktok" ? "tplayer" : "vplayer"), function (what, detail) {
       if (what === "loading") { videoBusy = true; videoHint("Loading…"); }
-      if (what === "playing") { videoBusy = true; el("vcover").classList.add("gone"); videoHint("\u00a0"); }
+      if (what === "playing") {
+        videoBusy = true;
+        var q = state && state.question;
+        if (q && q.video && q.video.hide && state.stage === "question") {
+          el("vcover").textContent = "Listen… what song is this?";
+          el("vcover").classList.remove("gone");
+        } else el("vcover").classList.add("gone");
+        videoHint("\u00a0");
+      }
       if (what === "stopped") {
         videoBusy = false;
         el("vcover").classList.remove("gone");
-        el("vcover").textContent = state && state.stage === "reveal" ? "That’s the clip" : "What did you spot?";
+        var hidden = state && state.question && state.question.video && state.question.video.hide;
+        el("vcover").textContent = state && state.stage === "reveal" ? "That’s the clip" : hidden ? "Which song was that?" : "What did you spot?";
         videoHint(state && state.stage === "reveal" ? "Play it again, or play on." : "Play it again if you like.");
       }
       if (what === "error") { videoBusy = false; el("vcover").classList.remove("gone"); videoHint(detail, true); }

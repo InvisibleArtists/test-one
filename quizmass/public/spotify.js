@@ -168,6 +168,32 @@
     });
   }
 
+  // The songs behind a link: your own playlist, an album, or single songs.
+  // Spotify only gives out the contents of playlists the connected account made.
+  function songOf(t) {
+    if (!t || !t.uri || !/^spotify:track:[A-Za-z0-9]{22}$/.test(t.uri) || !t.name) return null;
+    return { uri: t.uri, title: t.name, artist: (t.artists || []).map(function (a) { return a.name; }).join(", ") };
+  }
+  function songs(kind, id) {
+    if (!/^[A-Za-z0-9]{22}$/.test(id)) return Promise.reject(new Error("That does not look like a Spotify link."));
+    if (kind === "track") {
+      return api("GET", "/tracks/" + id).then(function (t) { var s = songOf(t); return s ? [s] : []; });
+    }
+    if (kind === "album") {
+      return api("GET", "/albums/" + id + "/tracks?limit=50").then(function (d) {
+        return ((d && d.items) || []).map(songOf).filter(Boolean);
+      });
+    }
+    return api("GET", "/playlists/" + id + "/items?limit=50").then(function (d) {
+      var found = ((d && d.items) || []).map(function (it) { return songOf(it.item || it.track); }).filter(Boolean);
+      if (!found.length) throw new Error("Spotify showed no songs in that playlist. It only shares playlists made by the account connected here.");
+      return found;
+    }, function (e) {
+      if (e.status === 403 || e.status === 404) throw new Error("Spotify would not open that playlist. It only shares playlists made by the account connected here.");
+      throw e;
+    });
+  }
+
   function pause() {
     clearTimeout(stopTimer);
     clipToken++;
@@ -291,6 +317,7 @@
     touch: function () { if (player && player.activateElement) { try { player.activateElement(); } catch (e) {} } },
     resolve: resolve,
     search: search,
+    songs: songs,
     playClip: playClip,
     pause: pause,
     on: function (fn) { listeners.push(fn); }

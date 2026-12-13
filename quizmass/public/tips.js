@@ -14,6 +14,8 @@
     ] },
     { id: "write", icon: "pencil", title: "Writing your quiz", lead: "Everyone writes their own rounds. Nobody else can see them.", tips: [
       ["Where", "On the home page, tap Write your quiz. Make a round, pick how it plays, then add questions."],
+      ["Create it for me", "Short of time? Tap Create it for me, pick a subject, and Quizzmass writes a round or a whole quiz. Change anything afterwards."],
+      ["From a playlist", "In Create it for me, paste YouTube or Spotify links, or a playlist, to make a What song is this? round. Spotify links need the laptop that is connected to Spotify."],
       ["It saves by itself", "Wait for Saved to show before you close the page."],
       ["How much to write", "Eight to ten questions make a good round. Two or three rounds is plenty for one host."],
       ["Mix the styles", "Follow a multiple choice round with buzzers or a timeline, so the evening changes pace."],

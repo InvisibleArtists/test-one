@@ -590,9 +590,34 @@ In a *Questions* round, tap *Suggest some questions*, pick a subject and a
 genre (The Eighties, Musicals, Bond and British, Sweet Things, Kings and
 Queens, Capital Cities and so on), and Quizzmass offers ready-made questions
 one at a time. *Yes, add it* copies it into your round, where you can edit it
-like any other; *No, next* moves on. There are 138 of them across music, film,
-food, nature, history and geography, in `data/suggestions.js`. Add your own
-there in the same shape.
+like any other; *No, next* moves on. There are 234 of them across music, film,
+food, nature, history and geography, in `data/suggestions.js` and
+`data/suggestions-more.js`. Add your own there in the same shape.
+
+## Create it for me
+
+Under your list of rounds in the editor, *Create it for me* writes a round
+without you typing a question.
+
+- **A round or a whole quiz.** Pick a subject (or *A bit of everything*) and
+  6, 8 or 10 questions. *Create a round* makes one round; *Create a whole
+  quiz* makes three, on three subjects. The questions come from the suggested
+  ones, never one you already have, with the answers in a random order. They
+  are ordinary rounds: rename them, edit or delete any question.
+- **From your own songs.** Paste links, one on each line, and tap *Make a
+  "What song is this?" round*:
+  - *YouTube*: links to clips, or a public or unlisted playlist. YouTube's
+    feed only lists a playlist's first fifteen videos. Each clip plays from
+    0:30 to 0:50 as **sound only**: the picture stays covered until the answer
+    is shown. The wrong answers are the other clips' titles.
+  - *Spotify*: links to songs, an album, or a playlist. These are read through
+    the Spotify connection of the browser you are in, so do it on the laptop
+    that is connected. Spotify only gives out the contents of playlists made
+    by the connected account.
+  - *Typed*: a line like `Last Christmas - Wham!` works anywhere, and the
+    telly finds the song on Spotify when it is played.
+
+Any video question can be made sound only with the tick box under its link.
 
 ## Putting it online (Render, free)
 
@@ -740,6 +765,7 @@ data/hosted.js       the built-in buzzer rounds, top-answers boards and intros
 data/timeline.js     the built-in timeline rounds
 data/party.js        the built-in party rounds: emojis, closest wins, bluff and the rest
 data/suggestions.js  the ready-made questions the editor suggests
+data/suggestions-more.js  a second helping of them, two more genres per subject
 public/index.html    home page and sign-in
 public/host.html     host screen: setup, your quiz editor, the game
 public/play.html     the phone buzzer

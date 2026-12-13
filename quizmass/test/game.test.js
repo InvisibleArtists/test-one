@@ -3693,6 +3693,73 @@ function fetchBytes(urlPath, who) {
     app.AUTO_NEXT.ms = usualNext;
   }
 
+  // --- Create it for me, and rounds from a playlist ---------------------------
+  {
+    const pool = (await get('/api/suggest', dan)).body;
+    const every = [];
+    pool.topics.forEach((t) => t.genres.forEach((g) => g.questions.forEach((q) => every.push(q))));
+    check('there are well over two hundred suggested questions', () => assert.ok(every.length >= 230, String(every.length)));
+    check('every subject has at least five genres to draw on', () => assert.ok(pool.topics.every((t) => t.genres.length >= 5)));
+    check('no suggested question is there twice', () => assert.strictEqual(new Set(every.map((q) => q.q)).size, every.length));
+    check('every suggestion has four different answers and one right one', () =>
+      assert.ok(every.every((q) => q.a.length === 4 && new Set(q.a).size === 4 && q.c >= 0 && q.c < 4)));
+
+    // A made round is an ordinary round: the editor's rules accept it whole.
+    const before = (await get('/api/bank', dan)).body;
+    const made = { id: 'my-aaaabbbb', name: 'Dan’s Music Round', kind: 'quiz', topic: 'music', questions: pool.topics[0].genres[5].questions.slice(0, 8) };
+    const clips = { id: 'my-ccccdddd', name: 'Dan’s YouTube Songs', kind: 'video', topic: 'music', questions: [
+      { q: 'What song is this?', a: ['Wham! - Last Christmas', 'Slade - Merry Xmas Everybody', 'Wizzard', 'Mud'], c: 0, video: { id: 'E8gmARGvPlI', start: 30, end: 50, hide: true } },
+      { q: 'What song is this?', a: ['Wham! - Last Christmas', 'Slade - Merry Xmas Everybody', 'Wizzard', 'Mud'], c: 1, video: { id: 'dQw4w9WgXcQ', start: 30, end: 50, hide: 'yes' } }
+    ] };
+    const songs = { id: 'my-eeeeffff', name: 'Dan’s Spotify Songs', kind: 'song', topic: 'music', questions: [
+      { q: 'What’s that song?', a: ['Last Christmas', 'Angels', 'Africa', 'Imagine'], c: 0, song: { title: 'Last Christmas', artist: 'Wham!', uri: 'spotify:track:2FRnf9qhLbvw8fu4IBXx78' } }
+    ] };
+    const kept = await post('/api/bank', { rounds: before.rounds.concat([made, clips, songs]) }, dan);
+    check('a made round, a clip round and a song round all save', () => assert.strictEqual(kept.status, 200, JSON.stringify(kept.body)));
+    const after = (await get('/api/bank', dan)).body.rounds;
+    const savedClips = after.find((r) => r.id === 'my-ccccdddd');
+    check('a clip can be kept sound only', () => assert.strictEqual(savedClips.questions[0].video.hide, true));
+    check('sound only is on only when it is really ticked', () => assert.strictEqual(savedClips.questions[1].video.hide, undefined));
+    check('a song from a playlist keeps its Spotify link', () =>
+      assert.strictEqual(after.find((r) => r.id === 'my-eeeeffff').questions[0].song.uri, 'spotify:track:2FRnf9qhLbvw8fu4IBXx78'));
+    await post('/api/bank', { rounds: before.rounds }, dan);
+
+    const stranger = await get('/api/youtube/list?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf');
+    check('a stranger cannot look playlists up', () => assert.strictEqual(stranger.status, 401));
+    const nothing = await get('/api/youtube/list', dan);
+    check('looking up nothing is refused', () => assert.strictEqual(nothing.status, 400));
+    const oddList = await get('/api/youtube/list?list=' + encodeURIComponent('../../etc'), dan);
+    check('a playlist id that is not one is refused', () => assert.strictEqual(oddList.status, 400));
+
+    // YouTube itself is stood in for here.
+    const realFetch = global.fetch;
+    const asked = [];
+    global.fetch = async (url) => {
+      asked.push(String(url));
+      if (String(url).includes('feeds/videos.xml')) {
+        return { ok: true, status: 200, text: async () => '<feed><title>List</title>' +
+          '<entry><yt:videoId>AAAAAAAAAA1</yt:videoId><title>Wham! - Last Christmas (Official Video)</title><author><name>WhamVEVO</name></author></entry>' +
+          '<entry><yt:videoId>AAAAAAAAAA2</yt:videoId><title>Tom &amp; Jerry &lt;3</title><author><name>Cartoons</name></author></entry>' +
+          '<entry><yt:videoId>AAAAAAAAAA1</yt:videoId><title>Again</title><author><name>WhamVEVO</name></author></entry>' +
+          '<entry><yt:videoId>not an id</yt:videoId><title>Broken</title></entry></feed>' };
+      }
+      if (String(url).includes('oembed')) {
+        if (String(url).includes('BBBBBBBBBB2')) return { ok: false, status: 404, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ title: 'Slade - Merry Xmas Everybody', author_name: 'Slade' }) };
+      }
+      throw new Error('unexpected fetch ' + url);
+    };
+    const list = await app.youtubeImport('PLstandinstandin01', ['BBBBBBBBBB1', 'BBBBBBBBBB2', 'nope', 'BBBBBBBBBB1']);
+    global.fetch = realFetch;
+    check('a playlist gives its clips, each once', () => assert.deepStrictEqual(list.items.map((i) => i.id), ['AAAAAAAAAA1', 'AAAAAAAAAA2', 'BBBBBBBBBB1']));
+    check('titles come out as plain text', () => assert.strictEqual(list.items[1].title, 'Tom & Jerry <3'));
+    check('each clip says whose channel it is on', () => assert.strictEqual(list.items[0].channel, 'WhamVEVO'));
+    check('a clip YouTube cannot find is left out, and said so', () => assert.ok(list.problems.length === 1 && /left out/.test(list.problems[0])));
+    check('only YouTube is ever asked', () => assert.ok(asked.length && asked.every((u) => u.startsWith('https://www.youtube.com/'))));
+    const notOne = await app.youtubePlaylist('x');
+    check('a bad playlist id is never sent to YouTube', () => assert.strictEqual(notOne.ok, false));
+  }
+
   // --- sign out -------------------------------------------------------------
   const out = await post('/api/signout', {}, autumn);
   check('signing out clears the cookie', () => assert.match(String(out.headers['set-cookie']), /Max-Age=0/));
