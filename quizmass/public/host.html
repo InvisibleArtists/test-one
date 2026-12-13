@@ -52,6 +52,8 @@
   }
   .who button { color: var(--muted); font-size: 1.1rem; line-height: 1; }
   .who button:hover { color: var(--rasp-hi); }
+  .who.pretend { border-style: dashed; }
+  .linkbtn { background: none; border: none; padding: 0; min-height: 0; color: var(--cream); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
   .empty { color: var(--muted); }
 
   .rounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
@@ -485,6 +487,7 @@
       </div>
       <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
       <button class="btn-ghost small phonebtn" id="btn-phone" type="button" onclick="QM.phone(&quot;/&quot;)">On my phone</button>
+      <button class="btn-ghost small" id="btn-full" type="button">Full screen</button>
       <a class="btn-ghost small" id="btn-home" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
     </div>
   </header>
@@ -798,6 +801,10 @@
           </div>
         </div>
         <div class="playerwall" id="player-wall"><span class="empty">Nobody yet. Scan the code to join.</span></div>
+        <p class="muted small" style="margin-top:12px">
+          <span id="pretend-note">Trying it out by yourself?</span>
+          <button class="linkbtn" id="btn-pretend" type="button">Add pretend players</button>
+        </p>
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
@@ -1073,6 +1080,34 @@
     else renderPlay();
   }
 
+  /* ---------- trying it out, and showing it on the big screen ---------- */
+  el("btn-pretend").addEventListener("click", function () {
+    if (state) act({ action: "pretend", on: !state.pretend });
+  });
+  // Full screen: hides the browser's own bars, as F11 does.
+  var fullRoot = document.documentElement;
+  var canFull = !!(fullRoot.requestFullscreen || fullRoot.webkitRequestFullscreen);
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function paintFull() { el("btn-full").textContent = isFull() ? "Leave full screen" : "Full screen"; }
+  if (!canFull) el("btn-full").classList.add("hidden");
+  el("btn-full").addEventListener("click", function () {
+    try {
+      if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else (fullRoot.requestFullscreen || fullRoot.webkitRequestFullscreen).call(fullRoot);
+    } catch (e) {}
+  });
+  document.addEventListener("fullscreenchange", paintFull);
+  document.addEventListener("webkitfullscreenchange", paintFull);
+  // A telly that dims or sleeps mid-quiz is no use: ask the laptop to stay awake while this page shows.
+  (function () {
+    var ask = function () {
+      if (navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").catch(function () {});
+    };
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    document.addEventListener("pointerdown", ask, { once: true });
+  }());
+
   /* ---------- background music ---------- */
   // Full in the lobby and between rounds, turned down while a question is up,
   // and silent whenever the round has something of its own to listen to.
@@ -1218,6 +1253,8 @@
     el("lobby-type").textContent = [state.gameType, state.pace].filter(Boolean).join(" · ") || "In the game";
     el("remote-who").textContent = state.host ? state.host.name + ":" : "Host:";
     drawWaitingGames(el("ttt-lobby"));
+    el("pretend-note").textContent = state.pretend ? "The pretend players answer by themselves, a few seconds into each question." : "Trying it out by yourself?";
+    el("btn-pretend").textContent = state.pretend ? "Remove them" : "Add pretend players";
 
     var wall = el("player-wall");
     wall.textContent = "";
@@ -1229,7 +1266,7 @@
     }
     state.players.forEach(function (p) {
       var chip = document.createElement("span");
-      chip.className = "who";
+      chip.className = p.pretend ? "who pretend" : "who";
       var nm = document.createElement("span");
       nm.textContent = p.name;
       var rm = document.createElement("button");

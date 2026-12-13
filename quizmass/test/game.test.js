@@ -2505,6 +2505,138 @@ function fetchBytes(urlPath, who) {
   quietTelly.close();
   })();
 
+  // --- pretend players, for trying a game out alone -------------------------
+  await (async () => {
+  const realRandom = Math.random;
+  const pace = Object.assign({}, app.PRETEND_PACE);
+  app.PRETEND_PACE.soonest = 40; app.PRETEND_PACE.spread = 40;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal', buzzers: 'phone' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const start = async (pick) => {
+    await act(hTok, { action: 'menu' });
+    await wait(60);
+    const round = telly.latest().rounds.find(pick);
+    await act(hTok, { action: 'startRound', round: round.index });
+    await wait(60);
+    return round;
+  };
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 25 && !test(); i++) await wait(25); return test(); };
+  await wait(100);
+  check('a game starts with no pretend players', () => {
+    assert.strictEqual(telly.latest().pretend, 0);
+    assert.strictEqual(telly.latest().playerCount, 0);
+  });
+  await act(rTok, { action: 'pretend', on: true });
+  await act(hTok, { action: 'pretend', on: true });
+  await wait(60);
+  check('the host can add three, once, and they are marked as pretend', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.pretend, 3);
+    assert.strictEqual(v.playerCount, 3);
+    assert.deepStrictEqual(v.players.map((p) => p.name).sort(), app.PRETEND_NAMES.slice().sort());
+    assert.ok(v.players.every((p) => p.pretend === true));
+    assert.strictEqual(remote.latest().pretend, 3);
+    assert.deepStrictEqual(v.teams.a.players.length + v.teams.b.players.length, 3);
+  });
+
+  // Always right, always keen: takes the luck out of what follows.
+  Math.random = () => 0.1;
+  const quiz = await start((r) => r.kind === 'quiz');
+  const quizDone = await until(() => telly.latest().stage === 'reveal');
+  check('they answer an ordinary question by themselves, and it goes to the answer', () => {
+    assert.ok(quizDone, 'still waiting in ' + quiz.name);
+    const v = telly.latest();
+    assert.strictEqual(v.tally.reduce((a, b) => a + b, 0), 3);
+    assert.ok(v.players.every((p) => p.last && p.last.correct && p.score > 0));
+  });
+  Math.random = realRandom;
+  await act(hTok, { action: 'next' });
+  const mixed = await until(() => telly.latest().stage === 'reveal');
+  check('left to chance they still all answer, with something on the list', () => {
+    assert.ok(mixed);
+    assert.strictEqual(telly.latest().tally.reduce((a, b) => a + b, 0), 3);
+  });
+
+  await start((r) => r.kind === 'closest');
+  const closestDone = await until(() => telly.latest().stage === 'reveal');
+  check('closest wins: each types a number', () => {
+    assert.ok(closestDone);
+    const rows = telly.latest().party.guesses;
+    assert.strictEqual(rows.length, 3);
+    assert.ok(rows.every((r) => Number.isInteger(r.guess)));
+  });
+
+  await start((r) => r.kind === 'bluff');
+  const voting = await until(() => telly.latest().party && telly.latest().party.phase === 'vote');
+  const fakes = voting ? telly.latest().party.options.map((o) => o.text) : [];
+  const bluffDone = await until(() => telly.latest().stage === 'reveal');
+  check('bluff: each writes a different fake, then each votes for something that is not their own', () => {
+    assert.ok(voting && bluffDone);
+    assert.strictEqual(fakes.length, 4);
+    assert.strictEqual(new Set(fakes).size, 4);
+    assert.strictEqual(telly.latest().party.options.reduce((n, o) => n + o.picked.length, 0), 3);
+    assert.ok(telly.latest().party.options.every((o) => !o.by.some((name) => o.picked.includes(name))));
+  });
+
+  await start((r) => r.kind === 'wager');
+  const asked = await until(() => telly.latest().party && telly.latest().party.phase === 'ask');
+  const wagerDone = await until(() => telly.latest().stage === 'reveal');
+  check('double or nothing: each stakes, then each answers', () => { assert.ok(asked, 'stakes'); assert.ok(wagerDone, 'answers'); });
+
+  await start((r) => r.kind === 'timeline');
+  const placed = await until(() => telly.latest().stage === 'reveal');
+  check('timeline: each puts the card somewhere on their line', () => {
+    assert.ok(placed);
+    assert.ok(telly.latest().line.players.every((p) => p.ok === true || p.ok === false));
+  });
+
+  Math.random = () => 0.1;
+  await start((r) => r.kind === 'buzz');
+  const buzzed = await until(() => !!(telly.latest().buzz && telly.latest().buzz.buzzed));
+  check('on the phone buzzers one of them buzzes in, and the host still says right or wrong', () => {
+    assert.ok(buzzed);
+    assert.ok(app.PRETEND_NAMES.includes(telly.latest().buzz.buzzed.name));
+    assert.strictEqual(telly.latest().stage, 'question');
+  });
+  await act(hTok, { action: 'judge', right: false });
+  const again = await until(() => { const b = telly.latest().buzz; return !!(b && b.buzzed && b.out.length === 1 && !b.out.includes(b.buzzed.id)); });
+  check('a wrong answer locks that one out and another has a go', () => assert.ok(again));
+  Math.random = realRandom;
+
+  await start((r) => r.kind === 'charades');
+  await wait(300);
+  check('charades with nobody real in: a pretend player is named, and nobody shouts', () => {
+    const v = telly.latest();
+    assert.ok(app.PRETEND_NAMES.includes(v.party.actor.name));
+    assert.strictEqual(v.stage, 'question');
+  });
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const phone = stream(pin, seat);
+  await act(hTok, { action: 'next' });
+  await wait(80);
+  await act(hTok, { action: 'next' });
+  await wait(150);
+  check('once someone real joins, they are the one who acts', () => {
+    assert.strictEqual(telly.latest().stage, 'question');
+    assert.strictEqual(telly.latest().party.actor.name, 'Sonia');
+  });
+  const cheeky = await act(seat, { action: 'pretend', on: false });
+  check('a player cannot add or remove them', () => { assert.notStrictEqual(cheeky.status, 200); });
+  await act(hTok, { action: 'pretend', on: false });
+  await wait(80);
+  check('the host removes them all at once, and real players stay', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.pretend, 0);
+    assert.deepStrictEqual(v.players.map((p) => p.name), ['Sonia']);
+    assert.strictEqual(phone.latest().you.name, 'Sonia');
+  });
+  for (const s of [telly, remote, phone]) s.close();
+  Object.assign(app.PRETEND_PACE, pace);
+  })();
+
   // --- a backup of your own quiz ------------------------------------------
   const backupStranger = await get('/api/backup');
   check('a stranger gets no backup', () => assert.strictEqual(backupStranger.status, 401));

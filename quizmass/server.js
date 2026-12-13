@@ -1032,7 +1032,7 @@ function typeName(game) {
 function leaderboard(game) {
   return [...game.players.values()]
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-    .map((p, i) => ({ id: p.id, name: p.name, score: p.score, rank: i + 1, last: p.last }));
+    .map((p, i) => Object.assign({ id: p.id, name: p.name, score: p.score, rank: i + 1, last: p.last }, p.pretend ? { pretend: true } : {}));
 }
 
 /* ------------------------------------------------------------------ *
@@ -1080,6 +1080,7 @@ function hostView(game) {
     pace: (PACES[game.pace] || PACES.normal).name,
     buzzers: game.buzzers,
     music: { on: game.music.on, skip: game.music.skip },
+    pretend: pretendOf(game).length,
     joinHost: game.joinHost,
     stage: game.stage,
     playerCount: game.players.size,
@@ -1260,7 +1261,10 @@ function partyStart(game, round) {
     game.limitMs = pace.tune * 1000;
     then = () => bluffVote(game);
   } else if (kind === 'charades') {
-    const tokens = [...game.players.keys()];
+    // Somebody has to stand up and do it, so a pretend player only acts when nobody real is playing.
+    const everyone = [...game.players.keys()];
+    const real = everyone.filter((t) => !game.players.get(t).pretend);
+    const tokens = real.length ? real : everyone;
     const actor = tokens.length ? tokens[game.actTurn % tokens.length] : null;
     game.actTurn += 1;
     game.party = { actor, gotAt: 0 };
@@ -1815,6 +1819,112 @@ function broadcast(game) {
   for (const client of game.clients) {
     sseSend(client.res, 'state', viewFor(game, client));
   }
+  pretendThink(game);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Pretend players, for trying a game out with nobody else in the room.
+ *  The host adds them from the lobby. They are ordinary players as far as
+ *  the game goes, and they answer through the same door as a phone does,
+ *  a few seconds after each question. They are right a bit more than
+ *  half the time.
+ * ------------------------------------------------------------------ */
+const PRETEND_NAMES = ['Pretend Pat', 'Pretend Sam', 'Pretend Jo'];
+const PRETEND_FAKES = ['A kind of hat', 'A small boat', 'A dance step', 'A garden tool', 'A sort of cheese', 'A card game',
+  'A sea bird', 'A village in Kent'];
+const PRETEND_RIGHT = 0.6;
+const PRETEND_PACE = { soonest: 2500, spread: 5000 };   // how long they take to answer, in milliseconds
+const pretendOf = (game) => [...game.players].filter((pair) => pair[1].pretend);
+
+function addPretend(game) {
+  for (const name of PRETEND_NAMES) {
+    if (game.players.size >= MAX_PLAYERS) break;
+    if ([...game.players.values()].some((p) => p.pretend && p.name === name)) continue;
+    game.players.set(token(), {
+      id: crypto.randomBytes(6).toString('hex'), personId: null, name, score: 0, streak: 0, last: null,
+      team: smallerTeam(game), pretend: true, moment: '', thinking: null
+    });
+  }
+}
+function dropPlayer(game, playerToken) {
+  const player = game.players.get(playerToken);
+  if (player && player.thinking) clearTimeout(player.thinking);
+  game.players.delete(playerToken);
+  game.answers.delete(playerToken);
+  game.lockedOut.delete(playerToken);
+  if (game.party && game.party.lies) game.party.lies.delete(playerToken);
+  if (game.party && game.party.stakes) game.party.stakes.delete(playerToken);
+  if (game.buzzed === playerToken) game.buzzed = null;
+  tttDrop(game, playerToken);
+}
+// Where the game has got to. A pretend player thinks once about each.
+function momentOf(game) {
+  return [game.roundIndex, game.questionIndex, game.stage, game.party ? game.party.phase || '' : '',
+    game.buzzed ? 'buzzed' : '', game.lockedOut.size, game.intro ? game.intro.step : '', game.sv ? game.sv.phase : ''].join(':');
+}
+// What one pretend player does about the question in front of it, if anything.
+function pretendMove(game, playerToken, index) {
+  const round = currentRound(game), question = currentQuestion(game);
+  if (game.stage !== 'question' || !round || !question) return null;
+  const kind = round.kind, party = game.party || {};
+  const pick = (n) => Math.floor(Math.random() * n);
+  const rightOr = (right, n) => (Math.random() < PRETEND_RIGHT || n < 2 ? right : (right + 1 + pick(n - 1)) % n);
+  if (HOSTED.includes(kind)) {
+    // Said out loud: all a pretend player can do is buzz, and only when the phones are the buzzers.
+    if (game.buzzers !== 'phone' || game.buzzed || game.lockedOut.has(playerToken)) return null;
+    if (kind === 'survey' && (!game.sv || game.sv.phase !== 'faceoff')) return null;
+    if (kind === 'intro' && (!game.intro || game.intro.step < 0)) return null;
+    return Math.random() < 0.5 ? { action: 'buzz' } : null;
+  }
+  if (game.answers.has(playerToken)) return null;
+  if (kind === 'timeline') {
+    const line = lineOf(game, playerToken);
+    const fits = line.map((y, i) => i).concat(line.length).filter((slot) => fitsLine(line, slot, question.year));
+    return { action: 'answer', choice: Math.random() < PRETEND_RIGHT && fits.length ? fits[0] : pick(line.length + 1) };
+  }
+  if (kind === 'closest') {
+    const off = question.n === 0 ? pick(5) : Math.round(question.n * (Math.random() * 0.8 - 0.4));
+    return { action: 'answer', guess: question.n + off };
+  }
+  if (kind === 'likely') return party.names && party.names.length ? { action: 'answer', choice: pick(party.names.length) } : null;
+  if (kind === 'bluff') {
+    if (party.phase === 'write') {
+      if (party.lies.has(playerToken)) return null;
+      return { action: 'lie', text: PRETEND_FAKES[(game.questionIndex * PRETEND_NAMES.length + index) % PRETEND_FAKES.length] };
+    }
+    const mine = (o) => o.by.includes(playerToken);
+    const truth = party.options.findIndex((o) => o.truth);
+    const others = party.options.map((o, i) => i).filter((i) => i !== truth && !mine(party.options[i]));
+    return { action: 'answer', choice: Math.random() < 0.4 || !others.length ? truth : others[pick(others.length)] };
+  }
+  if (kind === 'charades') return null;
+  if (kind === 'wager') {
+    if (party.phase === 'stake') {
+      if (party.stakes.has(playerToken)) return null;
+      return { action: 'stake', amount: Math.round(stakeMax(game.players.get(playerToken)) * [0, 0.25, 0.5, 1][pick(4)]) };
+    }
+    return { action: 'answer', choice: rightOr(question.c, question.a.length) };
+  }
+  if (kind === 'santa') return null;   // not in the draw, so they sit it out
+  return { action: 'answer', choice: rightOr(question.c, question.a.length) };
+}
+function pretendThink(game) {
+  const moment = momentOf(game);
+  pretendOf(game).forEach(([playerToken, player], index) => {
+    if (player.moment === moment) return;
+    player.moment = moment;
+    if (player.thinking) clearTimeout(player.thinking);
+    player.thinking = null;
+    if (game.stage !== 'question') return;
+    const wait = PRETEND_PACE.soonest + Math.random() * PRETEND_PACE.spread + index * PRETEND_PACE.soonest / 6;
+    player.thinking = setTimeout(() => {
+      player.thinking = null;
+      if (games.get(game.pin) !== game || !game.players.has(playerToken) || momentOf(game) !== moment) return;
+      const move = pretendMove(game, playerToken, index);
+      if (move) playerAction(game, playerToken, move);
+    }, wait);
+    if (player.thinking.unref) player.thinking.unref();
+  });
 }
 
 /* ------------------------------------------------------------------ *
@@ -2227,6 +2337,12 @@ function hostAction(game, body) {
       game.roundIndex = null;
       broadcast(game);
       return { ok: true };
+    // ---- pretend players, for trying it out alone
+    case 'pretend':
+      if (body.on === false) for (const pair of pretendOf(game)) dropPlayer(game, pair[0]);
+      else addPretend(game);
+      broadcast(game);
+      return { ok: true };
     // ---- background music on the telly, from the telly or the host's phone
     case 'music':
       if (body.skip) game.music.skip += 1;
@@ -2236,13 +2352,7 @@ function hostAction(game, body) {
     case 'kick': {
       for (const [playerToken, player] of game.players) {
         if (player.id === body.id) {
-          game.players.delete(playerToken);
-          game.answers.delete(playerToken);
-          game.lockedOut.delete(playerToken);
-          if (game.party && game.party.lies) game.party.lies.delete(playerToken);
-          if (game.party && game.party.stakes) game.party.stakes.delete(playerToken);
-          if (game.buzzed === playerToken) game.buzzed = null;
-          tttDrop(game, playerToken);
+          dropPlayer(game, playerToken);
           for (const client of game.clients) {
             if (client.token === playerToken) {
               sseSend(client.res, 'kicked', {});
@@ -3075,4 +3185,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

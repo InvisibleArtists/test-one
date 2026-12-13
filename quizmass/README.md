@@ -163,6 +163,32 @@ any laptop or phone. To play, you are all in one room:
 - **The host's own phone is the remote.** Whoever is hosting scans the code
   on the telly too, or taps their game, which says *Host remote*. See below.
 
+- **Fill the screen.** *Full screen* at the top of the host page hides the
+  browser's tabs and address bar (F11 does the same; Esc leaves). While the
+  host page is showing it also asks the laptop not to dim or sleep, in
+  browsers that allow it.
+
+## Trying it out by yourself
+
+You do not need the family to test a quiz. Host a game, and in the lobby tap
+*Add pretend players* (it is on the host remote too). Pretend Pat, Sam and Jo
+join and play by themselves:
+
+- They answer a few seconds into each question, right about six times in
+  ten, so the answer comes up and the scores move without anyone else.
+- They type a number in Closest wins, vote in Most likely to, write a fake
+  and vote in Bluff, stake and answer in Double or nothing, and place the
+  card in Timeline.
+- In buzzer rounds they buzz in only if the game is set to **Phones**. With
+  **Real buzzers** you tap who buzzed, as on the night. They say nothing out
+  loud, so you still tap Right or Wrong.
+- They sit out Guess your Secret Santa, and in Charades a real player is
+  always the actor when one is in the game.
+- *Remove them* takes them out. A game is not stored, so a practice game
+  leaves your quizzes, the reminders and Secret Santa exactly as they were.
+  Starting the Guess your Secret Santa round is the one thing to leave for
+  the night itself.
+
 ## The host remote
 
 The telly is in front of everybody, so it never shows an answer before it is
@@ -613,7 +639,8 @@ top answers with its strikes and steals, beat the intro, the slow reveal,
 timeline rounds, the party games, the tips, the icons, the famous faces, the
 host remote, the background music (that every tune is a whole MIDI file and
 is read back note for note), noughts and crosses, the codes for opening Quizzmass on your phone
-and joining from the telly, the suggested questions, and 500 Secret Santa draws.
+and joining from the telly, the suggested questions, the pretend players for trying a game out alone,
+and 500 Secret Santa draws.
 
 ## Layout
 

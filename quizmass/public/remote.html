@@ -76,6 +76,7 @@
   .rung { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; }
   .rung .pts { font-family: var(--font-display); color: var(--bulb); }
   .flash { min-height: 1.3em; text-align: center; font-weight: 700; color: var(--rasp-hi); }
+  .linkbtn { background: none; border: none; padding: 0; min-height: 0; color: var(--cream); font: inherit; font-weight: 700; text-decoration: underline; }
   /* The telly's background music, from here. */
   .musicrow { display: flex; justify-content: space-between; gap: 8px; margin: -4px 0; }
   .musicrow .btn-ghost { padding: 0 4px; min-height: 36px; }
@@ -552,6 +553,14 @@
       main.appendChild(scores);
       if (state.stage !== "lobby") main.appendChild(doing({ action: "menu" }, "btn big", "Show the rounds on the telly"));
     }
+    var trial = node("p", "muted small", state.pretend
+      ? "Pretend players are in. They answer by themselves, a few seconds into each question. "
+      : "Trying it out by yourself? ");
+    var toggle = node("button", "linkbtn", state.pretend ? "Remove them" : "Add pretend players");
+    toggle.type = "button";
+    toggle.addEventListener("click", function () { act({ action: "pretend", on: !state.pretend }); });
+    trial.appendChild(toggle);
+    main.appendChild(trial);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));
     state.rounds.forEach(function (r) {

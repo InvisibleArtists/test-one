@@ -19,12 +19,13 @@
       ["Photos", "Add them from your phone’s camera roll. Slow reveal is made for family photos: tap the spot it starts zoomed in on."],
       ["Famous faces", "In a photo round, Find a photo suggests famous people and fetches a free picture from Wikipedia, with its credit."],
       ["Keep a copy", "Under your list of rounds, Download a backup saves everything in one file. Restore from a backup puts it back."],
-      ["Try it first", "Host a game on your own to see your round on a big screen, before the family is in the room."]
+      ["Try it first", "Host a game on your own and tap Add pretend players in the lobby. They answer by themselves, so you can play your round right through before the family is in the room."]
     ] },
     { id: "host", icon: "tv", title: "Hosting on the telly", lead: "The telly shows the game. Your phone runs it.", tips: [
       ["Wake it up", "Open quizzmass.com a minute before you start. The site goes to sleep when nobody is using it."],
       ["Set up", "On the laptop plugged into the telly, tap Host a quiz, pick what to play and tap Open the doors. Then start a round from the lobby."],
       ["Your phone is the remote", "Scan the code in the lobby with your own phone. It shows you the answers and has the buttons, so you can host from the sofa."],
+      ["Fill the telly", "Tap Full screen at the top of the host page, or press F11. Esc brings the browser back."],
       ["No sound?", "Click once anywhere on the telly’s page. Browsers keep quiet until somebody has clicked."],
       ["Pick the pace", "Relaxed gives 35 seconds a question, Normal 25 and Quick fire 15."],
       ["If the site restarts mid-game", "The game is lost but nothing else is. Open the doors again and everyone rejoins."]
