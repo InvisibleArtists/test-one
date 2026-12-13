@@ -274,7 +274,8 @@
     if (state.stage === "lobby") renderWaiting();
     else if (state.stage === "ready") renderReady();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
-    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else renderReveal(); }
+    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else if (state.grid) renderGridResult(); else renderReveal(); }
+    else if (state.grid && state.stage === "roundend") renderGridEnd();
     else renderBreak();
     // Once the answer is up, the game moves on by itself.
     var counting = state.stage === "reveal" && !!state.next;
@@ -440,7 +441,7 @@
         : phone ? "Look at the big screen. Buzz when you know it, then say it out loud." : "Look at the big screen. Hit your buzzer and shout the answer.";
       floor(s, idle);
     }
-    el("foot").textContent = state.round.name + " · " + state.progress.n + " of " + state.progress.total;
+    el("foot").textContent = state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
   }
   function renderBuzzResult() {
     var s = clearStage();
@@ -491,7 +492,7 @@
         : "One guess. If it is not on the board, the points are yours."));
     }
     if (sv.phase !== "teams") s.appendChild(node("p", "banked", sv.bank + " in the bank"));
-    el("foot").textContent = state.round.name + " · board " + state.progress.n + " of " + state.progress.total;
+    el("foot").textContent = state.round.name + " · board " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
   }
   function renderBoardResult() {
     var s = clearStage();
@@ -527,14 +528,14 @@
     if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
     paintBuzzers();
     el("foot").textContent = state.round
-      ? state.round.name + " · " + state.progress.n + " of " + state.progress.total
+      ? state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "")
       : "";
   }
 
   /* ---------- the party rounds ---------- */
   var partyKey = "";
   function foot() {
-    el("foot").textContent = state.round ? state.round.name + " · " + state.progress.n + " of " + state.progress.total : "";
+    el("foot").textContent = state.round ? state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "") : "";
   }
   function paintPicks() {
     var list = document.querySelector(".picks");
@@ -752,7 +753,7 @@
     }
     if (state.yourChoice !== null && state.yourChoice !== undefined) pending = state.yourChoice;
     paintSlots();
-    el("foot").textContent = state.round.name + " · " + state.progress.n + " of " + state.progress.total;
+    el("foot").textContent = state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
   }
   function paintSlots() {
     var list = document.querySelector(".slots");
@@ -807,7 +808,47 @@
 
   // Some rounds go to whoever is right first, not to everyone who is right.
   function firstWins() { return !!(state && state.round && state.round.firstWins); }
+  /* ---------- the noughts and crosses quiz ---------- */
+  function gridSide() {
+    var g = state.grid;
+    return !g || !g.mine ? "" : "You are " + (g.mine === "o" ? "noughts" : "crosses") + ", on " + g[g.mine].name + ".";
+  }
+  function gridBoard(s, onMove) {
+    var board = node("div");
+    QMTtt.draw(board, state.grid, onMove);
+    s.appendChild(board);
+    return board;
+  }
+  function renderGridResult() {
+    var s = clearStage(), g = state.grid, pick = g.pick;
+    if (pick && pick.you) {
+      s.appendChild(node("p", "headline", "First! Take a square"));
+      s.appendChild(node("p", "sub", "Tap an empty square for " + pick.team + ". A faded mark is the one you lose."));
+      gridBoard(s, function (cell) { send({ action: "grid", cell: cell }); });
+      QMNext.paint(s.appendChild(QMNext.make()), { in: pick.in, ms: pick.ms });
+    } else {
+      var guessed = state.yourChoice !== null && state.yourChoice !== undefined;
+      s.appendChild(node("p", "headline", pick ? pick.name + " got it" : state.youWon ? "Square taken"
+        : state.winner ? state.winner + " took a square" : guessed ? "Not that one" : "Too slow"));
+      s.appendChild(node("p", "sub", pick ? "Taking a square for " + pick.team + "."
+        : state.winner ? "" : "Nobody got it. The answer was " + LETTERS[state.answer] + "."));
+      gridBoard(s, null);
+    }
+    s.appendChild(node("p", "sub", gridSide()));
+    el("foot").textContent = state.round.name;
+  }
+  function renderGridEnd() {
+    var s = clearStage(), g = state.grid;
+    hero(s, "trophy");
+    s.appendChild(node("p", "headline", g.winnerName + " win!"));
+    s.appendChild(node("p", "sub", !g.mine ? "" : g.mine === g.winner ? "That is your team. Three in a row." : "Three in a row for the other side."));
+    gridBoard(s, null);
+    s.appendChild(node("p", "sub", "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins));
+    el("foot").textContent = "Waiting for the host";
+  }
+
   function prompt() {
+    if (state.grid) return "First right answer takes a square. One guess. Look at the big screen. " + gridSide();
     return firstWins()
       ? "First right answer wins, and you get one guess. Look at the big screen."
       : "Look at the big screen, then tap your answer.";

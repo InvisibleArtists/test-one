@@ -186,10 +186,26 @@ the answer so you can judge what was shouted, and it has the buttons for who
 buzzed, right, wrong, each answer on the board and the strikes. The telly has
 the same buttons as a fallback, but not the answers.
 
+## The Noughts and Crosses Quiz, for while you wait
+
+- **Start it from the lobby**, on the telly or the host remote, while people
+  are still arriving. *Back to the rounds* puts it away.
+- **Holly are noughts and Ivy are crosses.** A quick question goes up, and the
+  first right answer takes a square for their team. One guess each.
+- **The winner picks the square** on their own phone, with twelve seconds to
+  do it. After that it is placed for them, and the host can place it sooner.
+- **Three marks each.** A fourth mark removes that team's oldest, shown
+  faded, so the board never fills and the game runs until someone has three
+  in a row.
+- **It scores no points** and is not one of the game's rounds. Its sixty
+  questions are its own, so it never gives away one from a real round. Boards
+  won are counted for the evening.
+
 ## Nothing twice in an hour
 
-- **Every built-in round is shuffled** each time it starts, so no two plays
-  run in the same order.
+- **Every built-in round is shuffled** each time it starts: the questions,
+  with the ones not asked for longest first, and the order of the answers, so
+  no two plays are the same.
 - **Nothing comes back within the hour.** A question that has been asked is
   left out for sixty minutes, and so is any other question about the same
   band, song or film, in any round and any game. *Billie Jean* played as a

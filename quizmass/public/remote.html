@@ -105,6 +105,7 @@
 <script src="/qm.js"></script>
 <script src="/icons.js"></script>
 <script src="/nextbar.js"></script>
+<script src="/ttt.js"></script>
 <script>
 (function () {
   "use strict";
@@ -235,6 +236,14 @@
         main.insertBefore(hold, main.firstChild);
         QMNext.paint(bar, state.next);
       }
+    } else if (state.grid && state.stage === "roundend") {
+      stopWorth();
+      el("where").textContent = state.round.name;
+      var won = gridPanel(state.grid.winnerName + " win!");
+      won.appendChild(node("p", "muted small", "Boards won tonight: " + state.grid.o.name + " " + state.grid.o.wins + " · " + state.grid.x.name + " " + state.grid.x.wins));
+      main.appendChild(won);
+      main.appendChild(doing({ action: "warmup" }, "btn-primary big", "Play again"));
+      main.appendChild(doing({ action: "menu" }, "btn big", "Back to the rounds"));
     } else {
       stopWorth();
       el("where").textContent = state.stage === "lobby" ? "Between rounds" : state.stage === "final" ? "Final scores" : "End of the round";
@@ -244,12 +253,23 @@
   }
 
   function progress(word) {
-    var p = node("p", "eyebrow", word + " " + state.progress.n + " of " + state.progress.total);
+    var p = node("p", "eyebrow", word + " " + state.progress.n + (state.progress.total ? " of " + state.progress.total : ""));
     QMIcons.lead(p, QMIcons.forRound(state.round.kind, state.round.topic));
     return p;
   }
+  // The noughts and crosses quiz: the board, and whose square it is.
+  function gridPanel(title) {
+    var g = state.grid, box = node("div", "panel");
+    box.appendChild(node("p", "eyebrow", title));
+    var board = node("div");
+    QMTtt.draw(board, g, null);
+    board.style.width = "min(100%, 200px)";
+    box.appendChild(board);
+    box.appendChild(node("p", "muted small", "Noughts: " + g.o.name + " (" + (g.o.players.join(", ") || "nobody yet") + "). Crosses: " + g.x.name + " (" + (g.x.players.join(", ") || "nobody yet") + ")."));
+    return box;
+  }
   function nextLabel(word) {
-    return state.progress.n >= state.progress.total ? "Finish the round" : "Next " + word;
+    return state.progress.total && state.progress.n >= state.progress.total ? "Finish the round" : "Next " + word;
   }
   function secretBox(label, answer, note) {
     var box = node("div", "secret");
@@ -283,6 +303,13 @@
       : "Only you can see which is right. " + state.answered + " of " + state.playerCount + " have answered."));
     if (secret.note && !line) card.appendChild(node("p", "muted small", secret.note));
     main.appendChild(card);
+    if (state.grid) {
+      var g = state.grid;
+      var gp = gridPanel(g.pick ? g.pick.name + " is taking a square for " + g.pick.team : !revealed ? "First right answer takes a square"
+        : state.winner ? state.winner + " took a square" : "Nobody got it");
+      if (g.pick) QMNext.paint(gp.appendChild(QMNext.make()), { in: g.pick.in, ms: g.pick.ms });
+      main.appendChild(gp);
+    }
     if (line) main.appendChild(secretBox("The year (only you can see this)", secret.answerText, secret.note));
 
     // The sound and pictures come from the telly, so these press its buttons.
@@ -308,7 +335,8 @@
       main.appendChild(cue("Play the song on the telly", "lplay", "big"));
       if (revealed) main.appendChild(cue("Hear what comes next", "lon"));
     }
-    main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel(line ? "card" : "question") : line ? "Show the year" : "Show the answer"));
+    main.appendChild(doing({ action: "next" }, "btn-primary big", state.grid && state.grid.pick ? "Place it for them"
+      : revealed ? nextLabel(line ? "card" : "question") : line ? "Show the year" : "Show the answer"));
     main.appendChild(endRound());
   }
 
@@ -589,6 +617,11 @@
     toggle.addEventListener("click", function () { act({ action: "pretend", on: !state.pretend }); });
     trial.appendChild(toggle);
     main.appendChild(trial);
+    var warm = node("div", "panel");
+    warm.appendChild(node("p", "eyebrow", "While you wait"));
+    warm.appendChild(node("p", "muted small", "The Noughts and Crosses Quiz: Holly against Ivy. The first right answer takes a square, and three in a row wins. It scores no points."));
+    warm.appendChild(doing({ action: "warmup" }, "btn", "Play the Noughts and Crosses Quiz"));
+    main.appendChild(warm);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));
     state.rounds.forEach(function (r) {

@@ -108,7 +108,7 @@ const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixe
 const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
 const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
 const LISTENING = ['tune', 'song', 'video', 'lyric', 'timeline'];   // rounds that get the longer clock
-const FIRST_WINS = ['hair'];
+const FIRST_WINS = ['hair', 'grid'];
 // Rounds the host runs by hand, from the remote on their phone: no clock,
 // no letters to tap, and the answers are said out loud.
 const HOSTED = ['buzz', 'survey', 'intro', 'reveal'];
@@ -1144,15 +1144,26 @@ function logQuestion(game, round, question) {
   saveAsked();
 }
 
-// The questions for one play of a round: shuffled, with nothing from the
-// last hour. If that leaves the round too short, the ones asked longest ago
-// make it up.
+// The answers in a new order too, where they are a plain choice of several.
+const MIXED_KINDS = ['quiz', 'song', 'tune', 'lyric', 'video', 'photo', 'hair', 'emoji', 'wager'];
+function mixOptions(round, question) {
+  if (!MIXED_KINDS.includes(round.kind) || !Array.isArray(question.a) || question.a.length < 3) return question;
+  const order = shuffled(question.a.map((text, i) => i));
+  return Object.assign({}, question, { a: order.map((i) => question.a[i]), c: order.indexOf(question.c) });
+}
+// The questions for one play of a round: shuffled, the ones not asked for
+// longest first, with nothing from the last hour. If that leaves the round
+// too short, the ones asked longest ago make it up.
 function dealQuestions(round, now) {
   const recent = recentlyAsked(now);
   const picked = [];
   const taken = [];
   const held = [];
-  for (const question of shuffled(round.questions)) {
+  const lastAsked = new Map();
+  for (const e of askedLog()) lastAsked.set(e.key, e.at);
+  const order = shuffled(round.questions).map((question) => ({ question, at: lastAsked.get(aboutQuestion(round, question).key) || 0 }))
+    .sort((a, b) => a.at - b.at).map((x) => x.question);
+  for (const question of order) {
     const about = aboutQuestion(round, question);
     let last = 0;
     for (const e of recent) if (clashes(about, e)) last = Math.max(last, e.at);
@@ -1164,7 +1175,7 @@ function dealQuestions(round, now) {
   const least = Math.min(ROUND_MIN, round.questions.length);
   held.sort((a, b) => a.last - b.last);
   while (picked.length < least && held.length) picked.push(held.shift().question);
-  return picked;
+  return picked.map((question) => mixOptions(round, question));
 }
 function dealRound(game, index) {
   const round = game.rounds[index];
@@ -1208,6 +1219,8 @@ function createGame(config, joinHost) {
     rv: null,                  // slow reveal: {ms, done, since}, how clear the picture is
     svTotals: { a: 0, b: 0 },  // what each team has banked this round
     ttt: { boards: [], waiting: null, wins: new Map() },   // noughts and crosses
+    warm: null,                // the noughts and crosses quiz in play, see startGrid
+    gridWins: { a: 0, b: 0 },  // boards each team has won this evening
     party: null,               // a party round's own state, see partyStart
     actTurn: 0,                // charades: whose go it is to act
     timer: null,
@@ -1225,6 +1238,8 @@ function joinHostFor(req) {
 }
 
 function currentRound(game) {
+  // The noughts and crosses quiz is not one of the game's rounds: it is played beside them.
+  if (game.warm) return game.warm.round;
   return game.roundIndex == null ? null : game.rounds[game.roundIndex] || null;
 }
 function currentQuestion(game) {
@@ -1304,10 +1319,13 @@ function hostView(game) {
     })),
     answered: game.answers.size
   };
+  if (game.warm) view.grid = gridView(game, null);
   if (round) {
     view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
       firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
-    view.progress = { n: game.questionIndex + 1, total: round.questions.length };
+    // The noughts and crosses quiz has no last question: it runs until someone wins.
+    view.progress = game.warm ? { n: game.warm.count + (game.stage === 'ready' ? 1 : 0), total: 0 }
+      : { n: game.questionIndex + 1, total: round.questions.length };
     Object.assign(view, readyView(game));
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
@@ -1846,9 +1864,12 @@ function playerView(game, playerToken) {
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
   };
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
+  if (game.warm) view.grid = gridView(game, playerToken);
   if (round) {
     view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
-    view.progress = { n: game.questionIndex + 1, total: round.questions.length };
+    // The noughts and crosses quiz has no last question: it runs until someone wins.
+    view.progress = game.warm ? { n: game.warm.count + (game.stage === 'ready' ? 1 : 0), total: 0 }
+      : { n: game.questionIndex + 1, total: round.questions.length };
     Object.assign(view, readyView(game));
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
@@ -2081,7 +2102,7 @@ function dropPlayer(game, playerToken) {
 }
 // Where the game has got to. A pretend player thinks once about each.
 function momentOf(game) {
-  return [game.roundIndex, game.questionIndex, game.stage, game.party ? game.party.phase || '' : '',
+  return [game.roundIndex, game.warm ? 'w' + game.warm.count : '', game.questionIndex, game.stage, game.party ? game.party.phase || '' : '',
     game.buzzed ? 'buzzed' : '', game.lockedOut.size, game.intro ? game.intro.step : '', game.sv ? game.sv.phase : ''].join(':');
 }
 // What one pretend player does about the question in front of it, if anything.
@@ -2150,6 +2171,115 @@ function pretendThink(game) {
 }
 
 /* ------------------------------------------------------------------ *
+ *  The noughts and crosses quiz, for while everyone waits.
+ *
+ *  Holly are noughts and Ivy are crosses. A quick question goes up; the
+ *  first right answer takes a square for their team. A team only ever
+ *  has three marks: a fourth removes its oldest, so the board never
+ *  fills and the game runs until someone has three in a row. It scores
+ *  no quiz points and is not one of the game's rounds.
+ * ------------------------------------------------------------------ */
+
+const GRID_BANK = require('./data/grid.js').questions;
+const GRID = { pickMs: 12000, pretendMs: 1500, afterMs: 2500 };
+const GRID_SIDE = { a: 'o', b: 'x' };
+
+function gridQuestions() {
+  return shuffled(GRID_BANK).map((item) => {
+    const options = shuffled([item.right].concat(item.wrong));
+    return { q: item.q, a: options, c: options.indexOf(item.right) };
+  });
+}
+function startGrid(game) {
+  clearTimer(game);
+  game.roundIndex = null;
+  game.warm = {
+    round: {
+      id: 'noughts-and-crosses', name: 'Noughts and Crosses Quiz', kind: 'grid', topic: 'mixed',
+      blurb: 'First right answer takes a square. Three in a row wins.', questions: gridQuestions()
+    },
+    marks: { a: [], b: [] }, winner: null, line: null, pick: null, last: null, count: 0
+  };
+  game.questionIndex = 0;
+  game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
+  getReady(game);
+}
+function gridCells(warm) {
+  const cells = Array(9).fill(null);
+  for (const team of ['a', 'b']) for (const cell of warm.marks[team]) cells[cell] = GRID_SIDE[team];
+  return cells;
+}
+// The winner of the question has a few seconds to choose a square.
+function gridAwaitPick(game) {
+  clearTimer(game);
+  const warm = game.warm, player = game.players.get(game.winner);
+  if (!warm || !player) return autoNext(game);
+  const ms = player.pretend ? GRID.pretendMs : GRID.pickMs;
+  warm.pick = { token: game.winner, team: player.team === 'b' ? 'b' : 'a', until: Date.now() + ms, ms };
+  game.timer = setTimeout(() => { game.timer = null; gridPlace(game, null); }, ms);
+  if (game.timer.unref) game.timer.unref();
+}
+// For someone who does not choose in time: win if you can, block if you must.
+function gridBest(warm, team) {
+  const cells = gridCells(warm);
+  const free = cells.map((c, i) => (c ? null : i)).filter((i) => i != null);
+  const after = (t, cell) => { const m = warm.marks[t].concat(cell); return m.length > 3 ? m.slice(1) : m; };
+  const winning = (t) => free.find((cell) => { const m = after(t, cell); return TTT_LINES.some((l) => l.every((c) => m.includes(c))); });
+  const win = winning(team);
+  if (win != null) return win;
+  const block = winning(team === 'a' ? 'b' : 'a');
+  if (block != null) return block;
+  return free[crypto.randomInt(free.length)];
+}
+function gridPlace(game, cell) {
+  const warm = game.warm;
+  if (!warm || !warm.pick || game.stage !== 'reveal') return { error: 'There is no square to take.' };
+  const team = warm.pick.team;
+  if (cell == null) cell = gridBest(warm, team);
+  if (!Number.isInteger(cell) || cell < 0 || cell > 8) return { error: 'That is not a square.' };
+  if (gridCells(warm)[cell]) return { error: 'That square is taken.' };
+  clearTimer(game);
+  const marks = warm.marks[team];
+  marks.push(cell);
+  if (marks.length > 3) marks.shift();
+  warm.pick = null;
+  warm.last = cell;
+  const line = TTT_LINES.find((l) => l.every((c) => marks.includes(c)));
+  if (line) {
+    warm.winner = team;
+    warm.line = line;
+    game.gridWins[team] += 1;
+    game.stage = 'roundend';
+  } else {
+    autoNext(game, GRID.afterMs);
+  }
+  broadcast(game);
+  return { ok: true };
+}
+function gridView(game, playerToken) {
+  const warm = game.warm;
+  if (!warm) return null;
+  const names = { a: [], b: [] };
+  for (const p of game.players.values()) names[p.team === 'b' ? 'b' : 'a'].push(p.name);
+  const side = (team) => ({ name: TEAM_NAMES[team], players: names[team], wins: game.gridWins[team] });
+  const fade = (team) => (!warm.winner && warm.marks[team].length === 3 ? warm.marks[team][0] : null);
+  const view = {
+    cells: gridCells(warm), fading: { o: fade('a'), x: fade('b') }, line: warm.line, last: warm.last,
+    winner: warm.winner ? GRID_SIDE[warm.winner] : null, winnerName: warm.winner ? TEAM_NAMES[warm.winner] : null,
+    o: side('a'), x: side('b'), pick: null
+  };
+  if (warm.pick && game.stage === 'reveal') {
+    view.pick = {
+      name: nameOf(game, warm.pick.token) || 'Someone', side: GRID_SIDE[warm.pick.team], team: TEAM_NAMES[warm.pick.team],
+      in: Math.max(0, warm.pick.until - Date.now()), ms: warm.pick.ms, you: warm.pick.token === playerToken
+    };
+  }
+  const me = playerToken ? game.players.get(playerToken) : null;
+  if (me) view.mine = GRID_SIDE[me.team === 'b' ? 'b' : 'a'];
+  return view;
+}
+
+/* ------------------------------------------------------------------ *
  *  Game flow
  * ------------------------------------------------------------------ */
 
@@ -2198,17 +2328,19 @@ function clearTimer(game) {
   game.nextAt = null;
 }
 // Start the count to the next question, as an answer goes up.
-function autoNext(game) {
+function autoNext(game, sooner) {
   clearTimer(game);
   const round = currentRound(game);
   if (!AUTO_NEXT.ms || game.stage !== 'reveal' || !round || AUTO_NEXT.not.includes(round.kind)) return;
-  game.nextAt = Date.now() + AUTO_NEXT.ms;
-  game.timer = setTimeout(() => { game.timer = null; game.nextAt = null; nextQuestion(game); }, AUTO_NEXT.ms);
+  const ms = sooner ? Math.min(sooner, AUTO_NEXT.ms) : AUTO_NEXT.ms;
+  game.nextAt = Date.now() + ms;
+  game.nextMs = ms;
+  game.timer = setTimeout(() => { game.timer = null; game.nextAt = null; nextQuestion(game); }, ms);
 }
 // What the screens need to draw the bar: how long is left, out of how long.
 function nextView(game) {
   if (game.stage !== 'reveal') return {};
-  return { next: game.nextAt ? { in: Math.max(0, game.nextAt - Date.now()), ms: AUTO_NEXT.ms } : null, waiting: !!game.waiting };
+  return { next: game.nextAt ? { in: Math.max(0, game.nextAt - Date.now()), ms: game.nextMs || AUTO_NEXT.ms } : null, waiting: !!game.waiting };
 }
 
 // The count before a question. It is a stage of its own, 'ready', in which
@@ -2252,7 +2384,8 @@ function askQuestion(game) {
     game.anchor = anchorFor(round);
   }
   game.askedAt = Date.now();
-  if (currentQuestion(game)) logQuestion(game, round, currentQuestion(game));
+  if (game.warm) game.warm.count += 1;
+  else if (currentQuestion(game)) logQuestion(game, round, currentQuestion(game));
   for (const p of game.players.values()) p.last = null;
   if (HOSTED.includes(round.kind)) {
     // The host runs these: there is no clock to run out.
@@ -2404,7 +2537,10 @@ function revealAnswer(game) {
     if (!player) continue;
     if (firstWins) {
       // One guess each, and only the first right one scores: the lot.
-      if (playerToken === game.winner) {
+      if (kind === 'grid') {
+        // A square, not points: the warm-up never touches the scores or the streaks.
+        player.last = { correct: playerToken === game.winner, points: 0, streak: player.streak, first: playerToken === game.winner };
+      } else if (playerToken === game.winner) {
         const points = BASE_POINTS + SPEED_POINTS;
         player.score += points;
         player.streak += 1;
@@ -2446,18 +2582,25 @@ function revealAnswer(game) {
   }
   for (const player of game.players.values()) {
     if (player.last === null) {
-      player.streak = 0;
-      player.last = { correct: false, points: 0, streak: 0, missed: true };
+      if (kind !== 'grid') player.streak = 0;
+      player.last = { correct: false, points: 0, streak: player.streak, missed: true };
     }
   }
   game.stage = 'reveal';
-  autoNext(game);
+  if (kind === 'grid' && game.winner) gridAwaitPick(game);
+  else autoNext(game);
   broadcast(game);
 }
 
 function nextQuestion(game) {
   const round = currentRound(game);
   if (!round) return;
+  if (round.kind === 'grid') {
+    // It only ends with three in a row. Out of questions: shuffle and go round again.
+    if (game.warm.winner) return;
+    game.warm.pick = null;
+    if (game.questionIndex + 1 >= round.questions.length) { round.questions = gridQuestions(); game.questionIndex = -1; }
+  }
   if (game.questionIndex + 1 >= round.questions.length) {
     clearTimer(game);
     if (!game.playedRounds.includes(round.id)) game.playedRounds.push(round.id);
@@ -2482,6 +2625,7 @@ function hostAction(game, body) {
       }
       // A fresh shuffle each time, with nothing from the last hour.
       dealRound(game, index);
+      game.warm = null;
       game.roundIndex = index;
       game.questionIndex = 0;
       game.svTotals = { a: 0, b: 0 };
@@ -2593,18 +2737,29 @@ function hostAction(game, body) {
       // During the count, Next starts the question there and then.
       if (game.stage === 'ready') askQuestion(game);
       else if (game.stage === 'question') revealAnswer(game);
-      else if (game.stage === 'reveal') nextQuestion(game);
+      else if (game.stage === 'reveal') {
+        // A square nobody has taken yet is placed for them.
+        if (game.warm && game.warm.pick) return gridPlace(game, null);
+        nextQuestion(game);
+      }
       return { ok: true };
     // ---- hold the answer on screen, or let the game carry on by itself
     case 'wait': {
       if (game.stage !== 'reveal') return { error: 'There is nothing to wait on.' };
+      if (game.warm && game.warm.pick) return { error: 'Waiting for a square to be taken.' };
       if (body.on === false) { game.waiting = false; autoNext(game); }
       else { clearTimer(game); game.waiting = true; }
       broadcast(game);
       return { ok: true };
     }
+    // ---- the noughts and crosses quiz, for while everyone waits
+    case 'warmup':
+      if (!BREAKS.includes(game.stage)) return { error: 'Finish the round first.' };
+      startGrid(game);
+      return { ok: true };
     case 'menu':
       clearTimer(game);
+      game.warm = null;
       game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
       broadcast(game);
@@ -2642,6 +2797,7 @@ function hostAction(game, body) {
       for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; }
       game.playedRounds = [];
       clearTimer(game);
+      game.warm = null;
       game.stage = 'lobby';
       game.roundIndex = null;
       broadcast(game);
@@ -2653,6 +2809,11 @@ function hostAction(game, body) {
 
 function playerAction(game, playerToken, body) {
   if (body.action === 'ttt') return tttAction(game, playerToken, body);
+  if (body.action === 'grid') {
+    const warm = game.warm;
+    if (!warm || !warm.pick || warm.pick.token !== playerToken) return { error: 'It is not your square to take.' };
+    return gridPlace(game, Number(body.cell));
+  }
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
   if (body.action === 'lie') return playerLie(game, playerToken, body);
   if (body.action === 'stake') return playerStake(game, playerToken, body);
@@ -3489,4 +3650,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { AUTO_NEXT, READY, DEAL, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { AUTO_NEXT, READY, DEAL, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

@@ -331,6 +331,27 @@
   .clearbar { width: min(100%, 460px); height: 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
   .clearbar i { display: block; height: 100%; width: 0; background: var(--teal-hi); }
   .firstline { font-weight: 800; color: var(--muted); text-align: center; }
+  /* the noughts and crosses quiz: the board sits beside the question */
+  .qwrap { flex: 1; display: flex; gap: clamp(14px, 2vw, 28px); min-height: 0; }
+  .qwrap .qbody { min-width: 0; }
+  .gridside { width: clamp(240px, 26vw, 430px); display: flex; flex-direction: column; gap: 12px; justify-content: center; }
+  .gridside .ttt { width: min(100%, 33vh); }
+  .gteams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gteam { border-radius: 14px; padding: 8px 12px; background: rgba(0, 0, 0, .3); border: 2px solid transparent; min-width: 0; }
+  .gteam.turn { border-color: var(--bulb); }
+  .gteam b { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; }
+  .gteam b svg { width: 22px; height: 22px; flex: none; }
+  .gteam.o b { color: var(--teal-hi); }
+  .gteam.x b { color: var(--orange); }
+  .gteam span { display: block; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+  .gsay { text-align: center; font-weight: 800; min-height: 2.4em; line-height: 1.2; color: var(--muted); }
+  .gsay.pick { color: var(--bulb); font-size: 1.15rem; }
+  .warmrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .warmrow .btn { min-height: 48px; }
+  #view-grid { align-items: center; justify-content: center; text-align: center; }
+  #view-grid .ttt { width: min(46vh, 440px); }
+  .gridwon { font-family: var(--font-display); font-size: clamp(2.4rem, 7vw, 4.6rem); line-height: 1.05; color: var(--bulb); text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); }
+  @media (max-width: 760px) { .qwrap { flex-direction: column; } .gridside { width: 100%; } .gridside .ttt { width: min(100%, 300px); } }
   /* ---- the party rounds ---- */
   .qtext.emoji { font-family: inherit; font-size: clamp(3.2rem, 10vw, 7rem); letter-spacing: .1em; line-height: 1.15; max-width: none; }
   .party { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
@@ -825,6 +846,10 @@
       </div>
     </div>
     <div class="tttstrip hidden" id="ttt-lobby"></div>
+    <div class="warmrow">
+      <button class="btn" id="btn-warmup" type="button">Play the Noughts and Crosses Quiz while you wait</button>
+      <span class="muted small">Holly against Ivy. The first right answer takes a square, and three in a row wins. It scores no points.</span>
+    </div>
     <p class="lobbytip"><span class="eyebrow"><span data-icon="bulb"></span> Tip</span><span data-tips="telly"></span></p>
     <div>
       <div class="spread" style="margin-bottom:10px">
@@ -845,6 +870,7 @@
       <p class="answered tnum"><b id="answered-n">0</b> of <span id="answered-of">0</span> answered</p>
     </div>
 
+    <div class="qwrap">
     <div class="qbody">
       <div class="screen">
       <svg class="spark" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" style="top:22px;left:30px"><path d="M12 1 L13.8 10.2 L23 12 L13.8 13.8 L12 23 L10.2 13.8 L1 12 L10.2 10.2 Z" fill="#e2b13c"/></svg>
@@ -904,6 +930,13 @@
       <div class="party hidden" id="party"></div>
       <div class="timer" id="timer"></div>
     </div>
+    <aside class="gridside hidden" id="gridside">
+      <div class="gteams" id="grid-teams"></div>
+      <div id="grid-board"></div>
+      <p class="gsay" id="grid-say" aria-live="polite"></p>
+      <div class="nextbar hidden" id="grid-bar" aria-hidden="true"><i></i></div>
+    </aside>
+    </div>
 
     <div class="handrow hidden" id="buzzrow"></div>
     <div class="nextbar hidden" id="nextbar" aria-hidden="true"><i></i></div>
@@ -911,6 +944,18 @@
       <button class="btn btn-primary" id="btn-advance" type="button" style="flex:1">Show the answer</button>
       <button class="btn hidden" id="btn-wait" type="button">Wait</button>
       <button class="btn" id="btn-abandon" type="button">End round</button>
+    </div>
+  </section>
+
+  <!-- ============ THE NOUGHTS AND CROSSES QUIZ IS WON ============ -->
+  <section id="view-grid" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
+    <p class="eyebrow">Noughts and Crosses Quiz</p>
+    <p class="gridwon" id="grid-won">&nbsp;</p>
+    <div id="grid-final"></div>
+    <p class="muted" id="grid-tally" style="font-weight:700"></p>
+    <div class="row">
+      <button class="btn btn-primary" id="btn-grid-again" type="button">Play again</button>
+      <button class="btn" id="btn-grid-back" type="button">Back to the rounds</button>
     </div>
   </section>
 
@@ -1082,7 +1127,7 @@
   function show(which) {
     if (which !== "play") stopClearing();
     if (which !== "ready") stopCount();
-    ["setup", "editor", "lobby", "play", "survey", "scores", "ready"].forEach(function (v) {
+    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
   }
@@ -1111,7 +1156,9 @@
 
     if (state.stage === "lobby") renderLobby();
     else if (state.stage === "ready") renderReady();
-    else if (state.stage !== "question" && state.stage !== "reveal") renderScores();
+    else if (state.stage !== "question" && state.stage !== "reveal") {
+      if (state.grid && state.stage === "roundend") renderGridEnd(); else renderScores();
+    }
     else if (state.round.kind === "survey") renderSurvey();
     else renderPlay();
   }
@@ -1295,6 +1342,44 @@
   }
   function QM_possessive(name) { return name + (/s$/i.test(name) ? "’" : "’s"); }
 
+  /* ---------- the noughts and crosses quiz: Holly against Ivy ---------- */
+  function drawGridTeams(box, g) {
+    box.textContent = "";
+    ["o", "x"].forEach(function (side) {
+      var team = add(box, "div", "gteam " + side + (g.pick && g.pick.side === side ? " turn" : ""), "");
+      var head = add(team, "b", "", "");
+      head.appendChild(QMTtt.mark(side));
+      add(head, "span", "", g[side].name + (g[side].wins ? " · " + g[side].wins : "")).style.cssText = "display:inline;font-size:inherit;color:inherit";
+      add(team, "span", "", g[side].players.length ? g[side].players.join(", ") : "Nobody yet");
+    });
+  }
+  function drawGridSide(revealed) {
+    var g = state.grid;
+    el("gridside").classList.toggle("hidden", !g);
+    if (!g) return;
+    drawGridTeams(el("grid-teams"), g);
+    var board = el("grid-board");
+    board.className = "";
+    QMTtt.draw(board, g, null);
+    var say = el("grid-say");
+    say.classList.toggle("pick", !!g.pick);
+    say.textContent = g.pick ? g.pick.name + ", take a square for " + g.pick.team + "!"
+      : !revealed ? "First right answer takes a square."
+      : state.winner ? state.winner + " took a square." : "Nobody got it. No square this time.";
+    QMNext.paint(el("grid-bar"), g.pick ? { in: g.pick.in, ms: g.pick.ms } : null);
+  }
+  function renderGridEnd() {
+    show("grid");
+    stopClock();
+    lastQuestionKey = "";
+    var g = state.grid;
+    el("grid-won").textContent = g.winnerName + " win!";
+    var board = el("grid-final");
+    board.className = "";
+    QMTtt.draw(board, g, null);
+    el("grid-tally").textContent = "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins;
+  }
+
   function renderLobby() {
     show("lobby");
     stopClock();
@@ -1402,7 +1487,7 @@
     var q = state.question;
     var revealed = state.stage === "reveal";
     QMIcons.label(el("play-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
-    el("play-counter").textContent = (state.round.kind === "timeline" ? "Card " : "Question ") + state.progress.n + " of " + state.progress.total;
+    el("play-counter").textContent = (state.round.kind === "timeline" ? "Card " : "Question ") + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
     el("answered-n").textContent = state.answered;
     el("answered-of").textContent = state.expected != null ? state.expected : state.playerCount;
 
@@ -1487,8 +1572,9 @@
     el("firstline").classList.toggle("hidden", !firstWins && !(isLine && !revealed));
     el("firstline").classList.toggle("won", firstWins && revealed && !!state.winner);
     el("firstline").textContent = isLine ? "Where does it go on your line? Before, after or in between."
-      : !firstWins ? "" : !revealed ? "First right answer wins. One guess each."
+      : !firstWins ? "" : !revealed ? (state.grid ? "First right answer takes a square. One guess each." : "First right answer wins. One guess each.")
       : state.winner ? state.winner + " got it first!" : "Nobody got it.";
+    drawGridSide(revealed);
     if (isLyric) {
       el("btn-lon").classList.toggle("hidden", !revealed);
       if (revealed && !playingButton) songHint("Play on to hear how it goes.");
@@ -1545,7 +1631,7 @@
     el("answernote").textContent = revealed ? (state.note || "") : "";
     if (revealed && isTune) el("tune-hint").textContent = "The answer is " + LETTERS[state.answer] + ".";
 
-    el("btn-advance").textContent = revealed
+    el("btn-advance").textContent = state.grid && revealed ? (state.grid.pick ? "Place it for them" : "Next question") : revealed
       ? (state.progress.n >= state.progress.total ? "Finish the round" : isLine ? "Next card" : "Next question")
       : isBuzz ? "Nobody knows: show the answer" : isLine ? "Show the year" : "Show the answer";
     if (party) drawParty(kind, party, q, revealed);
@@ -1791,7 +1877,7 @@
     var sv = state.survey, done = state.stage === "reveal", intro = sv.phase === "teams";
     var teamName = function (id) { return "Team " + state.teams[id].name; };
     QMIcons.label(el("sv-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
-    el("sv-counter").textContent = "Board " + state.progress.n + " of " + state.progress.total;
+    el("sv-counter").textContent = "Board " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
     el("sv-intro").classList.toggle("hidden", !intro);
     el("sv-main").classList.toggle("hidden", intro);
 
@@ -3058,6 +3144,9 @@
   el("btn-abandon").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-menu").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-scores-next").addEventListener("click", function () { act({ action: "menu" }); });
+  el("btn-warmup").addEventListener("click", function () { act({ action: "warmup" }); });
+  el("btn-grid-again").addEventListener("click", function () { act({ action: "warmup" }); });
+  el("btn-grid-back").addEventListener("click", function () { act({ action: "menu" }); });
 
   function pianoTune() {
     var tune = state && state.question && tunes[state.question.tune];
