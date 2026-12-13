@@ -101,6 +101,13 @@
   .verdict .mark.yes { background: var(--teal); color: var(--cream); box-shadow: 0 0 0 5px var(--teal-hi), 0 0 30px 8px rgba(95, 208, 196, .45); }
   .verdict .mark.no { background: var(--rasp); color: var(--cream); box-shadow: 0 0 0 5px var(--rasp-hi); }
   .gained { font-family: var(--font-display); font-size: 2.4rem; color: var(--bulb); }
+  .gained.lost { color: var(--rasp-hi); font-size: 1.6rem; text-align: center; }
+  .x2 { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--plum); color: var(--cream); font: 800 .8rem var(--font-body); vertical-align: middle; }
+  .doubleask { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+  .doubleask .btn { width: 100%; min-height: 68px; font-size: 1.25rem; }
+  .doubleask .picked { outline: 4px solid var(--bulb); }
+  .warnline { text-align: center; font-weight: 800; color: var(--rasp-hi); }
+  .leaguegot { text-align: center; font-weight: 800; color: var(--holly-hi); font-size: 1.15rem; }
   .streak { font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: var(--mustard); padding: 4px 14px; border-radius: 999px; }
 
   .top { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
@@ -150,7 +157,7 @@
   <header class="me">
     <span class="av" id="my-initial" aria-hidden="true">&nbsp;</span>
     <span class="who"><span class="nm" id="my-name">&nbsp;</span><span class="rk" id="my-rank">&nbsp;</span></span>
-    <b class="sc tnum" id="my-score">0</b>
+    <b class="sc tnum"><span id="my-score">0</span><span class="x2 hidden" id="my-double">×2</span></b>
   </header>
   <p class="foot"><span class="lozenge" id="foot"></span></p>
   <div class="nextbar hidden" id="nextbar" aria-hidden="true"><i></i></div>
@@ -271,15 +278,24 @@
     var party = state.party ? state.party.kind : "";
     var partyAsk = party && !(party === "wager" && state.party.phase === "ask");
     if (state.stage !== "ready") stopCount();
+    // Doubling this round: the mark stays by your score until the round ends.
+    el("my-double").classList.toggle("hidden", !(state.you && state.you.doubled && (live || state.stage === "ready")));
     if (state.stage === "lobby") renderWaiting();
     else if (state.stage === "ready") renderReady();
+    else if (state.stage === "double") renderDouble();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
     else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else if (state.grid) renderGridResult(); else renderReveal(); }
     else if (state.grid && state.stage === "roundend") renderGridEnd();
     else renderBreak();
+    // Points lost to a wrong answer, and points doubled, are said in so many words.
+    var mine = state.stage === "reveal" && !state.grid && state.you && state.you.last;
+    if (mine && mine.lost) el("stage").appendChild(node("p", "gained lost", "−" + mine.lost + " for a wrong answer"));
+    else if (mine && mine.doubled && mine.points > 0) el("stage").appendChild(node("p", "sub", "Doubled!"));
+    if (state.stage === "double") QMNext.paint(el("nextbar"), state.double && state.double.ms ? state.double : null);
     // Once the answer is up, the game moves on by itself.
     var counting = state.stage === "reveal" && !!state.next;
     QMNext.paint(el("nextbar"), counting ? state.next : null);
+    if (state.stage === "double") return;
     if (counting) el("foot").textContent = state.progress && state.progress.total && state.progress.n >= state.progress.total ? "Scores coming up" : "Next one coming up";
     // The picture for this kind of round sits beside its name.
     if (live && state.round && el("foot").textContent) QMIcons.lead(el("foot"), QMIcons.forRound(kind, state.round.topic));
@@ -311,6 +327,37 @@
   }
   // A big picture above a headline: what kind of round this is, at a glance.
   function hero(s, name) { s.appendChild(QMIcons.make(name, "hero-ico")); }
+
+  // Before each round: one double a game, and the quizmaster waits for you.
+  function renderDouble() {
+    var s = clearStage();
+    var d = state.double || {};
+    hero(s, QMIcons.forRound(state.round.kind, state.round.topic));
+    s.appendChild(node("p", "sub", state.round.name));
+    if (state.round.penalty) s.appendChild(node("p", "warnline", "Wrong answers count this round: −" + state.round.penalty + " each."));
+    if (!d.left) {
+      s.appendChild(node("p", "headline", "You’ve used your double"));
+      s.appendChild(node("p", "sub", d.waiting ? "Waiting for the others to choose." : "Here it comes."));
+      el("foot").textContent = "One double a game";
+      return;
+    }
+    s.appendChild(node("p", "headline", "Double this round?"));
+    s.appendChild(node("p", "sub", state.round.penalty
+      ? "It doubles what you win, and what you lose. You have one a game."
+      : "It doubles every point you win in this round. You have one a game."));
+    var box = node("div", "doubleask");
+    [[true, "Yes, double it", "btn btn-primary"], [false, "No, save it", "btn"]].forEach(function (opt) {
+      var b = node("button", opt[2] + (d.yours === opt[0] ? " picked" : ""), opt[1]);
+      b.type = "button";
+      b.addEventListener("click", function () { send({ action: "double", yes: opt[0] }); });
+      box.appendChild(b);
+    });
+    s.appendChild(box);
+    if (d.yours !== null && d.yours !== undefined) {
+      s.appendChild(node("p", "sub", (d.yours ? "Doubling. " : "Saving it. ") + "Waiting for " + d.waiting + " more to choose."));
+    }
+    el("foot").textContent = "One double a game";
+  }
 
   function clearStage() { el("stage").textContent = ""; return el("stage"); }
   function node(tag, cls, text) {
@@ -890,6 +937,18 @@
     s.appendChild(node("p", "headline", final ? "That’s the lot" : "End of the round"));
     if (state.you) {
       s.appendChild(node("p", "sub", "You finished " + ordinal(state.you.rank) + " with " + state.you.score + " points."));
+    }
+    var won = state.roundWon;
+    if (!final && won && won.names.length) {
+      var youWon = state.you && won.names.indexOf(state.you.name) >= 0;
+      s.appendChild(node("p", "leaguegot", youWon ? "You won the round!" : won.names.join(" and ") + " won the round."));
+    }
+    if (final && state.awards && state.you) {
+      var aw = state.awards.filter(function (a) { return a.name === state.you.name; })[0];
+      if (aw) s.appendChild(node("p", "leaguegot", "+" + aw.pts + " league point" + (aw.pts === 1 ? "" : "s")));
+      var link = node("a", "btn", "See the league table");
+      link.href = "/league";
+      s.appendChild(link);
     }
     var top = node("div", "top");
     (state.top || []).forEach(function (p) {

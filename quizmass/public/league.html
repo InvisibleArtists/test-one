@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>League table · Quizzmass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { min-height: 100%; display: flex; flex-direction: column; gap: 18px; max-width: 760px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 18px 40px; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .bar .wordmark h1 { font-size: 1.9rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
+  .scroll { overflow-x: auto; }
+  table.league { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .league th { text-align: right; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--label); padding: 6px 8px; white-space: nowrap; }
+  .league th.nm, .league td.nm { text-align: left; }
+  .league td { text-align: right; padding: 12px 8px; border-top: 1px solid rgba(255, 244, 221, .12); font-weight: 700; white-space: nowrap; }
+  .league td.pos { text-align: left; color: var(--muted); width: 2.2em; }
+  .league td.nm { font-weight: 800; font-size: 1.08rem; }
+  .league td.pts { font-family: var(--font-display); font-size: 1.5rem; color: var(--bulb); }
+  .league tr.you td { background: rgba(111, 61, 134, .35); }
+  .league tr.top td.nm { color: var(--bulb); }
+  .league tr.idle td { color: var(--muted); font-weight: 600; }
+  @media (max-width: 560px) {
+    .league th, .league td { padding-left: 5px; padding-right: 5px; }
+    .league th:last-child, .league td:last-child { display: none; }
+    .league td.nm { font-size: 1rem; }
+  }
+  .played { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .played li { padding: 12px 0; border-top: 1px solid rgba(255, 244, 221, .12); display: flex; flex-direction: column; gap: 4px; }
+  .played li:first-child { border-top: 0; }
+  .played .when { font-size: .82rem; color: var(--muted); font-weight: 700; }
+  .played .who { font-weight: 700; overflow-wrap: anywhere; }
+  .played .who b { color: var(--bulb); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="wordmark"><h1>Quizzmass</h1></div>
+    <a class="btn-ghost small" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
+  </div>
+  <div>
+    <p class="eyebrow" id="season">League table</p>
+    <p class="muted" style="margin-top:6px;max-width:62ch" id="intro">Where everyone stands across all the games.</p>
+  </div>
+  <p class="notice bad hidden" id="error" role="alert"></p>
+  <div class="card scroll">
+    <table class="league" id="table" aria-label="League table">
+      <thead><tr>
+        <th class="nm" colspan="2">Player</th><th title="League points">Points</th><th title="Games played">Played</th>
+        <th title="Games won">Won</th><th title="Rounds won, of rounds played">Rounds</th><th title="Best score in one game">Best game</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <p class="eyebrow">Recent games</p>
+    <ul class="played" id="games" style="margin-top:8px"></ul>
+  </div>
+  <p class="hidden" id="reset-row"><button class="btn-ghost small" id="btn-reset" type="button">Start a new season</button></p>
+</div>
+<script>
+(function () {
+  "use strict";
+  var el = function (id) { return document.getElementById(id); };
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fail(text) { el("error").textContent = text; el("error").classList.remove("hidden"); }
+  var num = function (n) { return Number(n || 0).toLocaleString("en-GB"); };
+
+  function draw(d) {
+    el("season").textContent = "League table · season " + d.season;
+    var p = d.scoring.places;
+    el("intro").textContent = "Every finished game gives " + p[0] + " points for first, " + p[1] + " for second, " + p[2] +
+      " for third and " + d.scoring.part + " for taking part. Quiz points only decide that game. A game counts with at least " +
+      d.scoring.minPlayers + " of you in it, once the host taps Finish the game.";
+    var rows = el("rows");
+    rows.textContent = "";
+    d.table.forEach(function (row) {
+      var tr = node("tr", (row.id === d.me ? "you " : "") + (row.rank === 1 && row.points > 0 ? "top " : "") + (row.games ? "" : "idle"));
+      tr.appendChild(node("td", "pos", row.games ? String(row.rank) : "–"));
+      tr.appendChild(node("td", "nm", row.name));
+      tr.appendChild(node("td", "pts", num(row.points)));
+      tr.appendChild(node("td", "", num(row.games)));
+      tr.appendChild(node("td", "", num(row.wins)));
+      tr.appendChild(node("td", "", num(row.roundWins) + " of " + num(row.rounds)));
+      tr.appendChild(node("td", "", row.games ? num(row.best) : "–"));
+      rows.appendChild(tr);
+    });
+    var games = el("games");
+    games.textContent = "";
+    if (!d.games.length) games.appendChild(node("li", "muted", "No games finished yet. Play one and tap Finish the game."));
+    d.games.forEach(function (g) {
+      var li = node("li", "");
+      var when = new Date(g.at);
+      li.appendChild(node("span", "when", when.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " +
+        when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · " + (g.type || "Quiz") +
+        (g.host && g.host.name ? " · hosted by " + g.host.name : "") + " · " + g.rounds + (g.rounds === 1 ? " round" : " rounds")));
+      var who = node("span", "who");
+      g.places.forEach(function (pl, i) {
+        if (i) who.appendChild(document.createTextNode(" · "));
+        who.appendChild(document.createTextNode(pl.name + " " + num(pl.score) + " "));
+        who.appendChild(node("b", "", "+" + pl.pts));
+      });
+      li.appendChild(who);
+      games.appendChild(li);
+    });
+    el("reset-row").classList.toggle("hidden", !d.organiser);
+  }
+  function load() {
+    fetch("/api/league").then(function (r) {
+      if (r.status === 401) { location.replace("/"); return null; }
+      return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+    }).then(function (r) {
+      if (!r) return;
+      if (!r.ok) { fail(r.d.error || "Could not load the league table."); return; }
+      draw(r.d);
+    }).catch(function () { fail("Could not load the league table."); });
+  }
+  el("btn-reset").addEventListener("click", function () {
+    if (!confirm("Start a new season? Everyone goes back to nothing, and this table is cleared.")) return;
+    fetch("/api/league/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { if (!r.ok) fail("Could not start a new season."); load(); });
+  });
+  load();
+}());
+</script>
+</body>
+</html>

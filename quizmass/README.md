@@ -221,6 +221,38 @@ the same buttons as a fallback, but not the answers.
   restarts. The organiser reads it from *Question log* on the home page:
   what was asked, the answer, the round, who hosted and what is still resting.
 
+## Doubles, and "wrong answers count"
+
+- **One double each, per game.** Before every round each phone asks "Double this round?". Yes doubles every
+  point that player wins in the round. The telly and the host remote show who has not chosen yet, and the
+  round starts by itself once everyone has, or when the host taps **Start without them**.
+- **Wrong answers count** is a switch above the rounds, on the telly and on the host remote. Tick it before
+  starting a round and each wrong answer in that round costs 50 points (100 if that player doubled). It is
+  the only time anyone loses points, nobody goes below nothing, not answering costs nothing, and it switches
+  itself off after the round. It is offered for question, music, picture, buzzer and timeline rounds, not for
+  the team board or the party games.
+- Team boards and Guess your Secret Santa are never doubled.
+
+## The league
+
+Quiz points decide a game, and only that game. Across games, what counts is where you came:
+
+| Place | League points |
+|---|---|
+| 1st | 5 |
+| 2nd | 3 |
+| 3rd | 2 |
+| Taking part | 1 |
+
+- A game goes on the table when the host taps **Finish the game** (or when every round has been played).
+  It needs at least two signed-in players and one round played. Pretend players never count.
+- Level scores share a place, and the next place is skipped. If nobody scored, everyone gets the one point.
+- The table at `/league` (a tile on the home page) also keeps games played, games won, rounds won and each
+  person's best game. The round end screen says who won the round.
+- A game that is never finished is settled from where its last round ended, the next time the site starts
+  or when the game is cleared away.
+- The organiser can **Start a new season** at the bottom of the table, which clears it.
+
 ## The pace of a round
 
 - **Three, two, one.** Every question is counted in for three seconds on the

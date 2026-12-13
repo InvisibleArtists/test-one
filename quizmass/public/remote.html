@@ -81,6 +81,8 @@
   .musicrow { display: flex; justify-content: space-between; gap: 8px; margin: -4px 0; }
   .musicrow .btn-ghost { padding: 0 4px; min-height: 36px; }
   .musicrow .btn-ghost[aria-pressed="true"] { color: var(--cream); }
+  .penaltyswitch { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 12px; color: var(--muted); font-weight: 600; font-size: .95rem; }
+  .penaltyswitch input { width: 24px; height: 24px; flex: none; accent-color: var(--rasp); }
 </style>
 </head>
 <body class="taponly">
@@ -206,7 +208,20 @@
     var main = el("main");
     var keep = window.scrollY;
     main.textContent = "";
-    if (state.stage === "ready") {
+    if (state.stage === "double") {
+      // Every phone is being asked about its double. The quizmaster waits, or does not.
+      stopWorth();
+      el("where").textContent = state.round.name;
+      var d = state.double || { waiting: [], asked: 0 };
+      var ask = node("div", "panel");
+      ask.appendChild(node("p", "eyebrow", "Double this round?"));
+      ask.appendChild(node("p", "qtext", d.waiting.length ? "Waiting for " + d.waiting.join(", ") : "Everyone has chosen"));
+      ask.appendChild(node("p", "muted small", "Everyone has one double a game, and is choosing on their phone. The round starts by itself once they all have."));
+      if (state.round.penalty) ask.appendChild(node("p", "muted small", "Wrong answers count this round: " + state.round.penalty + " points off for each one."));
+      main.appendChild(ask);
+      main.appendChild(doing({ action: "doubleGo" }, "btn-primary big", d.waiting.length ? "Start without them" : "Start the round"));
+      main.appendChild(endRound());
+    } else if (state.stage === "ready") {
       // Three, two, one on the telly. Nothing of the question is here yet.
       stopWorth();
       el("where").textContent = state.round.name;
@@ -222,6 +237,11 @@
       el("where").textContent = state.round.name;
       var kind = state.round.kind;
       stopWorth();
+      if (state.round.penalty || (state.round.doubled && state.round.doubled.length)) {
+        var tags = node("p", "muted small", [state.round.penalty ? "Wrong answers cost " + state.round.penalty + "." : "",
+          state.round.doubled && state.round.doubled.length ? "Doubling: " + state.round.doubled.join(", ") + "." : ""].join(" ").trim());
+        main.appendChild(tags);
+      }
       if (kind === "survey") board(main);
       else if (kind === "buzz" || kind === "intro" || kind === "reveal") buzzer(main);
       else if (state.party) partyRound(main);
@@ -606,8 +626,25 @@
         ladder.appendChild(rung);
       });
       scores.appendChild(ladder);
+      var won = state.roundWon;
+      if (state.stage === "roundend" && won && won.names.length) {
+        scores.appendChild(node("p", "muted small", won.names.join(" and ") + " won the round, with " + won.gain + " points."));
+      }
+      if (state.stage === "final" && state.awards) {
+        scores.appendChild(node("p", "muted small", "League points: " + state.awards.map(function (a) { return a.name + " +" + a.pts; }).join(", ") + "."));
+      }
       main.appendChild(scores);
-      if (state.stage !== "lobby") main.appendChild(doing({ action: "menu" }, "btn big", "Show the rounds on the telly"));
+      if (state.stage !== "lobby" && !state.finished) main.appendChild(doing({ action: "menu" }, "btn big", "Show the rounds on the telly"));
+      if (state.canFinish) {
+        main.appendChild(button("Finish the game", "big", function () {
+          if (confirm("Finish the game? The league points are given out and the game is over.")) act({ action: "finish" });
+        }));
+      }
+      if (state.stage === "final") main.appendChild(doing({ action: "resetScores" }, "btn big", "New game, same players"));
+    }
+    if (state.finished) {
+      main.appendChild(node("p", "muted small", "That game is finished. The league table is on everyone’s home page."));
+      return;
     }
     var trial = node("p", "muted small", state.pretend
       ? "Pretend players are in. They answer by themselves, a few seconds into each question. "
@@ -624,6 +661,14 @@
     main.appendChild(warm);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));
+    var sw = node("label", "penaltyswitch");
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = !!state.penaltyNext;
+    box.addEventListener("change", function () { act({ action: "penalty", on: box.checked }); });
+    sw.appendChild(box);
+    sw.appendChild(node("span", "", "Wrong answers count in the next round: " + state.penaltyPoints + " points off each. It switches itself off afterwards."));
+    pick.appendChild(sw);
     state.rounds.forEach(function (r) {
       var b = button("", "roundbtn" + (r.played ? " played" : ""), function () {
         if (!state.playerCount && !confirm("Nobody has joined yet. Start anyway?")) return;

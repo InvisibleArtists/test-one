@@ -136,6 +136,13 @@ const AUTO_NEXT = { ms: 5000, not: ['survey', 'santa'] };
 // the right screen when it starts. A top-answers board opens on its teams
 // instead, so it has none.
 const READY = { ms: 3000, not: ['survey'] };
+// One double each per game, asked before every round. "Wrong answers
+// count" is the host's switch for a round: the only time points are lost.
+const DOUBLE = { on: true, not: ['survey', 'santa'], pretend: 0.25, pretendMs: 1500, autoMs: 15000 };
+const PENALTY = { points: 50, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 'photo', 'hair', 'emoji', 'timeline', 'buzz', 'intro', 'reveal'] };
+// The league: a game's quiz points only decide that game. What goes on the
+// table is where you came.
+const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 60 };
 
 // Rounds written before styles and subjects were separate called a words
 // round "music", "film" or "mixed". Read those as what they meant.
@@ -1219,6 +1226,16 @@ function createGame(config, joinHost) {
     rv: null,                  // slow reveal: {ms, done, since}, how clear the picture is
     svTotals: { a: 0, b: 0 },  // what each team has banked this round
     ttt: { boards: [], waiting: null, wins: new Map() },   // noughts and crosses
+    doubled: new Set(),        // tokens doubling the round in play
+    dbl: null,                 // the "double this round?" question, while it is being asked
+    penaltyNext: false,        // the host's switch: wrong answers cost points in the next round
+    roundPenalty: false,       // ...and whether they do in the round in play
+    roundStart: new Map(),     // what everyone had as the round began
+    roundLog: [],              // who won each round, for the league
+    leagueId: crypto.randomBytes(6).toString('hex'),
+    settled: false,            // whether this game is on the league table yet
+    awards: null,              // the league points it gave, once it is
+    tom: null,                 // QuizzBot-Tom's own state, when nobody is hosting
     warm: null,                // the noughts and crosses quiz in play, see startGrid
     gridWins: { a: 0, b: 0 },  // boards each team has won this evening
     party: null,               // a party round's own state, see partyStart
@@ -1256,9 +1273,10 @@ function typeName(game) {
 }
 
 function leaderboard(game) {
-  return [...game.players.values()]
-    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-    .map((p, i) => Object.assign({ id: p.id, name: p.name, score: p.score, rank: i + 1, last: p.last }, p.pretend ? { pretend: true } : {}));
+  return [...game.players]
+    .sort((a, b) => b[1].score - a[1].score || a[1].name.localeCompare(b[1].name))
+    .map(([t, p], i) => Object.assign({ id: p.id, name: p.name, score: p.score, rank: i + 1, last: p.last },
+      p.pretend ? { pretend: true } : {}, game.doubled && game.doubled.has(t) ? { doubled: true } : {}));
 }
 
 /* ------------------------------------------------------------------ *
@@ -1315,18 +1333,36 @@ function hostView(game) {
     ttt: tttHostView(game),
     rounds: game.rounds.map((r, i) => ({
       index: i, id: r.id, name: r.name, kind: r.kind, topic: r.topic, blurb: r.blurb, own: !!r.own,
-      questions: (game.fullRounds && game.fullRounds.get(r.id) || r.questions).length, played: game.playedRounds.includes(r.id)
+      questions: (game.fullRounds && game.fullRounds.get(r.id) || r.questions).length, played: game.playedRounds.includes(r.id),
+      canPenalty: PENALTY.kinds.includes(r.kind)
     })),
+    penaltyNext: !!game.penaltyNext,
+    penaltyPoints: PENALTY.points,
+    canFinish: game.playedRounds.length > 0 && !game.finished,
+    finished: !!game.finished,
+    roundWon: game.roundWon || null,
+    awards: game.awards || null,
     answered: game.answers.size
   };
   if (game.warm) view.grid = gridView(game, null);
   if (round) {
     view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
       firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
+    if (!game.warm) {
+      view.round.penalty = game.roundPenalty ? PENALTY.points : 0;
+      view.round.doubled = [...(game.doubled || [])].map((t) => game.players.get(t)).filter(Boolean).map((pl) => pl.name);
+    }
     // The noughts and crosses quiz has no last question: it runs until someone wins.
     view.progress = game.warm ? { n: game.warm.count + (game.stage === 'ready' ? 1 : 0), total: 0 }
       : { n: game.questionIndex + 1, total: round.questions.length };
     Object.assign(view, readyView(game));
+    if (game.stage === 'double' && game.dbl) {
+      view.double = {
+        waiting: doubleWaiting(game).map(([, pl]) => pl.name),
+        asked: [...game.players.values()].filter((pl) => !pl.doubleUsed).length,
+        in: game.dbl.until ? Math.max(0, game.dbl.until - Date.now()) : 0, ms: game.dbl.until ? DOUBLE.autoMs : 0
+      };
+    }
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
     const hosted = HOSTED.includes(round.kind);
@@ -1717,6 +1753,7 @@ function partyReveal(game, kind, question) {
       party.guesses.set(playerToken, { id: guessed ? guessed.id : null, right });
     }
   }
+  settle(game);
   game.stage = 'reveal';
   autoNext(game);
   broadcast(game);
@@ -1860,17 +1897,29 @@ function playerView(game, playerToken) {
     stage: game.stage,
     buzzers: game.buzzers,
     playerCount: game.players.size,
-    you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last, team: me.team, teamName: TEAM_NAMES[me.team] } : null,
+    you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last, team: me.team, teamName: TEAM_NAMES[me.team],
+      doubleLeft: !me.doubleUsed, doubled: !!game.doubled && game.doubled.has(playerToken) } : null,
+    roundWon: game.roundWon || null,
+    awards: game.awards || null,
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
   };
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
   if (game.warm) view.grid = gridView(game, playerToken);
   if (round) {
     view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
+    if (!game.warm) view.round.penalty = game.roundPenalty ? PENALTY.points : 0;
     // The noughts and crosses quiz has no last question: it runs until someone wins.
     view.progress = game.warm ? { n: game.warm.count + (game.stage === 'ready' ? 1 : 0), total: 0 }
       : { n: game.questionIndex + 1, total: round.questions.length };
     Object.assign(view, readyView(game));
+    if (game.stage === 'double' && game.dbl && me) {
+      view.double = {
+        left: !me.doubleUsed,
+        yours: game.dbl.answers.has(playerToken) ? game.dbl.answers.get(playerToken) : null,
+        waiting: doubleWaiting(game).length,
+        in: game.dbl.until ? Math.max(0, game.dbl.until - Date.now()) : 0, ms: game.dbl.until ? DOUBLE.autoMs : 0
+      };
+    }
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
     const hosted = HOSTED.includes(round.kind);
@@ -2098,7 +2147,10 @@ function dropPlayer(game, playerToken) {
   if (game.party && game.party.lies) game.party.lies.delete(playerToken);
   if (game.party && game.party.stakes) game.party.stakes.delete(playerToken);
   if (game.buzzed === playerToken) game.buzzed = null;
+  if (game.doubled) game.doubled.delete(playerToken);
+  if (game.dbl) game.dbl.answers.delete(playerToken);
   tttDrop(game, playerToken);
+  if (game.stage === 'double' && game.dbl && game.players.size && !doubleWaiting(game).length) doubleGo(game);
 }
 // Where the game has got to. A pretend player thinks once about each.
 function momentOf(game) {
@@ -2158,6 +2210,15 @@ function pretendThink(game) {
     player.moment = moment;
     if (player.thinking) clearTimeout(player.thinking);
     player.thinking = null;
+    if (game.stage === 'double' && !player.doubleUsed) {
+      player.thinking = setTimeout(() => {
+        player.thinking = null;
+        if (games.get(game.pin) !== game || !game.players.has(playerToken) || game.stage !== 'double') return;
+        playerAction(game, playerToken, { action: 'double', yes: Math.random() < DOUBLE.pretend });
+      }, DOUBLE.pretendMs + index * 200);
+      if (player.thinking.unref) player.thinking.unref();
+      return;
+    }
     if (game.stage !== 'question') return;
     const wait = PRETEND_PACE.soonest + Math.random() * PRETEND_PACE.spread + index * PRETEND_PACE.soonest / 6;
     player.thinking = setTimeout(() => {
@@ -2345,6 +2406,191 @@ function nextView(game) {
 
 // The count before a question. It is a stage of its own, 'ready', in which
 // nothing about the question has been sent anywhere yet.
+/* ------------------------------------------------------------------ *
+ *  Doubles, and "wrong answers count".
+ *
+ *  Everyone has one double a game. Before each round every phone is asked
+ *  "Double this round?", and the quizmaster waits for the answers. A
+ *  doubled round doubles what that player wins and what they lose in it.
+ *
+ *  Points are only ever lost when the host has switched "wrong answers
+ *  count" on for the round: fifty a wrong answer, never below nothing.
+ *  (Double or nothing takes your stake as it always did.)
+ * ------------------------------------------------------------------ */
+function beginRound(game) {
+  const round = currentRound(game);
+  if (!round) return;
+  game.roundPenalty = !!game.penaltyNext && PENALTY.kinds.includes(round.kind);
+  game.penaltyNext = false;
+  game.doubled = new Set();
+  game.dbl = null;
+  game.roundStart = new Map([...game.players].map(([t, pl]) => [t, pl.score]));
+  const ask = DOUBLE.on && !DOUBLE.not.includes(round.kind) && [...game.players.values()].some((pl) => !pl.doubleUsed);
+  if (!ask) return getReady(game);
+  clearTimer(game);
+  game.stage = 'double';
+  game.dbl = { answers: new Map(), until: 0 };
+  // With nobody hosting, nobody is there to say "start without them".
+  if (game.tom) {
+    game.dbl.until = Date.now() + DOUBLE.autoMs;
+    game.timer = setTimeout(() => { game.timer = null; doubleGo(game); }, DOUBLE.autoMs);
+  }
+  broadcast(game);
+}
+function doubleWaiting(game) {
+  return [...game.players].filter(([t, pl]) => !pl.doubleUsed && !(game.dbl && game.dbl.answers.has(t)));
+}
+function doubleGo(game) {
+  if (game.stage !== 'double' || !game.dbl) return;
+  clearTimer(game);
+  for (const [t, yes] of game.dbl.answers) {
+    const player = game.players.get(t);
+    if (yes && player && !player.doubleUsed) { player.doubleUsed = true; game.doubled.add(t); }
+  }
+  game.dbl = null;
+  getReady(game);
+}
+function playerDouble(game, playerToken, body) {
+  const player = game.players.get(playerToken);
+  if (game.stage !== 'double' || !game.dbl || !player) return { error: 'Nothing to double right now.' };
+  if (player.doubleUsed) return { error: 'You have used your double.' };
+  game.dbl.answers.set(playerToken, body.yes === true);
+  if (!doubleWaiting(game).length) doubleGo(game);
+  else broadcast(game);
+  return { ok: true };
+}
+function answeredWrong(game, round, question, playerToken, last) {
+  if (!last || last.correct || last.missed) return false;
+  if (BUZZED.includes(round.kind)) return game.lockedOut.has(playerToken);
+  const answer = game.answers.get(playerToken);
+  if (!answer) return false;
+  return round.kind === 'timeline' ? true : answer.choice !== question.c;
+}
+// Called once as each answer is shown, after the round's own scoring.
+function settle(game) {
+  const round = currentRound(game);
+  const question = currentQuestion(game);
+  if (!round || !question || game.warm) return;
+  for (const [playerToken, player] of game.players) {
+    const last = player.last;
+    if (!last) continue;
+    const before = game.before && game.before.has(playerToken) ? game.before.get(playerToken) : player.score - (last.points || 0);
+    let change = player.score - before;
+    const wrong = game.roundPenalty && answeredWrong(game, round, question, playerToken, last);
+    if (wrong) change -= PENALTY.points;
+    if (game.doubled && game.doubled.has(playerToken)) { change *= 2; last.doubled = true; }
+    const score = Math.max(0, before + change);
+    last.points = score - before;
+    if (wrong) last.lost = before - score;
+    player.score = score;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  The league.
+ *
+ *  Quiz points decide a game, and only that game. What is kept is where
+ *  each person came: five for first, three for second, two for third and
+ *  one for taking part, with each person's games, wins and rounds won.
+ *  Only signed-in people count, and a game needs two of them and a round
+ *  played. A game that is never finished is settled from where its last
+ *  round ended.
+ * ------------------------------------------------------------------ */
+const LEAGUE_ROW = { points: 0, games: 0, wins: 0, rounds: 0, roundWins: 0, quizPoints: 0, best: 0 };
+function leagueData() {
+  const data = store.get('league');
+  return data && data.people ? data : { season: 1, startedAt: Date.now(), people: {}, games: [] };
+}
+function realPlayers(game) {
+  return [...game.players].filter(([, pl]) => pl.personId && !pl.pretend);
+}
+function closeRound(game, round) {
+  if (round.kind === 'grid') return;
+  const gain = (t, pl) => pl.score - (game.roundStart && game.roundStart.has(t) ? game.roundStart.get(t) : 0);
+  // On the screen, whoever did best, pretend players and all.
+  const all = [...game.players].map(([t, pl]) => ({ name: pl.name, gain: gain(t, pl) }));
+  const most = Math.max(0, ...all.map((g) => g.gain));
+  game.roundWon = { round: round.name, gain: most, names: most > 0 ? all.filter((g) => g.gain === most).map((g) => g.name) : [] };
+  // On the table, only real people.
+  const real = realPlayers(game).map(([t, pl]) => ({ id: pl.personId, gain: gain(t, pl) }));
+  const best = Math.max(0, ...real.map((g) => g.gain));
+  game.roundLog.push({ id: round.id, played: real.map((g) => g.id), winners: best > 0 ? real.filter((g) => g.gain === best).map((g) => g.id) : [] });
+  pendGame(game);
+}
+function gameRecord(game) {
+  return {
+    id: game.leagueId, at: Date.now(), type: typeName(game), host: game.host, rounds: game.roundLog.length,
+    players: realPlayers(game).map(([, pl]) => ({ id: pl.personId, name: pl.name, score: pl.score })),
+    roundLog: game.roundLog.map((r) => ({ played: r.played, winners: r.winners }))
+  };
+}
+const leagueCounts = (record) => record.players.length >= LEAGUE.minPlayers && record.rounds > 0;
+// Kept as each round ends, so a restart cannot lose a game that was under way.
+function pendGame(game) {
+  if (game.settled) return;
+  const record = gameRecord(game);
+  if (!leagueCounts(record)) return;
+  const pending = Object.assign({}, store.get('leaguePending') || {});
+  pending[record.id] = record;
+  store.set('leaguePending', pending);
+}
+function leaguePlaces(players) {
+  const sorted = players.slice().sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const top = sorted.length ? sorted[0].score : 0;
+  // Level scores share a place. With nobody on the board, nobody is placed.
+  return sorted.map((pl) => {
+    const place = 1 + sorted.filter((o) => o.score > pl.score).length;
+    const placed = top > 0 && place <= LEAGUE.places.length;
+    return { id: pl.id, name: pl.name, score: pl.score, place: top > 0 ? place : 0, pts: placed ? LEAGUE.places[place - 1] : LEAGUE.part };
+  });
+}
+function settleRecord(record) {
+  const league = leagueData();
+  const places = leaguePlaces(record.players);
+  const people = Object.assign({}, league.people);
+  for (const pl of places) {
+    const row = Object.assign({}, LEAGUE_ROW, people[pl.id]);
+    row.points += pl.pts;
+    row.games += 1;
+    if (pl.place === 1) row.wins += 1;
+    row.quizPoints += pl.score;
+    row.best = Math.max(row.best, pl.score);
+    for (const r of record.roundLog || []) {
+      if (r.played.includes(pl.id)) row.rounds += 1;
+      if (r.winners.includes(pl.id)) row.roundWins += 1;
+    }
+    people[pl.id] = row;
+  }
+  const games = (league.games || []).concat([{ at: record.at, type: record.type, host: record.host, rounds: record.rounds, places }]).slice(-LEAGUE.keep);
+  store.set('league', { season: league.season, startedAt: league.startedAt, people, games });
+  const pending = Object.assign({}, store.get('leaguePending') || {});
+  if (pending[record.id]) { delete pending[record.id]; store.set('leaguePending', pending); }
+  return places;
+}
+function finishGame(game) {
+  if (game.settled) return;
+  const record = gameRecord(game);
+  if (!leagueCounts(record)) return;
+  game.settled = true;
+  game.awards = settleRecord(record).map((pl) => ({ name: pl.name, place: pl.place, pts: pl.pts, score: pl.score }));
+}
+// Games that were under way when the site last stopped.
+function settlePending() {
+  const pending = store.get('leaguePending') || {};
+  for (const id of Object.keys(pending)) {
+    if (pending[id] && leagueCounts(pending[id])) settleRecord(pending[id]);
+  }
+  if (Object.keys(store.get('leaguePending') || {}).length) store.set('leaguePending', {});
+}
+function leagueTable() {
+  const league = leagueData();
+  const rows = people().map((p) => Object.assign({ id: p.id, name: p.name }, LEAGUE_ROW, league.people[p.id]));
+  const order = (a, b) => b.points - a.points || b.wins - a.wins || b.roundWins - a.roundWins || b.quizPoints - a.quizPoints;
+  rows.sort((a, b) => order(a, b) || a.name.localeCompare(b.name));
+  rows.forEach((row, i) => { row.rank = i > 0 && order(rows[i - 1], row) === 0 ? rows[i - 1].rank : i + 1; });
+  return rows;
+}
+
 function getReady(game) {
   clearTimer(game);
   const round = currentRound(game);
@@ -2384,6 +2630,7 @@ function askQuestion(game) {
     game.anchor = anchorFor(round);
   }
   game.askedAt = Date.now();
+  game.before = new Map([...game.players].map(([t, pl]) => [t, pl.score]));
   if (game.warm) game.warm.count += 1;
   else if (currentQuestion(game)) logQuestion(game, round, currentQuestion(game));
   for (const p of game.players.values()) p.last = null;
@@ -2524,6 +2771,7 @@ function revealAnswer(game) {
         player.last = { correct: false, points: 0, streak: player.streak, out };
       }
     }
+    settle(game);
     game.buzzed = null;
     game.stage = 'reveal';
     autoNext(game);
@@ -2586,6 +2834,7 @@ function revealAnswer(game) {
       player.last = { correct: false, points: 0, streak: player.streak, missed: true };
     }
   }
+  settle(game);
   game.stage = 'reveal';
   if (kind === 'grid' && game.winner) gridAwaitPick(game);
   else autoNext(game);
@@ -2604,7 +2853,9 @@ function nextQuestion(game) {
   if (game.questionIndex + 1 >= round.questions.length) {
     clearTimer(game);
     if (!game.playedRounds.includes(round.id)) game.playedRounds.push(round.id);
+    closeRound(game, round);
     game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'roundend';
+    if (game.stage === 'final') finishGame(game);
     broadcast(game);
     return;
   }
@@ -2618,11 +2869,32 @@ function nextQuestion(game) {
 
 function hostAction(game, body) {
   switch (body.action) {
+    case 'penalty':
+      if (!BREAKS.includes(game.stage)) return { error: 'Set that between rounds.' };
+      game.penaltyNext = body.on === true;
+      broadcast(game);
+      return { ok: true };
+    case 'doubleGo':
+      if (game.stage !== 'double') return { error: 'Nobody is being asked about a double.' };
+      doubleGo(game);
+      return { ok: true };
+    case 'finish':
+      if (!BREAKS.includes(game.stage)) return { error: 'Finish the round first.' };
+      if (!game.playedRounds.length) return { error: 'Play a round first.' };
+      clearTimer(game);
+      game.warm = null;
+      game.finished = true;
+      game.roundIndex = null;
+      game.stage = 'final';
+      finishGame(game);
+      broadcast(game);
+      return { ok: true };
     case 'startRound': {
       const index = Number(body.round);
       if (!Number.isInteger(index) || index < 0 || index >= game.rounds.length) {
         return { error: 'No such round.' };
       }
+      if (game.finished) return { error: 'That game is finished. Start a new one to play on.' };
       // A fresh shuffle each time, with nothing from the last hour.
       dealRound(game, index);
       game.warm = null;
@@ -2632,7 +2904,8 @@ function hostAction(game, body) {
       // Finished games of noughts and crosses are cleared away; ones still
       // going wait for the next break.
       game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
-      getReady(game);
+      if (body.penalty === true || body.penalty === false) game.penaltyNext = body.penalty;
+      beginRound(game);
       return { ok: true };
     }
     // ---- on the buzzers: the host says who was first, and if they were right
@@ -2735,7 +3008,8 @@ function hostAction(game, body) {
       return { ok: true };
     case 'next':
       // During the count, Next starts the question there and then.
-      if (game.stage === 'ready') askQuestion(game);
+      if (game.stage === 'double') doubleGo(game);
+      else if (game.stage === 'ready') askQuestion(game);
       else if (game.stage === 'question') revealAnswer(game);
       else if (game.stage === 'reveal') {
         // A square nobody has taken yet is placed for them.
@@ -2760,7 +3034,7 @@ function hostAction(game, body) {
     case 'menu':
       clearTimer(game);
       game.warm = null;
-      game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
+      game.stage = game.finished || game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
       broadcast(game);
       return { ok: true };
@@ -2794,7 +3068,18 @@ function hostAction(game, body) {
       return { ok: true };
     }
     case 'resetScores':
-      for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; }
+      // The game just played goes on the league table before the slate is wiped.
+      finishGame(game);
+      for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; player.doubleUsed = false; }
+      game.leagueId = crypto.randomBytes(6).toString('hex');
+      game.finished = false;
+      game.roundWon = null;
+      game.settled = false;
+      game.awards = null;
+      game.roundLog = [];
+      game.doubled = new Set();
+      game.dbl = null;
+      game.penaltyNext = false;
       game.playedRounds = [];
       clearTimer(game);
       game.warm = null;
@@ -2814,6 +3099,7 @@ function playerAction(game, playerToken, body) {
     if (!warm || !warm.pick || warm.pick.token !== playerToken) return { error: 'It is not your square to take.' };
     return gridPlace(game, Number(body.cell));
   }
+  if (body.action === 'double') return playerDouble(game, playerToken, body);
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
   if (body.action === 'lie') return playerLie(game, playerToken, body);
   if (body.action === 'stake') return playerStake(game, playerToken, body);
@@ -2955,6 +3241,7 @@ const PAGES = {
   '/santa': 'santa.html',
   '/people': 'people.html',
   '/log': 'log.html',
+  '/league': 'league.html',
   '/tips': 'tips.html',
   '/spotify/callback': 'spotify-callback.html'
 };
@@ -3257,6 +3544,23 @@ async function route(req, res) {
   }
 
   // ---- Everyone's sign-in links: the organiser hands these out ---------
+  // The league table: everyone signed in may read it.
+  if (pathname === '/api/league' && method === 'GET') {
+    const league = leagueData();
+    return sendJson(res, 200, {
+      season: league.season, startedAt: league.startedAt, me: me.id, organiser: !!me.organiser,
+      scoring: { places: LEAGUE.places, part: LEAGUE.part, minPlayers: LEAGUE.minPlayers },
+      table: leagueTable(),
+      games: (league.games || []).slice(-12).reverse()
+    });
+  }
+  if (pathname === '/api/league/reset' && method === 'POST') {
+    if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' can start a new season.' });
+    const league = leagueData();
+    await store.set('league', { season: league.season + 1, startedAt: Date.now(), people: {}, games: [] });
+    await store.set('leaguePending', {});
+    return sendJson(res, 200, { ok: true, season: league.season + 1 });
+  }
   // What has been asked, newest first. The organiser's to read.
   if (pathname === '/api/asked' && method === 'GET') {
     if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' can read the question log.' });
@@ -3594,6 +3898,7 @@ setInterval(() => {
   for (const [pin, game] of games) {
     if (now - game.touchedAt > GAME_IDLE_MS && game.clients.size === 0) {
       clearTimer(game);
+      finishGame(game);
       games.delete(pin);
     }
   }
@@ -3627,6 +3932,7 @@ const ready = (async () => {
   await ensurePeople();
   await ensurePlans();
   await ensureSite();
+  settlePending();
 })();
 
 if (require.main === module) {
@@ -3650,4 +3956,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { AUTO_NEXT, READY, DEAL, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { AUTO_NEXT, READY, DEAL, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

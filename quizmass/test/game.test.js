@@ -19,6 +19,7 @@ const app = require('../server.js');
 // the thing being checked.
 const READY_MS = app.READY.ms;
 app.READY.ms = 0;
+app.DOUBLE.on = false;
 app.DEAL.on = false;     // rounds are played as written here; the deal has its own tests
 const { server, ready, santaDraw } = app;
 const QUIZ = app.QUIZ;
@@ -3296,6 +3297,261 @@ function fetchBytes(urlPath, who) {
   const fellBack = await get('/santa', isla);
   check('if the new address stops working, the old one serves pages again', () => assert.strictEqual(fellBack.status, 200));
   home.host = '';
+
+  // --- doubles, "wrong answers count", and the league ------------------------
+  {
+    const strangerLeague = await get('/api/league', null);
+    check('a stranger cannot read the league table', () => assert.strictEqual(strangerLeague.status, 401));
+    const notDan = await post('/api/league/reset', {}, sonia);
+    check('only the organiser starts a new season', () => assert.strictEqual(notDan.status, 403));
+    const fresh = await post('/api/league/reset', {}, dan);
+    const empty = await get('/api/league', sonia);
+    check('a new season starts everyone on nothing', () => {
+      assert.strictEqual(fresh.status, 200);
+      assert.strictEqual(empty.body.season, fresh.body.season);
+      assert.strictEqual(empty.body.table.length, 6);
+      assert.ok(empty.body.table.every((row) => row.points === 0 && row.games === 0));
+      assert.deepStrictEqual(empty.body.scoring.places, [5, 3, 2]);
+    });
+
+    check('level scores share a place, and the next place is skipped', () => {
+      const places = app.leaguePlaces([{ id: 'a', name: 'A', score: 900 }, { id: 'b', name: 'B', score: 900 },
+        { id: 'c', name: 'C', score: 400 }, { id: 'd', name: 'D', score: 100 }]);
+      assert.deepStrictEqual(places.map((pl) => pl.pts), [5, 5, 2, 1]);
+      assert.deepStrictEqual(places.map((pl) => pl.place), [1, 1, 3, 4]);
+    });
+    check('with nobody on the board, nobody is placed', () => {
+      const places = app.leaguePlaces([{ id: 'a', name: 'A', score: 0 }, { id: 'b', name: 'B', score: 0 }]);
+      assert.deepStrictEqual(places.map((pl) => pl.pts), [1, 1]);
+      assert.deepStrictEqual(places.map((pl) => pl.place), [0, 0]);
+    });
+
+    app.DOUBLE.on = true;
+    const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+    const pin = g.body.pin, host = g.body.token;
+    const s1 = (await post('/api/join', { pin }, sonia)).body.token;
+    const a1 = (await post('/api/join', { pin }, autumn)).body.token;
+    const i1 = (await post('/api/join', { pin }, isla)).body.token;
+    const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+    const hs = stream(pin, host), ss = stream(pin, s1), as = stream(pin, a1), is = stream(pin, i1);
+    await wait(150);
+    const quizRounds = hs.latest().rounds.filter((r) => r.kind === 'quiz' && r.canPenalty);
+    check('ordinary rounds can have wrong answers count, team rounds cannot', () => {
+      assert.ok(quizRounds.length >= 2);
+      assert.ok(hs.latest().rounds.filter((r) => r.kind === 'survey').every((r) => !r.canPenalty));
+    });
+    const r1 = quizRounds[0], r2 = quizRounds[1];
+    const qs1 = QUIZ.rounds.find((r) => r.id === r1.id).questions;
+    const wrongOf = (q) => (q.c + 1) % q.a.length;
+
+    await act(host, { action: 'penalty', on: true });
+    await wait(80);
+    check('the host can switch wrong answers count on for the next round', () => assert.strictEqual(hs.latest().penaltyNext, true));
+    const early = await act(s1, { action: 'double', yes: true });
+    check('nobody can double before they are asked', () => assert.strictEqual(early.status, 409));
+
+    await act(host, { action: 'startRound', round: r1.index });
+    await wait(100);
+    check('before a round, every phone is asked about a double', () => {
+      assert.strictEqual(hs.latest().stage, 'double');
+      assert.deepStrictEqual(hs.latest().double.waiting.slice().sort(), ['Autumn', 'Isla', 'Sonia']);
+      assert.strictEqual(ss.latest().double.left, true);
+      assert.strictEqual(ss.latest().double.yours, null);
+      assert.strictEqual(ss.latest().question, undefined);
+    });
+    await act(s1, { action: 'double', yes: true });
+    await act(a1, { action: 'double', yes: false });
+    await wait(80);
+    check('the quizmaster is shown who is still to answer', () => {
+      assert.strictEqual(hs.latest().stage, 'double');
+      assert.deepStrictEqual(hs.latest().double.waiting, ['Isla']);
+      assert.strictEqual(ss.latest().double.yours, true);
+      assert.strictEqual(as.latest().double.yours, false);
+    });
+    await act(host, { action: 'doubleGo' });
+    await wait(100);
+    check('the quizmaster can start without the stragglers', () => {
+      assert.strictEqual(hs.latest().stage, 'question');
+      assert.deepStrictEqual(hs.latest().round.doubled, ['Sonia']);
+      assert.strictEqual(hs.latest().round.penalty, 50);
+      assert.strictEqual(hs.latest().penaltyNext, false);
+      assert.strictEqual(ss.latest().you.doubled, true);
+      assert.strictEqual(ss.latest().you.doubleLeft, false);
+      assert.strictEqual(is.latest().you.doubleLeft, true);
+      assert.strictEqual(as.latest().round.penalty, 50);
+      assert.ok(hs.latest().players.find((pl) => pl.name === 'Sonia').doubled);
+    });
+
+    // Q1: Sonia right (doubled), Autumn wrong with nothing to lose, Isla silent.
+    await act(s1, { action: 'answer', choice: qs1[0].c });
+    await act(a1, { action: 'answer', choice: wrongOf(qs1[0]) });
+    await act(host, { action: 'next' });
+    await wait(100);
+    const sonia1 = ss.latest().you.score;
+    check('a doubled round doubles what you win', () => {
+      assert.ok(sonia1 > 1000 && sonia1 <= 2000);
+      assert.strictEqual(sonia1 % 2, 0);
+      assert.strictEqual(ss.latest().you.last.doubled, true);
+      assert.strictEqual(ss.latest().you.last.points, sonia1);
+    });
+    check('nobody goes below nothing', () => {
+      assert.strictEqual(as.latest().you.score, 0);
+      assert.strictEqual(as.latest().you.last.lost, 0);
+    });
+    check('not answering costs nothing', () => {
+      assert.strictEqual(is.latest().you.score, 0);
+      assert.strictEqual(is.latest().you.last.lost, undefined);
+    });
+    // Q2: Autumn right, Sonia wrong (loses double).
+    await act(host, { action: 'next' });
+    await wait(80);
+    await act(a1, { action: 'answer', choice: qs1[1].c });
+    await act(s1, { action: 'answer', choice: wrongOf(qs1[1]) });
+    await act(host, { action: 'next' });
+    await wait(100);
+    const autumn2 = as.latest().you.score;
+    check('a wrong answer costs fifty, and a doubled one a hundred', () => {
+      assert.strictEqual(ss.latest().you.score, sonia1 - 100);
+      assert.strictEqual(ss.latest().you.last.lost, 100);
+      assert.strictEqual(ss.latest().you.last.points, -100);
+      assert.ok(autumn2 > 500 && autumn2 <= 1000);
+    });
+    // Q3: Autumn wrong.
+    await act(host, { action: 'next' });
+    await wait(80);
+    await act(a1, { action: 'answer', choice: wrongOf(qs1[2]) });
+    await act(host, { action: 'next' });
+    await wait(100);
+    check('fifty comes off for a wrong answer when the switch is on', () => {
+      assert.strictEqual(as.latest().you.score, autumn2 - 50);
+      assert.strictEqual(as.latest().you.last.lost, 50);
+      assert.strictEqual(ss.latest().you.score, sonia1 - 100);
+    });
+    for (let n = 0; n < 40 && hs.latest().stage !== 'roundend'; n++) { await act(host, { action: 'next' }); await wait(40); }
+    check('the round end names who won the round', () => {
+      assert.strictEqual(hs.latest().stage, 'roundend');
+      assert.deepStrictEqual(hs.latest().roundWon.names, ['Sonia']);
+      assert.strictEqual(hs.latest().roundWon.gain, sonia1 - 100);
+      assert.deepStrictEqual(ss.latest().roundWon.names, ['Sonia']);
+    });
+
+    // The next round: the switch is off again, and Sonia has no double left.
+    await act(host, { action: 'startRound', round: r2.index });
+    await wait(100);
+    check('a double is one per game', () => {
+      assert.strictEqual(hs.latest().stage, 'double');
+      assert.strictEqual(hs.latest().double.asked, 2);
+      assert.strictEqual(ss.latest().double.left, false);
+    });
+    const second = await act(s1, { action: 'double', yes: true });
+    check('a second double is refused', () => assert.strictEqual(second.status, 409));
+    await act(a1, { action: 'double', yes: true });
+    await act(i1, { action: 'double', yes: false });
+    await wait(100);
+    check('the round starts by itself once everyone has answered', () => {
+      assert.strictEqual(hs.latest().stage, 'question');
+      assert.deepStrictEqual(hs.latest().round.doubled, ['Autumn']);
+      assert.strictEqual(hs.latest().round.penalty, 0);
+    });
+    const qs2 = QUIZ.rounds.find((r) => r.id === r2.id).questions;
+    const before = { a: as.latest().you.score, i: is.latest().you.score };
+    await act(a1, { action: 'answer', choice: wrongOf(qs2[0]) });
+    await act(i1, { action: 'answer', choice: qs2[0].c });
+    await act(host, { action: 'next' });
+    await wait(100);
+    check('with the switch off a wrong answer costs nothing', () => {
+      assert.strictEqual(as.latest().you.score, before.a);
+      assert.strictEqual(as.latest().you.last.lost, undefined);
+      assert.ok(is.latest().you.score > before.i);
+    });
+    const midway = await act(host, { action: 'finish' });
+    check('a game cannot be finished in the middle of a round', () => assert.strictEqual(midway.status, 409));
+    for (let n = 0; n < 40 && hs.latest().stage !== 'roundend'; n++) { await act(host, { action: 'next' }); await wait(40); }
+
+    const unfinished = await get('/api/league', isla);
+    check('nothing goes on the table until the game is finished', () => assert.ok(unfinished.body.table.every((row) => row.games === 0)));
+    await act(host, { action: 'finish' });
+    await wait(100);
+    const finalView = hs.latest();
+    const order = finalView.players.map((pl) => pl.name);
+    check('finishing the game gives out the league points', () => {
+      assert.strictEqual(finalView.stage, 'final');
+      assert.deepStrictEqual(finalView.awards.map((aw) => aw.name), order);
+      assert.deepStrictEqual(finalView.awards.map((aw) => aw.pts), [5, 3, 2]);
+      assert.deepStrictEqual(ss.latest().awards.map((aw) => aw.pts), [5, 3, 2]);
+    });
+    const table = (await get('/api/league', isla)).body;
+    check('the table keeps games played, wins and rounds won', () => {
+      const top = table.table[0];
+      assert.strictEqual(top.name, order[0]);
+      assert.strictEqual(top.points, 5);
+      assert.strictEqual(top.wins, 1);
+      assert.strictEqual(top.rank, 1);
+      const played = table.table.filter((row) => row.games === 1);
+      assert.strictEqual(played.length, 3);
+      assert.ok(played.every((row) => row.rounds === 2));
+      assert.strictEqual(played.reduce((n, row) => n + row.roundWins, 0), 2);
+      assert.strictEqual(table.table.find((row) => row.name === 'Sonia').roundWins, 1);
+      assert.strictEqual(table.table.find((row) => row.name === 'Dan').games, 0);
+      assert.strictEqual(table.games.length, 1);
+      assert.strictEqual(table.games[0].places.length, 3);
+      assert.strictEqual(table.me, 'isla');
+    });
+    const more = await act(host, { action: 'startRound', round: r1.index });
+    check('a finished game is over', () => assert.strictEqual(more.status, 409));
+    await act(host, { action: 'resetScores' });
+    await wait(100);
+    const afterReset = (await get('/api/league', isla)).body;
+    check('a new game gives everyone their double back, and counts once', () => {
+      assert.strictEqual(hs.latest().stage, 'lobby');
+      assert.strictEqual(ss.latest().you.doubleLeft, true);
+      assert.strictEqual(ss.latest().you.score, 0);
+      assert.strictEqual(hs.latest().awards, null);
+      assert.strictEqual(afterReset.table.reduce((n, row) => n + row.games, 0), 3);
+    });
+
+    // A game left unfinished is settled from where its last round ended.
+    await act(host, { action: 'startRound', round: r1.index });
+    await wait(60);
+    await act(host, { action: 'doubleGo' });
+    await wait(60);
+    await act(i1, { action: 'answer', choice: qs1[0].c });
+    for (let n = 0; n < 40 && hs.latest().stage !== 'roundend'; n++) { await act(host, { action: 'next' }); await wait(40); }
+    app.settlePending();
+    const settled = (await get('/api/league', isla)).body;
+    check('a game that was never finished is settled from its last round', () => {
+      assert.strictEqual(settled.table.reduce((n, row) => n + row.games, 0), 6);
+      assert.strictEqual(settled.table.find((row) => row.name === 'Isla').wins >= 1, true);
+      assert.strictEqual(settled.games.length, 2);
+    });
+    app.settlePending();
+    const settledOnce = (await get('/api/league', isla)).body;
+    check('...and only once', () => assert.strictEqual(settledOnce.games.length, 2));
+
+    // Pretend players are never on the table.
+    const pg = await post('/api/host', { type: 'christmas' }, dan);
+    const pt = (await post('/api/join', { pin: pg.body.pin }, sonia)).body.token;
+    const pact = (token, body) => post('/api/action', Object.assign({ pin: pg.body.pin, token }, body));
+    const ph = stream(pg.body.pin, pg.body.token);
+    await pact(pg.body.token, { action: 'pretend' });
+    await pact(pg.body.token, { action: 'startRound', round: r1.index });
+    await wait(60);
+    await pact(pg.body.token, { action: 'doubleGo' });
+    await wait(60);
+    await pact(pt, { action: 'answer', choice: qs1[0].c });
+    for (let n = 0; n < 40 && ph.latest().stage !== 'roundend'; n++) { await pact(pg.body.token, { action: 'next' }); await wait(40); }
+    await pact(pg.body.token, { action: 'finish' });
+    await wait(80);
+    const practice = (await get('/api/league', isla)).body;
+    check('a practice game with one real player does not count', () => {
+      assert.strictEqual(ph.latest().stage, 'final');
+      assert.strictEqual(ph.latest().awards, null);
+      assert.strictEqual(practice.games.length, 2);
+    });
+    app.DOUBLE.on = false;
+    const leaguePage = await get('/league', isla);
+    check('the league has its own page', () => assert.ok(leaguePage.status === 200 && /League/.test(leaguePage.raw)));
+  }
 
   // --- sign out -------------------------------------------------------------
   const out = await post('/api/signout', {}, autumn);

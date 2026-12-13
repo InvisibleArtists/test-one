@@ -172,6 +172,13 @@
   .rung .nm { font-weight: 800; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rung .pts { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--bulb); }
   .rung .delta { font-family: var(--font-body); font-size: .82rem; font-weight: 800; color: var(--teal-hi); }
+  .rung .delta.lost { color: var(--rasp-hi); }
+  .penaltyswitch { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 2px dashed var(--line); border-radius: var(--r-big); color: var(--muted); font-weight: 600; cursor: pointer; }
+  .penaltyswitch input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--rasp); flex: none; }
+  .penaltyswitch b { color: var(--cream); }
+  .roundwon { margin-top: 6px; font-weight: 800; color: var(--holly-hi); font-size: clamp(1rem, 2vw, 1.4rem); }
+  .awards { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; border: 2px solid var(--frame); border-radius: var(--r-big); }
+  .awards .award { padding: 6px 14px; border-radius: 999px; background: var(--plum); color: var(--cream); font-weight: 800; }
   .hostchip { padding: 7px 16px; border-radius: 999px; background: var(--rasp); color: var(--cream); font-weight: 800; font-size: .95rem; white-space: nowrap; }
   .hostchip b { font-family: var(--font-display); font-weight: 400; font-size: 1.1em; }
 
@@ -854,8 +861,12 @@
     <div>
       <div class="spread" style="margin-bottom:10px">
         <p class="eyebrow">Start a round</p>
-        <button class="btn-ghost small" id="btn-new-game" type="button">Start a new game</button>
+        <span class="row" style="gap:18px">
+          <button class="btn-ghost small hidden" id="btn-finish" type="button">Finish the game</button>
+          <button class="btn-ghost small" id="btn-new-game" type="button">Start a new game</button>
+        </span>
       </div>
+      <label class="penaltyswitch"><input type="checkbox" id="chk-penalty"> <span><b>Wrong answers count</b> in the next round: <span id="penalty-points">50</span> points off for each wrong answer. It switches itself off again afterwards.</span></label>
       <div class="rounds" id="round-grid"></div>
     </div>
   </section>
@@ -866,6 +877,7 @@
       <div class="left">
         <span class="lozenge" id="play-round">Round</span>
         <span class="muted tnum" style="font-weight:700" id="play-counter">Question 1 of 8</span>
+        <span class="roundtags" id="play-tags"></span>
       </div>
       <p class="answered tnum"><b id="answered-n">0</b> of <span id="answered-of">0</span> answered</p>
     </div>
@@ -973,6 +985,22 @@
     </div>
   </section>
 
+  <!-- ============ DOUBLE THIS ROUND? ============ -->
+  <section id="view-double" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
+    <div class="readyup" aria-live="polite">
+      <span class="lozenge" id="double-round">Round</span>
+      <p class="word">Double this round?</p>
+      <p class="what" id="double-what">Everyone has one double a game. Choose on your phone.</p>
+      <div class="waitchips" id="double-waiting"></div>
+      <p class="what" id="double-note"></p>
+      <div class="nextbar hidden" id="double-bar"><i></i></div>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary" id="btn-double-go" type="button" style="flex:1">Start without them</button>
+      <button class="btn" id="btn-double-end" type="button">End round</button>
+    </div>
+  </section>
+
   <!-- ============ THE TOP-ANSWERS BOARD ============ -->
   <section id="view-survey" class="hidden" style="display:flex;flex-direction:column;gap:clamp(10px,1.8vh,18px);flex:1">
     <div class="qhead">
@@ -1005,11 +1033,15 @@
       <div>
         <p class="eyebrow">Standings</p>
         <h2 style="font-size:clamp(1.6rem,4vw,2.4rem);margin-top:4px" id="scores-title">End of the round</h2>
+        <p class="roundwon hidden" id="scores-won"></p>
       </div>
       <div class="row">
+        <button class="btn hidden" id="btn-scores-finish" type="button">Finish the game</button>
+        <button class="btn hidden" id="btn-scores-again" type="button">New game, same players</button>
         <button class="btn btn-primary" id="btn-scores-next" type="button">Pick the next round</button>
       </div>
     </div>
+    <div class="awards hidden" id="scores-awards"></div>
     <div class="ladder" id="ladder"></div>
     <div class="tttstrip hidden" id="ttt-scores"></div>
   </section>
@@ -1127,7 +1159,7 @@
   function show(which) {
     if (which !== "play") stopClearing();
     if (which !== "ready") stopCount();
-    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid"].forEach(function (v) {
+    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid", "double"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
   }
@@ -1156,6 +1188,7 @@
 
     if (state.stage === "lobby") renderLobby();
     else if (state.stage === "ready") renderReady();
+    else if (state.stage === "double") renderDouble();
     else if (state.stage !== "question" && state.stage !== "reveal") {
       if (state.grid && state.stage === "roundend") renderGridEnd(); else renderScores();
     }
@@ -1187,6 +1220,41 @@
     countTimer = setInterval(paint, 100);
   }
   el("btn-ready-go").addEventListener("click", function () { act({ action: "next" }); });
+
+  /* ---------- "double this round?": the quizmaster waits for the phones ---------- */
+  function renderDouble() {
+    Tunes.stop(); QMSpotify.pause(); stopVideo();
+    show("double");
+    QMIcons.label(el("double-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
+    var d = state.double || { waiting: [], asked: 0 };
+    var box = el("double-waiting");
+    box.textContent = "";
+    d.waiting.forEach(function (name) { add(box, "span", "", name); });
+    el("double-what").textContent = d.waiting.length
+      ? "Everyone has one double a game. Waiting for " + d.waiting.length + " of " + d.asked + " to choose on their phone."
+      : "Everyone has chosen.";
+    el("double-note").textContent = state.round.penalty
+      ? "Wrong answers count this round: " + state.round.penalty + " points off for each one." : "";
+    el("btn-double-go").textContent = d.waiting.length ? "Start without them" : "Start the round";
+    QMNext.paint(el("double-bar"), d.ms ? { in: d.in, ms: d.ms } : null);
+  }
+  el("btn-double-go").addEventListener("click", function () { act({ action: "doubleGo" }); });
+  el("btn-double-end").addEventListener("click", function () { act({ action: "menu" }); });
+  el("chk-penalty").addEventListener("change", function () { act({ action: "penalty", on: this.checked }); });
+  function finishGame() {
+    if (!confirm("Finish the game? The league points are given out and the game is over.")) return;
+    act({ action: "finish" });
+  }
+  el("btn-finish").addEventListener("click", finishGame);
+  el("btn-scores-finish").addEventListener("click", finishGame);
+  el("btn-scores-again").addEventListener("click", function () { act({ action: "resetScores" }); });
+  // What is different about this round: wrong answers costing points, and who has doubled.
+  function roundTags(box) {
+    box.textContent = "";
+    if (!state.round) return;
+    if (state.round.penalty) add(box, "span", "tag warn", "Wrong answers −" + state.round.penalty);
+    if (state.round.doubled && state.round.doubled.length) add(box, "span", "tag", "Doubling: " + state.round.doubled.join(", "));
+  }
   el("btn-ready-end").addEventListener("click", function () { act({ action: "menu" }); });
 
   /* ---------- trying it out, and showing it on the big screen ---------- */
@@ -1388,6 +1456,9 @@
     stopVideo();
     lastQuestionKey = "";
     el("big-pin").textContent = state.pin;
+    el("chk-penalty").checked = !!state.penaltyNext;
+    el("penalty-points").textContent = state.penaltyPoints;
+    el("btn-finish").classList.toggle("hidden", !state.canFinish);
     if (el("join-qr").dataset.pin !== state.pin) {
       el("join-qr").dataset.pin = state.pin;
       el("join-qr").src = "/api/game/" + state.pin + "/qr";
@@ -1487,6 +1558,7 @@
     var q = state.question;
     var revealed = state.stage === "reveal";
     QMIcons.label(el("play-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
+    roundTags(el("play-tags"));
     el("play-counter").textContent = (state.round.kind === "timeline" ? "Card " : "Question ") + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
     el("answered-n").textContent = state.answered;
     el("answered-of").textContent = state.expected != null ? state.expected : state.playerCount;
@@ -1977,6 +2049,21 @@
     drawWaitingGames(el("ttt-scores"));
     el("scores-title").textContent = final ? "Final scores" : "End of the round";
     el("btn-scores-next").textContent = final ? "Back to the rounds" : "Pick the next round";
+    el("btn-scores-next").classList.toggle("hidden", !!state.finished);
+    el("btn-scores-finish").classList.toggle("hidden", final || !state.canFinish);
+    el("btn-scores-again").classList.toggle("hidden", !final);
+    var won = state.roundWon, wonLine = el("scores-won");
+    wonLine.classList.toggle("hidden", final || !won || !won.names.length);
+    if (won && won.names.length) {
+      wonLine.textContent = won.names.join(" and ") + " won the round, with " + won.gain.toLocaleString("en-GB") + " points.";
+    }
+    var awards = el("scores-awards");
+    awards.textContent = "";
+    awards.classList.toggle("hidden", !final || !state.awards);
+    if (final && state.awards) {
+      add(awards, "span", "eyebrow", "League points");
+      state.awards.forEach(function (aw) { add(awards, "span", "award", aw.name + " +" + aw.pts); });
+    }
     var ladder = el("ladder");
     ladder.textContent = "";
     if (!state.players.length) {
@@ -1991,7 +2078,12 @@
       var pts = document.createElement("span");
       pts.className = "pts";
       pts.textContent = p.score;
-      if (p.last && p.last.correct) {
+      if (p.last && p.last.lost) {
+        var off = document.createElement("span");
+        off.className = "delta lost";
+        off.textContent = " −" + p.last.lost;
+        pts.appendChild(off);
+      } else if (p.last && p.last.correct) {
         var delta = document.createElement("span");
         delta.className = "delta";
         delta.textContent = " +" + p.last.points;
