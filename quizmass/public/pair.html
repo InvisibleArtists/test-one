@@ -56,22 +56,13 @@
       }
       // This phone is not signed in. Anyone whose name is still free taps
       // it, and the organiser can sign in here and now with their PIN.
-      var free = r.d.names || [];
+      var everyone = r.d.names || [];
       return say([
-        node("h2", "", "Who are you?")].concat(free.length ? [
-        node("p", "", "Tap your own name. This phone is signed in as you, and then it can sign the big screen in."),
-        QM.namePicker(free, who, function () { start(); })] : []).concat([
-        node("p", "eyebrow", "I’m " + who),
-        node("p", "", "Type your PIN. This phone is signed in as you, and then it can sign the big screen in."),
-        QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
-          QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (c) {
-            if (c.ok) return start();
-            fail(c.d.error || "That did not work.");
-          }).catch(function () { fail("Could not reach Quizzmass."); });
-        }),
-        node("p", "eyebrow", free.length ? "My name is not there" : "I’m someone else"),
-        node("p", "", "Ask " + who + " to send your own code on WhatsApp. Tap it on this phone, then scan the screen again.")
-      ]));
+        node("h2", "", "Who are you?"),
+        node("p", "", "Tap your name. This phone is signed in as you, and then it can sign the big screen in."),
+        QM.namePicker(everyone, who, function () { start(); }),
+        node("p", "muted small", "Not on the list? Ask " + who + " to add you.")
+      ]);
     }
     var me = r.d.you;
     var yes = node("button", "btn btn-primary", "Yes, sign it in");

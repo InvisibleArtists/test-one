@@ -45,8 +45,8 @@
   </div>
   <div>
     <p class="eyebrow">Everyone’s codes</p>
-    <p class="muted" style="margin-top:6px;max-width:62ch">The easy way: send everyone the plain address. The first time they open it, they tap their own name and that phone is signed in. Each name works once.</p>
-    <p class="muted" style="margin-top:6px;max-width:62ch">Or send someone their own code below. It signs that one person in, on as many phones as they like, so send it only to them. If someone taps the wrong name or a code goes astray, make that person a new code: the old one stops working at once and their name can be tapped again.</p>
+    <p class="muted" style="margin-top:6px;max-width:62ch">The easy way: send everyone the plain address. They tap their name and choose a PIN the first time, and type that PIN on any other phone. Forgotten PINs are reset here.</p>
+    <p class="muted" style="margin-top:6px;max-width:62ch">Or send someone their own code below. It signs that one person in, on as many phones as they like, so send it only to them. If someone chooses a PIN for the wrong name or a code goes astray, make that person a new code: the old one stops working at once, their phones are signed out and their PIN is forgotten.</p>
   </div>
   <p class="notice hidden" id="error"></p>
   <div class="card hidden" id="dates-card" style="display:flex;flex-direction:column;gap:12px;max-width:620px">
@@ -109,7 +109,7 @@
   // What someone still has to do, in words for a message to them.
   function leftFor(g) {
     var left = [];
-    if (!g.signedIn) left.push("sign in (open the link and tap your name)");
+    if (!g.signedIn) left.push("sign in (open the link, tap your name and choose a PIN)");
     if (!g.questions) left.push("write your quiz");
     else if (!g.quizReady) left.push("finish your quiz (" + g.questions + (g.questions === 1 ? " question" : " questions") + " so far)");
     if (g.inDraw && !g.unwrapped) left.push("unwrap your Secret Santa");
@@ -166,7 +166,7 @@
     card.appendChild(h);
     var state = node("p", "small");
     function setState() {
-      state.textContent = person.joined ? "✓ Signed in" : "Not signed in yet";
+      state.textContent = (person.joined ? "✓ Signed in" : "Not signed in yet") + (person.hasPin ? " · has a PIN" : " · no PIN yet");
       state.className = "small" + (person.joined ? "" : " muted");
     }
     if (person.id !== me.id) { setState(); card.appendChild(state); }
@@ -262,6 +262,7 @@
         if (!r.ok) { status.textContent = r.d.error || "That did not work."; return; }
         person.link = r.d.link;
         person.joined = false;
+        person.hasPin = !!r.d.hasPin;
         setState();
         var g = progress(person.id);
         if (g) { g.signedIn = false; drawDates(); }
@@ -269,10 +270,29 @@
         if (img.parentNode) img.src = "/api/people/" + person.id + "/qr?v=" + Date.now();
         status.textContent = person.id === me.id
           ? "New code made."
-          : "New code made. " + person.name + " can tap their name again, or you can send the new code.";
+          : "New code made. " + person.name + " can tap their name and choose a PIN again, or you can send the new code.";
       });
     });
-    acts.appendChild(wa); acts.appendChild(copy); acts.appendChild(fresh);
+    acts.appendChild(wa); acts.appendChild(copy);
+    // Forgotten PIN: clear it, and they choose a new one when they next tap their name.
+    if (person.id !== me.id) {
+      var reset = node("button", "btn-ghost small", "Reset PIN");
+      reset.type = "button";
+      var drawReset = function () { reset.classList.toggle("hidden", !person.hasPin); };
+      reset.addEventListener("click", function () {
+        reset.disabled = true;
+        QM.api("POST", "/api/people/" + person.id + "/resetpin", {}).then(function (r) {
+          reset.disabled = false;
+          if (!r.ok) { status.textContent = r.d.error || "That did not work."; return; }
+          person.hasPin = false;
+          setState(); drawReset();
+          status.textContent = QM.possessive(person.name) + " PIN is cleared. They choose a new one the next time they tap their name.";
+        }).catch(function () { reset.disabled = false; status.textContent = "Could not reach Quizzmass."; });
+      });
+      drawReset();
+      acts.appendChild(reset);
+    }
+    acts.appendChild(fresh);
     card.appendChild(acts);
     card.appendChild(status);
     el("grid").appendChild(card);

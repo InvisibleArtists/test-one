@@ -83,7 +83,9 @@
         if (!r.ok) {
           var msg = (d && d.error && d.error.message) || ("Spotify error " + r.status);
           if (r.status === 403) msg = "Spotify refused. The account needs Premium, and must be on the app’s user list.";
-          throw new Error(msg);
+          var err = new Error(msg);
+          err.status = r.status;
+          throw err;
         }
         return d;
       });
@@ -140,12 +142,14 @@
     if (song.uri) return Promise.resolve(song.uri);
     var key = (song.title + "|" + (song.artist || "")).toLowerCase();
     if (uriCache[key]) return Promise.resolve(uriCache[key]);
-    var q = 'track:"' + song.title.replace(/"/g, "") + '"' + (song.artist ? ' artist:"' + song.artist.replace(/"/g, "") + '"' : "");
+    // Spotify's search wants plain apostrophes and no quote marks.
+    var plain = function (t) { return String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/["\u201c\u201d]/g, ""); };
+    var q = 'track:"' + plain(song.title) + '"' + (song.artist ? ' artist:"' + plain(song.artist) + '"' : "");
     return api("GET", "/search?type=track&limit=1&q=" + encodeURIComponent(q)).then(function (d) {
       var hit = d && d.tracks && d.tracks.items && d.tracks.items[0];
       if (!hit) {
         // A looser search if the exact one finds nothing.
-        return api("GET", "/search?type=track&limit=1&q=" + encodeURIComponent(song.title + " " + (song.artist || "")))
+        return api("GET", "/search?type=track&limit=1&q=" + encodeURIComponent(plain(song.title) + " " + plain(song.artist)))
           .then(function (d2) { return d2 && d2.tracks && d2.tracks.items && d2.tracks.items[0]; });
       }
       return hit;
@@ -182,19 +186,53 @@
     return Promise.all([startPlayer(), resolve(song)]).then(function (both) {
       if (mine !== clipToken) return;
       var started = false;
-      var onState = function (what, s) {
-        if (what !== "state" || started || !s || s.paused || mine !== clipToken) return;
+      var begin = function () {
+        if (started || mine !== clipToken) return;
         started = true;
         emit("playing", ms);
         stopTimer = setTimeout(function () { if (mine === clipToken) pause(); }, ms);
       };
+      var onState = function (what, s) {
+        if (what === "state" && s && !s.paused) begin();
+      };
       listeners.push(onState);
-      setTimeout(function () { var i = listeners.indexOf(onState); if (i >= 0) listeners.splice(i, 1); }, 8000);
-      // If Spotify never says, stop anyway.
-      setTimeout(function () { if (!started && mine === clipToken) { started = true; emit("playing", ms); stopTimer = setTimeout(pause, ms); } }, 2500);
-      return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(both[0]), {
-        uris: [both[1]],
-        position_ms: Math.max(0, Math.round(((song.start || 0) + (offset || 0)) * 1000))
+      setTimeout(function () { var i = listeners.indexOf(onState); if (i >= 0) listeners.splice(i, 1); }, 12000);
+      var ask = function () {
+        return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(both[0]), {
+          uris: [both[1]],
+          position_ms: Math.max(0, Math.round(((song.start || 0) + (offset || 0)) * 1000))
+        });
+      };
+      // Is anything really coming out of the speaker?
+      var sounding = function () {
+        // No answer at all means this player is not the one playing.
+        if (!player || !player.getCurrentState) return Promise.resolve(true);
+        return player.getCurrentState().then(function (s) { return !!s && !s.paused; }, function () { return true; });
+      };
+      // If Spotify has not said it is playing, look. Ask once more if it is
+      // silent, and say so plainly if it still is, so nobody sits listening
+      // to nothing.
+      setTimeout(function () {
+        if (started || mine !== clipToken) return;
+        sounding().then(function (yes) {
+          if (started || mine !== clipToken) return;
+          if (yes) return begin();
+          ask().catch(function () {});
+          setTimeout(function () {
+            if (started || mine !== clipToken) return;
+            sounding().then(function (again) {
+              if (started || mine !== clipToken) return;
+              if (again) return begin();
+              pause();
+              emit("error", "Spotify did not start. Click once anywhere on this screen, then play it again.");
+            });
+          }, 2500);
+        });
+      }, 2500);
+      // A brand new player can take a moment to be known to Spotify.
+      return ask().catch(function (e) {
+        if (mine !== clipToken || (e.status !== 404 && e.status !== 502)) throw e;
+        return new Promise(function (go) { setTimeout(go, 1200); }).then(function () { if (mine === clipToken) return ask(); });
       });
     }).catch(function (e) {
       if (mine === clipToken) emit("error", e.message);
@@ -248,6 +286,9 @@
     },
     me: function () { return api("GET", "/me"); },
     warmUp: function () { return startPlayer(); },
+    ready: function () { return !!clientId && !!(load() || {}).refresh; },
+    // Browsers only let a page make sound after a click. Call this from one.
+    touch: function () { if (player && player.activateElement) { try { player.activateElement(); } catch (e) {} } },
     resolve: resolve,
     search: search,
     playClip: playClip,

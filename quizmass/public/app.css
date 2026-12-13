@@ -60,11 +60,23 @@ body {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
+/* Things you tap are not text to select. On a phone, a tap held a moment
+   too long would otherwise select the words instead of pressing the button. */
+button, .btn, label, summary, a.btn, [role="button"] {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+}
+/* The phone pages are all buttons: nothing on them is for copying. */
+.taponly, .taponly * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.taponly input, .taponly textarea { -webkit-user-select: text; user-select: text; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 400; margin: 0; text-wrap: balance; }
 p { margin: 0; }
 a { color: var(--mustard); }
 a:hover { color: #f3cd6a; }
 .names { display: grid; gap: 10px; }
+.names .namegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.names .linkbtn { background: none; border: none; padding: 6px 0; min-height: 0; color: var(--label); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; justify-self: start; }
+/* The code that signs in a big screen is no use on a phone, where it only confuses. */
+@media (max-width: 640px) { #pair-card { display: none; } }
 .names .namebtn { min-height: 58px; font-size: 1.15rem; font-weight: 800; justify-content: center; }
 .names .nameask { font-size: 1.3rem; font-weight: 800; }
 .eyebrow { font-size: .72rem; text-transform: uppercase; letter-spacing: .18em; color: var(--label); font-weight: 800; }
@@ -132,6 +144,20 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
   border-left: 4px solid var(--rasp-hi); padding: 8px 0 8px 12px;
   color: #f7c3cf; font-size: .9rem; line-height: 1.4;
 }
+/* Three, two, one before a question. */
+.readyup { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2vh, 18px); text-align: center; }
+.readyup .what { font-weight: 800; color: var(--muted); font-size: clamp(1rem, 2.2vw, 1.5rem); }
+.readyup .num {
+  font-family: var(--font-display); font-size: clamp(7rem, 30vh, 16rem); line-height: 1; color: var(--bulb);
+  text-shadow: 0 6px 0 rgba(15, 7, 4, .6), 0 0 60px rgba(255, 215, 122, .35); font-variant-numeric: tabular-nums;
+}
+.readyup .num.tick { animation: readytick .9s ease-out; }
+@keyframes readytick { from { transform: scale(1.35); opacity: .2; } 30% { opacity: 1; } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .readyup .num.tick { animation: none; } }
+.readyup .word { font-family: var(--font-display); font-size: clamp(1.4rem, 3.4vw, 2.4rem); }
+/* The count to the next question, once an answer is up. */
+.nextbar { height: 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+.nextbar i { display: block; height: 100%; background: var(--mustard); transform-origin: left center; }
 .conn {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px;
   background: var(--rasp); color: var(--cream); font-size: .82rem; font-weight: 800;

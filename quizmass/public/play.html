@@ -46,10 +46,19 @@
   /* ---- the party rounds: a list to pick from, or a box to type in ---- */
   .picks { display: flex; flex-direction: column; gap: 10px; }
   .pick {
-    min-height: 56px; padding: 10px 18px; border-radius: var(--r-big); border: 2px solid var(--frame);
+    min-height: 60px; padding: 8px 16px 8px 8px; border-radius: var(--r-big); border: 2px solid var(--frame);
     background: rgba(36, 119, 75, .2); color: var(--cream); font-weight: 800; font-size: 1.1rem; line-height: 1.25; text-align: left;
+    display: flex; align-items: center; gap: 12px;
     transition: opacity .2s ease, transform .1s ease;
   }
+  /* The round badge is the thing to press; the words sit beside it. */
+  .pick .tag {
+    flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--mustard); color: var(--ink); font-family: var(--font-display); font-size: 1.3rem; line-height: 1;
+    box-shadow: 0 3px 0 rgba(15, 7, 4, .55);
+  }
+  .pick .words { flex: 1; min-width: 0; }
+  .pick.chosen .tag { background: var(--ink); color: var(--mustard); }
   .pick:active { transform: translateY(2px); }
   .pick.chosen { border-color: var(--cream); background: var(--mustard); color: var(--ink); box-shadow: 0 0 22px 4px rgba(255, 215, 122, .45); }
   .pick.dim { opacity: .35; }
@@ -132,7 +141,7 @@
   .timer .secs { font-size: 1.35rem; }
 </style>
 </head>
-<body>
+<body class="taponly">
 <div class="app">
   <div class="bar">
     <div class="wordmark"><h1>Quizzmass</h1></div>
@@ -144,6 +153,7 @@
     <b class="sc tnum" id="my-score">0</b>
   </header>
   <p class="foot"><span class="lozenge" id="foot"></span></p>
+  <div class="nextbar hidden" id="nextbar" aria-hidden="true"><i></i></div>
   <div class="timer hidden" id="timer"></div>
 
   <main class="stage" id="stage"></main>
@@ -154,6 +164,7 @@
 <script src="/icons.js"></script>
 <script src="/ttt.js"></script>
 <script src="/tips.js"></script>
+<script src="/nextbar.js"></script>
 <script>
 (function () {
   "use strict";
@@ -259,12 +270,43 @@
     // that double or nothing ends on.
     var party = state.party ? state.party.kind : "";
     var partyAsk = party && !(party === "wager" && state.party.phase === "ask");
+    if (state.stage !== "ready") stopCount();
     if (state.stage === "lobby") renderWaiting();
+    else if (state.stage === "ready") renderReady();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
     else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else renderReveal(); }
     else renderBreak();
+    // Once the answer is up, the game moves on by itself.
+    var counting = state.stage === "reveal" && !!state.next;
+    QMNext.paint(el("nextbar"), counting ? state.next : null);
+    if (counting) el("foot").textContent = state.progress && state.progress.total && state.progress.n >= state.progress.total ? "Scores coming up" : "Next one coming up";
     // The picture for this kind of round sits beside its name.
     if (live && state.round && el("foot").textContent) QMIcons.lead(el("foot"), QMIcons.forRound(kind, state.round.topic));
+  }
+  // Three, two, one before each question.
+  var countTimer = null;
+  function stopCount() { if (countTimer) { clearInterval(countTimer); countTimer = null; } }
+  function renderReady() {
+    var s = clearStage();
+    var wrap = node("div", "readyup");
+    hero(wrap, QMIcons.forRound(state.round.kind, state.round.topic));
+    var num = wrap.appendChild(node("b", "num", ""));
+    wrap.appendChild(node("p", "word", "Get ready"));
+    wrap.appendChild(node("p", "sub", "Eyes on the big screen."));
+    s.appendChild(wrap);
+    var end = Date.now() + state.ready.in, shown = "";
+    var paint = function () {
+      var n = String(Math.max(1, Math.ceil((end - Date.now()) / 1000)));
+      if (n === shown) return;
+      shown = n;
+      num.textContent = n;
+      num.classList.remove("tick"); void num.offsetWidth; num.classList.add("tick");
+    };
+    stopCount();
+    paint();
+    countTimer = setInterval(paint, 100);
+    el("foot").textContent = state.round.name + " · " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
+    QMIcons.lead(el("foot"), QMIcons.forRound(state.round.kind, state.round.topic));
   }
   // A big picture above a headline: what kind of round this is, at a glance.
   function hero(s, name) { s.appendChild(QMIcons.make(name, "hero-ico")); }
@@ -505,12 +547,15 @@
     }
   }
   // A list of names or answers to pick one from.
-  function pickList(s, labels, mine) {
+  function pickList(s, labels, mine, numbered) {
     var list = node("div", "picks");
     labels.forEach(function (label, i) {
-      var b = node("button", "pick" + (i === mine ? " mine" : ""), label);
+      var b = node("button", "pick" + (i === mine ? " mine" : ""));
       b.type = "button";
-      if (i === mine) b.appendChild(node("small", "", "Your own fake"));
+      // Numbered to match the telly, or a name's first letter.
+      b.appendChild(node("span", "tag", numbered ? String(i + 1) : String(label).trim().charAt(0).toUpperCase()));
+      var words = b.appendChild(node("span", "words", label));
+      if (i === mine) words.appendChild(node("small", "", "Your own fake"));
       b.addEventListener("click", function () { answer(i); });
       list.appendChild(b);
     });
@@ -605,7 +650,7 @@
       }
     } else if (kind === "bluff") {
       s.appendChild(node("p", "sub", "One of these is real. Which?"));
-      pickList(s, p.options, p.yours);
+      pickList(s, p.options, p.yours, true);
     } else if (kind === "charades") {
       hero(s, "act");
       if (p.acting) {

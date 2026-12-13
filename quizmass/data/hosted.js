@@ -7,7 +7,6 @@
 
 const buzz = (q, answer, note) => ({ q, a: [answer], c: 0, note });
 // Beat the intro, on the piano: the tune is played a few notes at a time.
-const carol = (tune, answer, note) => ({ q: 'Beat the intro', a: [answer], c: 0, note, tune });
 // Beat the intro, from Spotify: the record itself, a second at a time.
 const intro = (title, artist, uri, note) => {
   const song = { title, artist, start: 0 };
@@ -23,39 +22,7 @@ const melody = (tempo, text) => {
 const board = (q, rows) => ({ q, board: rows.map((r) => ({ t: r[0], p: r[1] })) });
 
 module.exports = {
-  // Carols, for beat the intro. All old enough to be anybody's to play.
-  tunes: {
-    'carol-jingle': melody(190, 'D4 1 B4 1 A4 1 G4 1 D4 3 D4 .5 D4 .5 D4 1 B4 1 A4 1 G4 1 E4 4 E4 1 C5 1 B4 1 A4 1 F#4 4 D5 1 D5 1 C5 1 A4 1 B4 4'),
-    'carol-silent': melody(96, 'G4 1.5 A4 .5 G4 1 E4 3 G4 1.5 A4 .5 G4 1 E4 3 D5 2 D5 1 B4 3 C5 2 C5 1 G4 3'),
-    'carol-deck': melody(150, 'C5 1.5 A#4 .5 A4 1 G4 1 F4 1 G4 1 A4 1 F4 1 G4 .5 A4 .5 A#4 .5 G4 .5 A4 1.5 G4 .5 F4 1 E4 1 F4 2'),
-    'carol-wish': melody(150, 'D4 1 G4 1 G4 .5 A4 .5 G4 .5 F#4 .5 E4 1 E4 1 E4 1 A4 1 A4 .5 B4 .5 A4 .5 G4 .5 F#4 1 D4 1 D4 1 B4 1 B4 .5 C5 .5 B4 .5 A4 .5 G4 1 E4 1 D4 .5 D4 .5 E4 1 A4 1 F#4 1 G4 2'),
-    'carol-joy': melody(104, 'D5 1 C#5 .75 B4 .25 A4 1.5 G4 .5 F#4 1 E4 1 D4 1.5 A4 .5 B4 1.5 B4 .5 C#5 1.5 C#5 .5 D5 2'),
-    'carol-wenceslas': melody(132, 'G4 1 G4 1 G4 1 A4 1 G4 1 G4 1 D4 2 E4 1 D4 1 E4 1 F#4 1 G4 2 G4 2'),
-    'carol-hark': melody(126, 'D4 1 G4 1 G4 1.5 F#4 .5 G4 1 B4 1 B4 1 A4 1 D5 1 D5 1 D5 1.5 C5 .5 B4 1 A4 1 B4 2'),
-    'carol-godrest': melody(138, 'E4 1 E4 1 B4 1 B4 1 A4 1 G4 1 F#4 1 E4 1 D4 1 E4 1 F#4 1 G4 1 A4 1 B4 3'),
-    'carol-noel': melody(112, 'F#4 .5 E4 .5 D4 1.5 E4 .5 F#4 .5 G4 .5 A4 2 B4 .5 C#5 .5 D5 1 C#5 1 B4 1 A4 2 B4 .5 C#5 .5 D5 1 C#5 1 B4 1 A4 1 B4 1 C#5 1 D5 1 A4 1 G4 1 F#4 2'),
-    'carol-faithful': melody(116, 'G4 1 G4 2 D4 1 G4 1 A4 2 D4 2 B4 1 A4 1 B4 1 C5 1 B4 2 A4 1 G4 1 G4 2 F#4 1 E4 1 F#4 1 G4 1 A4 1 B4 1 F#4 2 E4 1.5 D4 .5 D4 3')
-  },
   rounds: [
-    {
-      id: 'beat-the-intro-carols',
-      name: 'Beat the Intro: Carols',
-      kind: 'intro',
-      topic: 'music',
-      blurb: 'A carol on the piano, a few notes at a time. The fewer you need, the more it is worth. No Spotify needed.',
-      questions: [
-        carol('carol-hark', 'Hark! The Herald Angels Sing'),
-        carol('carol-wenceslas', 'Good King Wenceslas'),
-        carol('carol-jingle', 'Jingle Bells', 'The verse, not the chorus: “Dashing through the snow”.'),
-        carol('carol-godrest', 'God Rest Ye Merry, Gentlemen'),
-        carol('carol-deck', 'Deck the Halls'),
-        carol('carol-noel', 'The First Noel'),
-        carol('carol-joy', 'Joy to the World', 'It starts by walking straight down a scale.'),
-        carol('carol-faithful', 'O Come, All Ye Faithful'),
-        carol('carol-wish', 'We Wish You a Merry Christmas'),
-        carol('carol-silent', 'Silent Night')
-      ]
-    },
     {
       id: 'beat-the-intro-hits',
       name: 'Beat the Intro: Christmas Hits',

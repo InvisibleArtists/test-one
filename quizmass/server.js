@@ -24,6 +24,7 @@ const BASE_QUIZ = require('./data/questions.js');
 const MORE_QUIZ = require('./data/general.js');
 const HOSTED_QUIZ = require('./data/hosted.js');
 const TIMELINE_QUIZ = require('./data/timeline.js');
+const SOUNDTRACK = require('./data/soundtrack.js');
 const PARTY_QUIZ = require('./data/party.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 const { makeStore } = require('./store.js');
@@ -127,6 +128,14 @@ const LINE_BONUS = 100, LINE_BONUS_MAX = 500;
 const TEAM_NAMES = { a: 'Holly', b: 'Ivy' };
 const SURVEY_SCALE = 10;        // a board's points, times this, for each of the winning team
 const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and crosses
+// Once an answer is up, the game moves on by itself after this long, so the
+// host does not have to press Next every time. The host can make it wait.
+// It leaves alone the rounds where the host still has things to turn over.
+const AUTO_NEXT = { ms: 5000, not: ['survey', 'santa'] };
+// Before each question there is a short count, so everyone is looking at
+// the right screen when it starts. A top-answers board opens on its teams
+// instead, so it has none.
+const READY = { ms: 3000, not: ['survey'] };
 
 // Rounds written before styles and subjects were separate called a words
 // round "music", "film" or "mixed". Read those as what they meant.
@@ -146,6 +155,15 @@ const QUIZ = {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
+    // The real recordings, for a telly with Spotify.
+    const songs = SOUNDTRACK.rounds[r.id];
+    if (r.kind === 'tune' || songs) {
+      round.questions = r.questions.map((q) => {
+        const song = r.kind === 'tune' ? SOUNDTRACK.tunes[q.tune] : songs[q.a[q.c]];
+        return song && !q.song ? Object.assign({}, q, { song }) : q;
+      });
+    }
+    if (r.kind === 'tune') round.blurb = 'It plays by itself. Name the film. The real recording with Spotify, the telly’s own piano without.';
     return round;
   })
 };
@@ -254,6 +272,22 @@ function pinMatches(pin) {
 // A PIN is short, so wrong guesses are counted: five and it locks for ten
 // minutes, then twice as long each time it happens again, up to four hours.
 const pinTries = { wrong: 0, locks: 0, until: 0 };
+// Null if the PIN is the organiser's, or why not.
+function organiserPinRefused(pin) {
+  const wait = pinTries.until - Date.now();
+  if (wait > 0) return { status: 429, error: 'Too many wrong PINs. Try again in ' + Math.ceil(wait / 60000) + (wait <= 60000 ? ' minute.' : ' minutes.') };
+  if (!pinMatches(pin)) {
+    pinTries.wrong += 1;
+    if (pinTries.wrong >= 5) {
+      pinTries.wrong = 0;
+      pinTries.until = Date.now() + Math.min(4 * 60, 10 * Math.pow(2, pinTries.locks)) * 60000;
+      pinTries.locks += 1;
+    }
+    return { status: 401, error: 'That is not the PIN.' };
+  }
+  pinTries.wrong = 0; pinTries.locks = 0; pinTries.until = 0;
+  return null;
+}
 
 // The address on its own is enough to get in, the first time: a visitor who
 // is not signed in taps their own name. Each name works once, and the
@@ -272,9 +306,31 @@ function hasJoined(person) {
   const at = joined()[person.id];
   return at === false ? false : !!at || !!(santa().opened || {})[person.id];
 }
-function freeNames() {
+// Signing in is: tap your own name, then your own PIN. The first time you
+// tap your name you choose the PIN; after that it lets you in on any phone
+// or laptop. The organiser's PIN is the one the site was set up with.
+function personPins() { return store.get('pins') || {}; }
+function personPin(person) { const p = personPins()[person.id]; return p && p.salt && p.hash ? p : null; }
+async function setPersonPin(person, pin) {
+  const map = personPins();
+  const salt = crypto.randomBytes(16).toString('hex');
+  map[person.id] = { salt, hash: pinHash(pin, salt) };
+  await store.set('pins', map);
+}
+async function clearPersonPin(person) {
+  const map = personPins();
+  if (!map[person.id]) return;
+  delete map[person.id];
+  await store.set('pins', map);
+}
+// Wrong guesses at one person's PIN: five and that name locks for ten minutes.
+const personTries = new Map();
+function possessive(name) { return name + (/s$/i.test(name) ? '’' : '’s'); }
+const PERSON_LOCK_MS = 10 * 60 * 1000;
+// The names on the sign-in page, and whether each has a PIN yet.
+function whoList() {
   if (firstRun()) return [];
-  return people().filter((p) => !p.organiser && !hasJoined(p)).map((p) => ({ id: p.id, name: p.name }));
+  return people().map((p) => ({ id: p.id, name: p.name, organiser: !!p.organiser, hasPin: p.organiser ? true : !!personPin(p) }));
 }
 
 function publicPerson(p) {
@@ -1097,6 +1153,7 @@ function hostView(game) {
     view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
       firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
+    Object.assign(view, readyView(game));
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
     const hosted = HOSTED.includes(round.kind);
@@ -1140,6 +1197,7 @@ function hostView(game) {
       }
     }
     if (PARTY.includes(round.kind)) partyHost(game, round, question, view);
+    Object.assign(view, nextView(game));
   }
   return view;
 }
@@ -1487,6 +1545,7 @@ function partyReveal(game, kind, question) {
     }
   }
   game.stage = 'reveal';
+  autoNext(game);
   broadcast(game);
 }
 
@@ -1635,6 +1694,7 @@ function playerView(game, playerToken) {
   if (round) {
     view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind) };
     view.progress = { n: game.questionIndex + 1, total: round.questions.length };
+    Object.assign(view, readyView(game));
   }
   if (question && (game.stage === 'question' || game.stage === 'reveal')) {
     const hosted = HOSTED.includes(round.kind);
@@ -1683,6 +1743,7 @@ function playerView(game, playerToken) {
       }
     }
     if (PARTY.includes(round.kind)) partyPlayer(game, playerToken, round, question, view);
+    Object.assign(view, nextView(game));
   }
   return view;
 }
@@ -1836,10 +1897,16 @@ const PRETEND_RIGHT = 0.6;
 const PRETEND_PACE = { soonest: 2500, spread: 5000 };   // how long they take to answer, in milliseconds
 const pretendOf = (game) => [...game.players].filter((pair) => pair[1].pretend);
 
-function addPretend(game) {
-  for (const name of PRETEND_NAMES) {
-    if (game.players.size >= MAX_PLAYERS) break;
+const PRETEND_MORE = ['Pretend Alex', 'Pretend Max', 'Pretend Kit', 'Pretend Robin', 'Pretend Charlie', 'Pretend Billie',
+  'Pretend Frankie', 'Pretend Ash', 'Pretend Drew', 'Pretend Jess', 'Pretend Lou', 'Pretend Nic'];
+// The first three arrive together. After that, one more at a time.
+function addPretend(game, howMany) {
+  let left = howMany || PRETEND_NAMES.length;
+  // Asking for the usual three twice still leaves three.
+  for (const name of howMany ? PRETEND_NAMES.concat(PRETEND_MORE) : PRETEND_NAMES) {
+    if (!left || game.players.size >= MAX_PLAYERS) break;
     if ([...game.players.values()].some((p) => p.pretend && p.name === name)) continue;
+    left -= 1;
     game.players.set(token(), {
       id: crypto.randomBytes(6).toString('hex'), personId: null, name, score: 0, streak: 0, last: null,
       team: smallerTeam(game), pretend: true, moment: '', thinking: null
@@ -1973,6 +2040,40 @@ function buzzWorth(game, kind) {
 
 function clearTimer(game) {
   if (game.timer) { clearTimeout(game.timer); game.timer = null; }
+  game.nextAt = null;
+}
+// Start the count to the next question, as an answer goes up.
+function autoNext(game) {
+  clearTimer(game);
+  const round = currentRound(game);
+  if (!AUTO_NEXT.ms || game.stage !== 'reveal' || !round || AUTO_NEXT.not.includes(round.kind)) return;
+  game.nextAt = Date.now() + AUTO_NEXT.ms;
+  game.timer = setTimeout(() => { game.timer = null; game.nextAt = null; nextQuestion(game); }, AUTO_NEXT.ms);
+}
+// What the screens need to draw the bar: how long is left, out of how long.
+function nextView(game) {
+  if (game.stage !== 'reveal') return {};
+  return { next: game.nextAt ? { in: Math.max(0, game.nextAt - Date.now()), ms: AUTO_NEXT.ms } : null, waiting: !!game.waiting };
+}
+
+// The count before a question. It is a stage of its own, 'ready', in which
+// nothing about the question has been sent anywhere yet.
+function getReady(game) {
+  clearTimer(game);
+  const round = currentRound(game);
+  if (!round) return;
+  if (!READY.ms || READY.not.includes(round.kind)) return askQuestion(game);
+  game.stage = 'ready';
+  game.readyAt = Date.now() + READY.ms;
+  game.answers = new Map();
+  game.buzzed = null;
+  game.winner = null;
+  game.waiting = false;
+  game.timer = setTimeout(() => { game.timer = null; askQuestion(game); }, READY.ms);
+  broadcast(game);
+}
+function readyView(game) {
+  return game.stage === 'ready' ? { ready: { in: Math.max(0, game.readyAt - Date.now()), ms: READY.ms } } : {};
 }
 
 function askQuestion(game) {
@@ -1989,6 +2090,7 @@ function askQuestion(game) {
   game.rv = null;
   game.placed = new Map();
   game.party = null;
+  game.waiting = false;
   // A timeline round starts everyone off with the same single year.
   if (round.kind === 'timeline' && (game.questionIndex === 0 || !game.lines)) {
     game.lines = new Map();
@@ -2135,6 +2237,7 @@ function revealAnswer(game) {
     }
     game.buzzed = null;
     game.stage = 'reveal';
+    autoNext(game);
     broadcast(game);
     return;
   }
@@ -2192,6 +2295,7 @@ function revealAnswer(game) {
     }
   }
   game.stage = 'reveal';
+  autoNext(game);
   broadcast(game);
 }
 
@@ -2206,7 +2310,7 @@ function nextQuestion(game) {
     return;
   }
   game.questionIndex += 1;
-  askQuestion(game);
+  getReady(game);
 }
 
 /* ------------------------------------------------------------------ *
@@ -2226,7 +2330,7 @@ function hostAction(game, body) {
       // Finished games of noughts and crosses are cleared away; ones still
       // going wait for the next break.
       game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
-      askQuestion(game);
+      getReady(game);
       return { ok: true };
     }
     // ---- on the buzzers: the host says who was first, and if they were right
@@ -2328,9 +2432,19 @@ function hostAction(game, body) {
       revealAnswer(game);
       return { ok: true };
     case 'next':
-      if (game.stage === 'question') revealAnswer(game);
+      // During the count, Next starts the question there and then.
+      if (game.stage === 'ready') askQuestion(game);
+      else if (game.stage === 'question') revealAnswer(game);
       else if (game.stage === 'reveal') nextQuestion(game);
       return { ok: true };
+    // ---- hold the answer on screen, or let the game carry on by itself
+    case 'wait': {
+      if (game.stage !== 'reveal') return { error: 'There is nothing to wait on.' };
+      if (body.on === false) { game.waiting = false; autoNext(game); }
+      else { clearTimer(game); game.waiting = true; }
+      broadcast(game);
+      return { ok: true };
+    }
     case 'menu':
       clearTimer(game);
       game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
@@ -2340,7 +2454,7 @@ function hostAction(game, body) {
     // ---- pretend players, for trying it out alone
     case 'pretend':
       if (body.on === false) for (const pair of pretendOf(game)) dropPlayer(game, pair[0]);
-      else addPretend(game);
+      else addPretend(game, body.one ? 1 : 0);
       broadcast(game);
       return { ok: true };
     // ---- background music on the telly, from the telly or the host's phone
@@ -2605,9 +2719,9 @@ async function route(req, res) {
     if (!who) {
       // Signing in on the home page carries on into the game.
       const organiser = (people()[0] || {}).name || 'the organiser';
-      const how = freeNames().length
+      const how = whoList().length
         ? 'Tap your name below and you are in the game.'
-        : 'Sign this phone in first, then scan the telly again. Ask ' + organiser + ' for your code.';
+        : 'Quizzmass has not been set up yet. ' + organiser + ' needs to open it first.';
       return redirect(res, '/?gone=' + encodeURIComponent(how) + '&next=' + encodeURIComponent('/join/' + game.pin));
     }
     return redirect(res, (game.host.id === who.id ? '/remote?pin=' : '/play?pin=') + game.pin);
@@ -2677,7 +2791,7 @@ async function route(req, res) {
 
   if (method === 'GET' && pathname === '/api/me') {
     if (!me) {
-      return sendJson(res, 200, { signedIn: false, firstRun: firstRun(), organiser: (people()[0] || {}).name || '', names: freeNames() });
+      return sendJson(res, 200, { signedIn: false, firstRun: firstRun(), organiser: (people()[0] || {}).name || '', names: whoList() });
     }
     // Anyone already signed in has used their name, however they got in.
     await markJoined(me);
@@ -2692,18 +2806,37 @@ async function route(req, res) {
     });
   }
 
-  // Tapping your own name, the first time. Each name works once.
+  // Tapping your own name, then your own PIN. The first time, the PIN you
+  // type becomes yours; after that it has to match.
   if (method === 'POST' && pathname === '/api/iam') {
     const organiser = (people()[0] || {}).name || 'the organiser';
     const body = await readBody(req).catch(() => ({}));
     const person = typeof body.id === 'string' ? personById(body.id) : null;
     if (firstRun()) return sendJson(res, 409, { error: 'Quizzmass has not been set up yet.' });
-    if (!person || person.organiser) return sendJson(res, 404, { error: 'Nobody by that name.' });
-    if (hasJoined(person)) {
-      return sendJson(res, 409, { error: 'Someone has already signed in as ' + person.name + '. If that was not you, ask ' + organiser + ' to send you your own code.' });
+    if (!person) return sendJson(res, 404, { error: 'Nobody by that name.' });
+    if (person.organiser) {
+      const refused = organiserPinRefused(body.pin);
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
+      return sendJson(res, 200, { ok: true, you: publicPerson(person) }, { 'Set-Cookie': signInCookie(req, person) });
     }
+    const tries = personTries.get(person.id) || { wrong: 0, until: 0 };
+    const wait = tries.until - Date.now();
+    if (wait > 0) return sendJson(res, 429, { error: 'Too many wrong PINs for ' + person.name + '. Try again in ' + Math.ceil(wait / 60000) + (wait <= 60000 ? ' minute.' : ' minutes.') });
+    const has = personPin(person);
+    if (!validPin(body.pin)) return sendJson(res, 400, { error: has ? 'Type your PIN: 4 to 8 digits.' : 'Choose a PIN of 4 to 8 digits.', hasPin: !!has });
+    if (has) {
+      if (!safeEqual(pinHash(body.pin, has.salt), has.hash)) {
+        tries.wrong += 1;
+        if (tries.wrong >= 5) { tries.wrong = 0; tries.until = Date.now() + PERSON_LOCK_MS; }
+        personTries.set(person.id, tries);
+        return sendJson(res, 401, { error: 'That is not ' + possessive(person.name) + ' PIN. Forgotten it? Ask ' + organiser + ' to reset it.', hasPin: true });
+      }
+    } else {
+      await setPersonPin(person, body.pin);
+    }
+    personTries.delete(person.id);
     await markJoined(person);
-    return sendJson(res, 200, { ok: true, you: publicPerson(person) }, { 'Set-Cookie': signInCookie(req, person) });
+    return sendJson(res, 200, { ok: true, you: publicPerson(person), chose: !has }, { 'Set-Cookie': signInCookie(req, person) });
   }
 
   // The very first sign-in: until the organiser has a PIN, whoever opens
@@ -2723,18 +2856,8 @@ async function route(req, res) {
     const organiser = people()[0];
     const body = await readBody(req).catch(() => ({}));
     if (firstRun() || !organiser) return sendJson(res, 409, { error: 'Quizzmass has not been set up yet.' });
-    const wait = pinTries.until - Date.now();
-    if (wait > 0) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in ' + Math.ceil(wait / 60000) + (wait <= 60000 ? ' minute.' : ' minutes.') });
-    if (!pinMatches(body.pin)) {
-      pinTries.wrong += 1;
-      if (pinTries.wrong >= 5) {
-        pinTries.wrong = 0;
-        pinTries.until = Date.now() + Math.min(4 * 60, 10 * Math.pow(2, pinTries.locks)) * 60000;
-        pinTries.locks += 1;
-      }
-      return sendJson(res, 401, { error: 'That is not the PIN.' });
-    }
-    pinTries.wrong = 0; pinTries.locks = 0; pinTries.until = 0;
+    const refused = organiserPinRefused(body.pin);
+    if (refused) return sendJson(res, refused.status, { error: refused.error });
     return sendJson(res, 200, { ok: true, you: publicPerson(organiser) }, { 'Set-Cookie': signInCookie(req, organiser) });
   }
 
@@ -2757,6 +2880,8 @@ async function route(req, res) {
         const cue = clean(body.cue, 24);
         if (!/^[a-z]{2,12}(:\d{1,6})?$/.test(cue)) return sendJson(res, 400, { error: 'Unknown cue.' });
         for (const client of game.clients) if (client.role === 'host') sseSend(client.res, 'cue', { cue });
+        // Playing something once the answer is up: the game waits for the host.
+        if (game.stage === 'reveal' && game.nextAt) hostAction(game, { action: 'wait', on: true });
         return sendJson(res, 200, { ok: true });
       }
       const result = hostAction(game, body);
@@ -2817,26 +2942,35 @@ async function route(req, res) {
     if (method === 'GET' && pathname === '/api/people') {
       const base = originOf(req);
       return sendJson(res, 200, {
-        people: people().map((p) => Object.assign(publicPerson(p), { link: base + '/in/' + p.token, joined: hasJoined(p) }))
+        people: people().map((p) => Object.assign(publicPerson(p), { link: base + '/in/' + p.token, joined: hasJoined(p), hasPin: p.organiser ? true : !!personPin(p) }))
       });
     }
-    const m = pathname.match(/^\/api\/people\/([a-z0-9-]{1,40})\/(qr|newlink)$/);
+    const m = pathname.match(/^\/api\/people\/([a-z0-9-]{1,40})\/(qr|newlink|resetpin)$/);
     const person = m && personById(m[1]);
     if (!person) return sendJson(res, 404, { error: 'Nobody by that name.' });
     if (method === 'GET' && m[2] === 'qr') return sendSvg(res, await qrSvg(originOf(req) + '/in/' + person.token));
+    // Forgotten PIN: clear it, and the next time they tap their name they choose a new one.
+    if (method === 'POST' && m[2] === 'resetpin') {
+      if (person.organiser) return sendJson(res, 400, { error: 'Change your own PIN at the bottom of this page.' });
+      await clearPersonPin(person);
+      personTries.delete(person.id);
+      return sendJson(res, 200, { ok: true, hasPin: false });
+    }
     if (method === 'POST' && m[2] === 'newlink') {
       const list = people();
       const target = list.find((p) => p.id === person.id);
       target.token = longToken();
       await store.set('people', list);
-      // Their old phones are signed out, so their name can be tapped again.
+      // Their old phones are signed out and their PIN is forgotten, so the
+      // next person to tap the name starts afresh.
+      if (!target.organiser) { await clearPersonPin(target); personTries.delete(target.id); }
       const map = joined();
       map[target.id] = false;
       await store.set('joined', map);
       // A new link signs out every phone using the old one, including your
       // own if it is yours, so put this phone straight back in.
       const headers = target.id === me.id ? { 'Set-Cookie': signInCookie(req, target) } : undefined;
-      return sendJson(res, 200, Object.assign(publicPerson(target), { link: originOf(req) + '/in/' + target.token, joined: false }), headers);
+      return sendJson(res, 200, Object.assign(publicPerson(target), { link: originOf(req) + '/in/' + target.token, joined: false, hasPin: !!target.organiser }), headers);
     }
     return sendJson(res, 405, { error: 'Method not allowed.' });
   }
@@ -3185,4 +3319,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { AUTO_NEXT, READY, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

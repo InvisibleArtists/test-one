@@ -8,50 +8,34 @@ quizzes on our phones. It also runs the family Secret Santa, once.
 It lives online, so it works whether we are in the same room or each at home
 on a video call.
 
-## Signing in: tap your name
+## Signing in: tap your name, then your PIN
 
-Nobody has a password. The first time you open Quizzmass, it asks *Who are
-you?* Tap your own name, say yes, and that phone stays signed in (for about
-five months, or until you sign out). So the plain address is all Dan needs to
-send to the family group.
+Open Quizzmass on any phone and it asks *Who are you?* Tap your name.
 
-- **Each name works once.** After that it is off the list, so nobody else can
-  sign in as you. Dan's name is never on the list: he uses his PIN.
-- **Dan is the organiser.** **Everyone's codes** on his home page shows who
-  has signed in. It also has a QR code and a link for each person, which sign
-  that one person in on any phone: use those for a second phone, or once a
-  name has been used.
-- **Tapped the wrong name, lost a phone, or a code sent to the wrong
-  person?** Dan taps *Make a new code* for that person. The old code stops
-  working straight away, phones using it are signed out, and their name can
-  be tapped again.
-- **Setting up for the very first time?** Open Quizzmass on a laptop and scan
-  the QR code on the home page with Dan's phone. The phone asks Dan to choose
-  a PIN of four to eight digits, signs him in, then signs the laptop in as
-  well. The same box is on the home page itself, if you would rather type
-  than scan.
-- **Dan's PIN is his way in anywhere.** On a phone or laptop that is not
-  signed in, the home page and the page a scanned code opens both have *Are
-  you Dan?* with a box for the PIN. He never needs a code of his own, and
-  cannot be locked out by setting up in the wrong browser. Five wrong PINs
-  lock it for ten minutes. He can change it at the bottom of *Everyone's
-  codes*. (Dan's link is also printed in the server's log when it starts, as
-  a last way back in if he forgets the PIN.)
-- **The telly or a laptop** shows its own QR code on the home page. Scan it
-  with a phone that is already signed in, say yes, and the big screen is
-  signed in as you.
-- **Signed in on a laptop, and want it on your phone?** Tap *Open on my
-  phone*. It is on the home page, Secret Santa, Everyone's codes and the host
-  screen. Scan the code and your phone is signed in as you, on the same page.
-  The code only lasts three minutes, so a photo of the screen is no use
-  later.
-- **Joining a game?** The telly's lobby shows a QR code. Scan it and you are
-  in the game. The host scans the same code and their phone becomes the host
-  remote.
+- **The first time**, you choose a PIN of four to eight digits. That phone
+  stays signed in (for about five months, or until you sign out).
+- **On any other phone or laptop**, tap your name and type the same PIN.
+- **Forgotten it?** Dan taps *Reset PIN* beside your name on **Everyone's
+  codes**, and you choose a new one the next time you tap your name.
+- **Five wrong PINs** lock that one name for ten minutes.
+- **Dan is the organiser.** His PIN is the one he chose when he set the site
+  up. **Everyone's codes** on his home page shows who has signed in and who
+  has a PIN. It also has a QR code and a link for each person, which sign
+  that one person in without a PIN, so send one only to its owner.
+- **Somebody chose a PIN for the wrong name, lost a phone, or a code went to
+  the wrong person?** Dan taps *Make a new code* for that person. The old
+  code stops working straight away, phones using it are signed out, and the
+  PIN is forgotten.
+- **Setting up for the very first time?** Open Quizzmass and choose Dan's
+  PIN. On a laptop, scan the QR code on the home page with Dan's phone
+  instead: it sets the phone up, then signs the laptop in as well.
 
-Anyone holding your link can sign in as you, so keep it to yourself. And
-until everyone has tapped their name, anyone who has the address could tap
-one, so send it to the family only.
+The QR code on the sign-in page is for a telly or laptop: scan it with a
+phone that is already signed in and say yes. It is hidden on phones.
+
+Anyone holding your link can sign in as you, so keep it to yourself. Until
+someone has chosen their PIN, anyone with the address could choose it for
+them, so send the address to the family only.
 
 ## Keeping a copy of your quiz
 
@@ -184,6 +168,7 @@ join and play by themselves:
   loud, so you still tap Right or Wrong.
 - They sit out Guess your Secret Santa, and in Charades a real player is
   always the actor when one is in the game.
+- The **+** beside their names adds one more at a time.
 - *Remove them* takes them out. A game is not stored, so a practice game
   leaves your quizzes, the reminders and Secret Santa exactly as they were.
   Starting the Guess your Secret Santa round is the one thing to leave for
@@ -200,6 +185,25 @@ In buzzer rounds and top answers the remote is how you run the game: it shows
 the answer so you can judge what was shouted, and it has the buttons for who
 buzzed, right, wrong, each answer on the board and the strikes. The telly has
 the same buttons as a fallback, but not the answers.
+
+## The pace of a round
+
+- **Three, two, one.** Every question is counted in for three seconds on the
+  telly and the phones. *Start it now* on the telly or the remote skips it.
+- **The answer stays up for five seconds**, with a bar running down, then the
+  next question is counted in by itself. *Wait* holds the answer up until the
+  host taps *Carry on*. Playing a clip while the answer is up waits too.
+- **Music starts by itself.** Song clips, Name That Tune, next lyric and the
+  film songs play as soon as their question comes up. The buttons are for
+  hearing it again. Beat the intro still waits for the host, because how much
+  has been heard is the score.
+- **Name That Tune** plays the real recording through Spotify when the telly
+  has it, and the telly's own piano when it has not. *Music at the Movies*
+  plays the song each question is about.
+- **Top answers** has no count-in and does not move on by itself.
+
+On the phones, each answer is a button with its letter in a badge beside the
+words, and nothing on the page can be selected by a long press.
 
 ## Buzzer rounds
 
@@ -237,9 +241,7 @@ The host has *Again*, which replays the same amount and costs nothing, and
 *More*, which plays the next amount. Neither works while someone is
 answering. After the answer, *Play more of it* lets everyone hear the song.
 
-Your own songs play from Spotify, the same as *Song clips*. The built-in
-*Beat the Intro: Carols* needs no Spotify: the telly plays each carol on its
-own piano, three notes first, then five, eight, twelve and the whole tune.
+Your own songs play from Spotify, the same as *Song clips*.
 
 ## Slow reveal
 
@@ -604,7 +606,6 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | Fingers on Buzzers | Ten Christmas questions for the buzzers |
 | Quick on the Buzzer | Ten general knowledge questions for the buzzers |
 | Name Something Christmassy | Six top-answers boards for two teams |
-| Beat the Intro: Carols | Ten carols on the telly's own piano, a few notes at a time |
 | Beat the Intro: Christmas Hits | Ten Christmas songs from Spotify, a second at a time |
 | Christmas Hits: When Was That? | Twelve Christmas records to slot into your timeline |
 | Pop Through the Years | Twelve pop records from the sixties to now, for your timeline |
@@ -649,7 +650,7 @@ server.js            the server: sign-in, quizzes, games, Secret Santa
 store.js             saves to Postgres (online) or a JSON file (laptop)
 data/questions.js    the built-in music and film rounds, and the tune melodies
 data/general.js      the built-in lyric, food, nature, history and geography rounds
-data/hosted.js       the built-in buzzer rounds, top-answers boards, intros and carols
+data/hosted.js       the built-in buzzer rounds, top-answers boards and intros
 data/timeline.js     the built-in timeline rounds
 data/party.js        the built-in party rounds: emojis, closest wins, bluff and the rest
 data/suggestions.js  the ready-made questions the editor suggests

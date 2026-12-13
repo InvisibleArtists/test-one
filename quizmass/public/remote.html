@@ -83,7 +83,7 @@
   .musicrow .btn-ghost[aria-pressed="true"] { color: var(--cream); }
 </style>
 </head>
-<body>
+<body class="taponly">
 <div class="app">
   <div class="bar">
     <div class="wordmark"><h1>Quizzmass</h1></div>
@@ -104,6 +104,7 @@
 
 <script src="/qm.js"></script>
 <script src="/icons.js"></script>
+<script src="/nextbar.js"></script>
 <script>
 (function () {
   "use strict";
@@ -204,7 +205,19 @@
     var main = el("main");
     var keep = window.scrollY;
     main.textContent = "";
-    if (state.stage === "question" || state.stage === "reveal") {
+    if (state.stage === "ready") {
+      // Three, two, one on the telly. Nothing of the question is here yet.
+      stopWorth();
+      el("where").textContent = state.round.name;
+      var soon = node("div", "panel");
+      soon.appendChild(node("p", "eyebrow", "Coming up"));
+      soon.appendChild(node("p", "qtext", "Number " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "")));
+      soon.appendChild(node("p", "muted small", "The telly is counting it in: three, two, one."));
+      QMNext.paint(soon.appendChild(QMNext.make()), state.ready);
+      main.appendChild(soon);
+      main.appendChild(doing({ action: "next" }, "btn-primary big", "Start it now"));
+      main.appendChild(endRound());
+    } else if (state.stage === "question" || state.stage === "reveal") {
       el("where").textContent = state.round.name;
       var kind = state.round.kind;
       stopWorth();
@@ -212,6 +225,16 @@
       else if (kind === "buzz" || kind === "intro" || kind === "reveal") buzzer(main);
       else if (state.party) partyRound(main);
       else question(main);
+      // Once the answer is up the game moves on by itself, unless told to wait.
+      if (state.stage === "reveal" && (state.next || state.waiting)) {
+        var hold = node("div", "panel");
+        hold.appendChild(node("p", "muted small", state.waiting ? "Waiting for you. The answer stays up until you move on."
+          : (state.progress.total && state.progress.n >= state.progress.total ? "The scores" : "The next one") + " comes up by itself in a few seconds."));
+        var bar = hold.appendChild(QMNext.make());
+        hold.appendChild(doing({ action: "wait", on: !state.waiting }, "", state.waiting ? "Carry on" : "Wait: keep the answer up"));
+        main.insertBefore(hold, main.firstChild);
+        QMNext.paint(bar, state.next);
+      }
     } else {
       stopWorth();
       el("where").textContent = state.stage === "lobby" ? "Between rounds" : state.stage === "final" ? "Final scores" : "End of the round";
@@ -271,6 +294,11 @@
       main.appendChild(row);
       if (revealed || kind === "timeline") main.appendChild(cue("Play more of it", "song:20000"));
       if (kind === "timeline") main.appendChild(node("p", "muted small", "These play on the telly once Spotify is connected there. Without it, the telly shows the card’s name instead."));
+    }
+    // An ordinary question with a song behind it.
+    if (q.song && ["song", "timeline", "lyric", "intro", "tune", "video"].indexOf(kind) < 0) {
+      main.appendChild(cue("Play the song on the telly", "song:20000", "big"));
+      main.appendChild(node("p", "muted small", "It starts by itself when the telly has Spotify."));
     }
     if (kind === "video" && q.video) {
       main.appendChild(cue(revealed ? "Play the clip again" : "Play the clip on the telly", "vplay", "big"));

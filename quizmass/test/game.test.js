@@ -14,6 +14,11 @@ process.env.QUIZMASS_DATA = DATA;
 delete process.env.DATABASE_URL;
 process.env.QUIZMASS_PEOPLE = 'Dan,Sonia,Autumn,Isla,Rachel';
 const app = require('../server.js');
+// The count before each question is three seconds. Everything below was
+// written to go straight to the question, so it is off except where it is
+// the thing being checked.
+const READY_MS = app.READY.ms;
+app.READY.ms = 0;
 const { server, ready, santaDraw } = app;
 const QUIZ = app.QUIZ;
 
@@ -139,7 +144,7 @@ function fetchBytes(urlPath, who) {
     assert.ok(!JSON.stringify(stranger.body).includes(everyone[0].token));
     assert.deepStrictEqual(stranger.body.names, []);
   });
-  const joinEarly = await post('/api/iam', { id: 'isla' });
+  const joinEarly = await post('/api/iam', { id: 'isla', pin: '2222' });
   check('nobody can tap a name before the organiser has set it up', () => {
     assert.strictEqual(joinEarly.status, 409);
     assert.strictEqual(joinEarly.headers['set-cookie'], undefined);
@@ -211,73 +216,107 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(changedPin.status, 200);
   });
 
-  // --- the plain address is enough, the first time: tap your own name ----
+  // --- signing in: tap your own name, then your own PIN ------------------
   const door = await get('/api/me');
-  check('a stranger is offered the names nobody has used, never the organiser', () => {
-    // Sonia signed in with her code earlier, so her name is taken already.
+  check('a stranger is offered every name, and told who has a PIN already', () => {
     assert.deepStrictEqual(door.body.names, [
-      { id: 'autumn', name: 'Autumn' }, { id: 'isla', name: 'Isla' }, { id: 'rachel', name: 'Rachel' }
+      { id: 'dan', name: 'Dan', organiser: true, hasPin: true },
+      { id: 'sonia', name: 'Sonia', organiser: false, hasPin: false },
+      { id: 'autumn', name: 'Autumn', organiser: false, hasPin: false },
+      { id: 'isla', name: 'Isla', organiser: false, hasPin: false },
+      { id: 'rachel', name: 'Rachel', organiser: false, hasPin: false }
     ]);
     assert.ok(everyone.every((p) => !JSON.stringify(door.body).includes(p.token)));
+    assert.ok(!/salt|hash/.test(JSON.stringify(door.body)));
   });
-  const joinDan = await post('/api/iam', { id: 'dan' });
-  const joinSonia = await post('/api/iam', { id: 'sonia' });
-  const joinNobody = await post('/api/iam', { id: 'santa' });
-  const joinElsewhere = await request('POST', '/api/iam', { id: 'autumn' }, null, { Origin: 'https://example.com' });
-  check('the organiser, a name already used and a made-up name cannot be tapped', () => {
-    assert.strictEqual(joinDan.status, 404);
-    assert.strictEqual(joinSonia.status, 409);
-    assert.ok(/ask Dan/.test(joinSonia.body.error), joinSonia.body.error);
+  const joinNoPin = await post('/api/iam', { id: 'autumn' });
+  const joinShortPin = await post('/api/iam', { id: 'autumn', pin: '12' });
+  const joinNobody = await post('/api/iam', { id: 'santa', pin: '4321' });
+  const joinElsewhere = await request('POST', '/api/iam', { id: 'autumn', pin: '4321' }, null, { Origin: 'https://example.com' });
+  check('a name alone is not enough, and a made-up name or another site gets nowhere', () => {
+    assert.strictEqual(joinNoPin.status, 400);
+    assert.strictEqual(joinNoPin.body.hasPin, false);
+    assert.strictEqual(joinShortPin.status, 400);
     assert.strictEqual(joinNobody.status, 404);
     assert.strictEqual(joinElsewhere.status, 403);
-    assert.ok([joinDan, joinSonia, joinNobody, joinElsewhere].every((r) => r.headers['set-cookie'] === undefined));
+    assert.ok([joinNoPin, joinShortPin, joinNobody, joinElsewhere].every((r) => r.headers['set-cookie'] === undefined));
   });
-  const joinAutumn = await post('/api/iam', { id: 'autumn' });
+  const joinAutumn = await post('/api/iam', { id: 'autumn', pin: '4321' });
   const autumnByName = cookieFrom(joinAutumn);
   const meAutumnByName = await get('/api/me', autumnByName);
-  check('tapping your own name signs that phone in as you', () => {
+  check('the first time you tap your name, the PIN you choose signs you in', () => {
     assert.strictEqual(joinAutumn.status, 200);
     assert.strictEqual(joinAutumn.body.you.name, 'Autumn');
+    assert.strictEqual(joinAutumn.body.chose, true);
     assert.strictEqual(meAutumnByName.body.signedIn, true);
     assert.strictEqual(meAutumnByName.body.you.name, 'Autumn');
     assert.ok(!JSON.stringify(joinAutumn.body).includes(everyone[2].token));
+    assert.ok(!JSON.stringify(app.store.get('pins')).includes('4321'));
   });
-  const joinAutumnAgain = await post('/api/iam', { id: 'autumn' });
+  const joinAutumnWrong = await post('/api/iam', { id: 'autumn', pin: '1111' });
+  const joinAutumnAgain = await post('/api/iam', { id: 'autumn', pin: '4321' });
   const doorAfter = await get('/api/me');
-  check('each name works once', () => {
-    assert.strictEqual(joinAutumnAgain.status, 409);
-    assert.strictEqual(joinAutumnAgain.headers['set-cookie'], undefined);
-    assert.deepStrictEqual(doorAfter.body.names.map((n) => n.id), ['isla', 'rachel']);
+  check('after that the same PIN works on any phone, and no other does', () => {
+    assert.strictEqual(joinAutumnWrong.status, 401);
+    assert.ok(/ask Dan/i.test(joinAutumnWrong.body.error), joinAutumnWrong.body.error);
+    assert.strictEqual(joinAutumnWrong.headers['set-cookie'], undefined);
+    assert.strictEqual(joinAutumnAgain.status, 200);
+    assert.strictEqual(joinAutumnAgain.body.chose, false);
+    assert.ok(cookieFrom(joinAutumnAgain));
+    assert.strictEqual(doorAfter.body.names.find((n) => n.id === 'autumn').hasPin, true);
+    assert.strictEqual(doorAfter.body.names.find((n) => n.id === 'isla').hasPin, false);
+  });
+  const joinDanWrong = await post('/api/iam', { id: 'dan', pin: '4321' });
+  const joinDan = await post('/api/iam', { id: 'dan', pin: '13579' });
+  check('the organiser taps his name too, with the PIN the site was set up with', () => {
+    assert.strictEqual(joinDanWrong.status, 401);
+    assert.strictEqual(joinDan.status, 200);
+    assert.strictEqual(joinDan.body.you.organiser, true);
+  });
+  app.pinTries.wrong = 0;
+  for (let i = 0; i < 5; i++) await post('/api/iam', { id: 'rachel', pin: '9999' });   // the first of these chooses it
+  for (let i = 0; i < 5; i++) await post('/api/iam', { id: 'rachel', pin: '0000' });
+  const rachelLocked = await post('/api/iam', { id: 'rachel', pin: '9999' });
+  const islaStillFine = await post('/api/iam', { id: 'isla', pin: '2222' });
+  check('five wrong PINs lock that one name for a while, and nobody else', () => {
+    assert.strictEqual(rachelLocked.status, 429);
+    assert.ok(/Rachel/.test(rachelLocked.body.error), rachelLocked.body.error);
+    assert.strictEqual(islaStillFine.status, 200);
   });
   const danByPin = cookieFrom(changedPin);
   const peopleNow = await get('/api/people', danByPin);
-  check('the organiser sees who has signed in', () => {
-    const state = {};
-    for (const p of peopleNow.body.people) state[p.id] = p.joined;
-    assert.deepStrictEqual(state, { dan: true, sonia: true, autumn: true, isla: false, rachel: false });
+  check('the organiser sees who has signed in and who has a PIN', () => {
+    const state = {}, pins = {};
+    for (const p of peopleNow.body.people) { state[p.id] = p.joined; pins[p.id] = p.hasPin; }
+    assert.deepStrictEqual(state, { dan: true, sonia: true, autumn: true, isla: true, rachel: true });
+    assert.deepStrictEqual(pins, { dan: true, sonia: false, autumn: true, isla: true, rachel: true });
+  });
+  // Rachel has forgotten hers: Dan resets it and she chooses a new one.
+  const resetByIsla = await post('/api/people/rachel/resetpin', {}, cookieFrom(islaStillFine));
+  const resetRachel = await post('/api/people/rachel/resetpin', {}, danByPin);
+  const rachelNewPin = await post('/api/iam', { id: 'rachel', pin: '5555' });
+  const rachelOldPin = await post('/api/iam', { id: 'rachel', pin: '9999' });
+  check('only the organiser can reset a PIN, and it lifts the lock', () => {
+    assert.strictEqual(resetByIsla.status, 403);
+    assert.strictEqual(resetRachel.status, 200);
+    assert.strictEqual(rachelNewPin.status, 200);
+    assert.strictEqual(rachelNewPin.body.chose, true);
+    assert.strictEqual(rachelOldPin.status, 401);
   });
   // The wrong person tapped Autumn: Dan makes her a new code.
   const freeAutumn = await post('/api/people/autumn/newlink', {}, danByPin);
   const wrongPhone = await get('/api/me', autumnByName);
   const doorFreed = await get('/api/me');
-  check('a new code signs the wrong phone out and frees the name again', () => {
+  const autumnAfresh = await post('/api/iam', { id: 'autumn', pin: '7777' });
+  check('a new code signs the wrong phone out and forgets the PIN it chose', () => {
     assert.strictEqual(freeAutumn.status, 200);
     assert.strictEqual(freeAutumn.body.joined, false);
     assert.strictEqual(wrongPhone.body.signedIn, false);
-    assert.deepStrictEqual(doorFreed.body.names.map((n) => n.id), ['autumn', 'isla', 'rachel']);
+    assert.strictEqual(doorFreed.body.names.find((n) => n.id === 'autumn').hasPin, false);
+    assert.strictEqual(autumnAfresh.status, 200);
+    assert.strictEqual(autumnAfresh.body.chose, true);
   });
   everyone[2].token = app.people()[2].token;
-  // Someone who signed in before names could be tapped, and has unwrapped.
-  const santaWas = app.store.get('santa');
-  await app.store.set('santa', Object.assign({}, santaWas || {}, { opened: { isla: 1 }, matches: null, pairs: [] }));
-  const doorOpened = await get('/api/me');
-  const joinOpened = await post('/api/iam', { id: 'isla' });
-  await app.store.set('santa', santaWas);
-  check('a name that has already unwrapped its Secret Santa cannot be tapped', () => {
-    assert.deepStrictEqual(doorOpened.body.names.map((n) => n.id), ['autumn', 'rachel']);
-    assert.strictEqual(joinOpened.status, 409);
-    assert.strictEqual(joinOpened.headers['set-cookie'], undefined);
-  });
 
   const cookies = {};
   for (const p of everyone) {
@@ -289,10 +328,8 @@ function fetchBytes(urlPath, who) {
     assert.ok(Object.values(cookies).every(Boolean));
   });
   const doorShut = await get('/api/me');
-  const joinIslaLate = await post('/api/iam', { id: 'isla' });
-  check('once everyone is in, no names are left to tap', () => {
-    assert.deepStrictEqual(doorShut.body.names, []);
-    assert.strictEqual(joinIslaLate.status, 409);
+  check('the names stay on the sign-in page however many have signed in', () => {
+    assert.strictEqual(doorShut.body.names.length, 5);
   });
   const dan = cookies.dan, sonia = cookies.sonia, autumn = cookies.autumn, isla = cookies.isla, rachel = cookies.rachel;
   const meDan = await get('/api/me', dan), meSonia = await get('/api/me', sonia);
@@ -496,10 +533,10 @@ function fetchBytes(urlPath, who) {
   // --- game types and pace --------------------------------------------------
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
-  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
+  check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 10));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 6));
   check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 9));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 27));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 26));
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -580,7 +617,7 @@ function fetchBytes(urlPath, who) {
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 7);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 11);
     assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 9);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
@@ -632,7 +669,7 @@ function fetchBytes(urlPath, who) {
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
     assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 7);
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 11);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 10);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
   const clipPlayer = await post('/api/join', { pin: clipGame.body.pin }, rachelAgain);
@@ -667,7 +704,7 @@ function fetchBytes(urlPath, who) {
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 10);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 10);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 6);
   });
   check('setup lists the five names for the answer chips', () =>
@@ -1197,11 +1234,26 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(noPhoto.status, 400);
     assert.strictEqual(noAnswer.status, 400);
   });
-  check('the built-in carols all have a tune to play', () => {
-    const carols = QUIZ.rounds.find((r) => r.id === 'beat-the-intro-carols');
-    assert.strictEqual(carols.kind, 'intro');
-    assert.strictEqual(carols.questions.length, 10);
-    for (const q of carols.questions) assert.ok(QUIZ.tunes[q.tune].notes.length >= 12, q.tune);
+  check('the piano carols round has gone, and the Christmas hits are still there', () => {
+    assert.ok(!QUIZ.rounds.some((r) => r.id === 'beat-the-intro-carols'));
+    assert.ok(!Object.keys(QUIZ.tunes).some((k) => k.startsWith('carol-')));
+    const hits = QUIZ.rounds.find((r) => r.id === 'beat-the-intro-hits');
+    assert.strictEqual(hits.kind, 'intro');
+    for (const q of hits.questions) assert.ok(q.song && q.song.title, q.a[0]);
+  });
+  check('Name That Tune and Music at the Movies come with real recordings', () => {
+    const tune = QUIZ.rounds.find((r) => r.id === 'name-that-tune');
+    const withSong = tune.questions.filter((q) => q.song);
+    assert.strictEqual(withSong.length, 7);
+    for (const q of withSong) assert.ok(/^spotify:track:[A-Za-z0-9]{22}$/.test(q.song.uri), q.tune);
+    // Every tune still has its piano to fall back on.
+    for (const q of tune.questions) assert.ok(QUIZ.tunes[q.tune].notes.length >= 5, q.tune);
+    const films = QUIZ.rounds.find((r) => r.id === 'music-at-the-movies');
+    assert.strictEqual(films.topic, 'film');
+    for (const q of films.questions) {
+      assert.ok(q.song && q.song.title && q.song.artist, q.q);
+      if (q.song.uri) assert.ok(/^spotify:track:[A-Za-z0-9]{22}$/.test(q.song.uri), q.q);
+    }
   });
 
   const g = await post('/api/host', { type: 'own', buzzers: 'phone' }, isla);
@@ -1696,7 +1748,7 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(hostScan.headers.location, '/remote?pin=' + lobby.body.pin);
   });
   check('a phone that is not signed in, or a game that has gone, is told so', () => {
-    assert.ok(decodeURIComponent(strangerScan.headers.location).includes('Sign this phone in first'));
+    assert.ok(decodeURIComponent(strangerScan.headers.location).includes('Tap your name below'));
     assert.ok(strangerScan.headers.location.endsWith('&next=' + encodeURIComponent('/join/' + lobby.body.pin)));
     assert.strictEqual(strangerScan.headers['set-cookie'], undefined);
     assert.ok(decodeURIComponent(goneScan.headers.location).includes('That game has ended.'));
@@ -2636,6 +2688,187 @@ function fetchBytes(urlPath, who) {
   for (const s of [telly, remote, phone]) s.close();
   Object.assign(app.PRETEND_PACE, pace);
   })();
+
+  // --- the answer stays up for a few seconds, then the game moves on -------
+  await (async () => {
+  const usual = app.AUTO_NEXT.ms;
+  check('an answer stays up for five seconds unless told otherwise', () => assert.strictEqual(usual, 5000));
+  app.AUTO_NEXT.ms = 250;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok), phone = stream(pin, seat);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  const quiz = telly.latest().rounds.find((r) => r.kind === 'quiz');
+  await act(hTok, { action: 'startRound', round: quiz.index });
+  await wait(60);
+  check('nothing counts down while the question is being answered', () => {
+    assert.strictEqual(telly.latest().stage, 'question');
+    assert.strictEqual(telly.latest().next, undefined);
+  });
+  await act(seat, { action: 'answer', choice: 0 });
+  await until(() => telly.latest().stage === 'reveal');
+  check('with the answer up, every screen is told how long is left', () => {
+    for (const v of [telly.latest(), remote.latest(), phone.latest()]) {
+      assert.strictEqual(v.stage, 'reveal');
+      assert.strictEqual(v.next.ms, 250);
+      assert.ok(v.next.in > 0 && v.next.in <= 250, String(v.next.in));
+      assert.strictEqual(v.waiting, false);
+    }
+  });
+  const moved = await until(() => telly.latest().stage === 'question' && telly.latest().progress.n === 2, 1500);
+  check('then the next question comes up by itself', () => assert.ok(moved));
+
+  await act(hTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'reveal');
+  await act(rTok, { action: 'wait', on: true });
+  await wait(450);
+  check('Wait keeps the answer up for as long as the host likes', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.progress.n, 2);
+    assert.strictEqual(v.next, null);
+    assert.strictEqual(v.waiting, true);
+    assert.strictEqual(phone.latest().next, null);
+  });
+  await act(seat, { action: 'wait', on: false });
+  await wait(60);
+  check('a player cannot hurry it along', () => { assert.notStrictEqual(telly.latest().progress.n, 3); assert.strictEqual(telly.latest().stage, 'reveal'); });
+  await act(hTok, { action: 'wait', on: false });
+  await wait(40);
+  check('Carry on starts the count again from the top', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.waiting, false);
+    assert.ok(v.next && v.next.in > 150, JSON.stringify(v.next));
+  });
+  const again = await until(() => telly.latest().stage === 'question' && telly.latest().progress.n === 3, 1500);
+  check('the game moves on after Carry on', () => assert.ok(again));
+
+  await act(hTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'reveal');
+  await post('/api/action', { pin, token: rTok, action: 'cue', cue: 'tune' });
+  await wait(400);
+  check('playing something from the remote once the answer is up makes the game wait', () => {
+    assert.strictEqual(telly.latest().stage, 'reveal');
+    assert.strictEqual(telly.latest().waiting, true);
+  });
+  await act(hTok, { action: 'next' });
+  await wait(60);
+  check('Next still moves on at once, and the wait does not carry over', () => {
+    assert.strictEqual(telly.latest().stage, 'question');
+    assert.strictEqual(telly.latest().progress.n, 4);
+  });
+  // Run out the rest of the round without touching anything but the first reveal of each.
+  for (let n = 4; n <= quiz.questions; n++) {
+    await until(() => telly.latest().stage === 'question' && telly.latest().progress.n === n, 1500);
+    await act(hTok, { action: 'next' });
+  }
+  const ended = await until(() => telly.latest().stage === 'roundend', 1500);
+  check('after the last answer it goes to the scores by itself', () => assert.ok(ended, telly.latest().stage));
+  await wait(400);
+  check('and stops there', () => assert.strictEqual(telly.latest().stage, 'roundend'));
+
+  const boards = telly.latest().rounds.find((r) => r.kind === 'survey');
+  await act(hTok, { action: 'startRound', round: boards.index });
+  await wait(60);
+  await act(hTok, { action: 'reveal' });
+  await wait(450);
+  check('a top-answers board is left for the host to finish by hand', () => {
+    const v = telly.latest();
+    assert.strictEqual(v.stage, 'reveal');
+    assert.strictEqual(v.next, null);
+  });
+  for (const s of [telly, remote, phone]) s.close();
+  app.AUTO_NEXT.ms = usual;
+  })();
+
+  // --- three, two, one before each question --------------------------------
+  await (async () => {
+  check('the count before a question is three seconds', () => assert.strictEqual(READY_MS, 3000));
+  app.READY.ms = 300;
+  const usual = app.AUTO_NEXT.ms;
+  app.AUTO_NEXT.ms = 200;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok), phone = stream(pin, seat);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  const quiz = telly.latest().rounds.find((r) => r.kind === 'quiz');
+  await act(hTok, { action: 'startRound', round: quiz.index });
+  await wait(60);
+  check('starting a round begins the count, and gives nothing of the question away', () => {
+    for (const v of [telly.latest(), remote.latest(), phone.latest()]) {
+      assert.strictEqual(v.stage, 'ready');
+      assert.strictEqual(v.ready.ms, 300);
+      assert.ok(v.ready.in > 0 && v.ready.in <= 300);
+      assert.strictEqual(v.round.name, quiz.name);
+      assert.strictEqual(v.progress.n, 1);
+      assert.strictEqual(v.question, undefined);
+      assert.strictEqual(v.secret, undefined);
+      assert.strictEqual(v.optionCount, undefined);
+    }
+  });
+  const early = await act(seat, { action: 'answer', choice: 0 });
+  check('nobody can answer before it starts', () => assert.notStrictEqual(early.status, 200));
+  const started = await until(() => telly.latest().stage === 'question', 1500);
+  check('then the question comes up, with its whole clock', () => {
+    assert.ok(started);
+    const v = telly.latest();
+    assert.ok(v.deadline - Date.now() > v.limitMs - 500);
+    assert.strictEqual(v.ready, undefined);
+    assert.strictEqual(phone.latest().optionCount, 4);
+  });
+  await act(seat, { action: 'answer', choice: 0 });
+  await until(() => telly.latest().stage === 'reveal');
+  const counted = await until(() => telly.latest().stage === 'ready' && telly.latest().progress.n === 2, 1500);
+  check('after the answer the game counts in the next question by itself', () => assert.ok(counted));
+  await act(rTok, { action: 'next' });
+  await wait(50);
+  check('Next during the count starts the question there and then', () => {
+    assert.strictEqual(telly.latest().stage, 'question');
+    assert.strictEqual(telly.latest().progress.n, 2);
+  });
+  await act(hTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'ready' && telly.latest().progress.n === 3, 1500);
+  await act(hTok, { action: 'menu' });
+  await wait(450);
+  check('ending the round during the count stops it', () => assert.strictEqual(telly.latest().stage, 'lobby'));
+  const boards = telly.latest().rounds.find((r) => r.kind === 'survey');
+  await act(hTok, { action: 'startRound', round: boards.index });
+  await wait(60);
+  check('a top-answers board opens on its teams, with no count', () => assert.strictEqual(telly.latest().stage, 'question'));
+  for (const s of [telly, remote, phone]) s.close();
+  app.READY.ms = 0;
+  app.AUTO_NEXT.ms = usual;
+  })();
+
+  // --- one more pretend player at a time ------------------------------------
+  {
+    const g = await post('/api/host', { type: 'general' }, dan);
+    const host = stream(g.body.pin, g.body.token);
+    await wait(60);
+    await post('/api/action', { pin: g.body.pin, token: g.body.token, action: 'pretend', on: true });
+    await post('/api/action', { pin: g.body.pin, token: g.body.token, action: 'pretend', on: true });
+    await wait(60);
+    const three = host.latest().players.map((p) => p.name);
+    await post('/api/action', { pin: g.body.pin, token: g.body.token, action: 'pretend', one: true });
+    await post('/api/action', { pin: g.body.pin, token: g.body.token, action: 'pretend', one: true });
+    await wait(60);
+    const five = host.latest().players.map((p) => p.name);
+    check('the plus adds one more pretend player each time, each with a new name', () => {
+      assert.strictEqual(three.length, 3);
+      assert.strictEqual(five.length, 5);
+      assert.strictEqual(new Set(five).size, 5);
+      assert.ok(host.latest().players.every((p) => p.pretend));
+    });
+    host.close();
+  }
 
   // --- a backup of your own quiz ------------------------------------------
   const backupStranger = await get('/api/backup');

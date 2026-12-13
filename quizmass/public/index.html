@@ -81,17 +81,16 @@
       <h2>First time here?</h2>
       <p id="first-text"></p>
       <div id="first-form"></div>
-      <p class="muted small">Remember the PIN: it signs you in on any phone or laptop from now on. Everyone else just opens this address and taps their own name.</p>
+      <p class="muted small">Remember the PIN: it signs you in on any phone or laptop from now on. Everyone else opens this address, taps their name and chooses a PIN of their own.</p>
     </div>
     <div class="card stack hidden" id="names-card">
       <h2>Who are you?</h2>
-      <p class="muted" id="names-text">Tap your own name and this phone is signed in.</p>
+      <p class="muted" id="names-text">Tap your name.</p>
       <div id="names-form"></div>
     </div>
-    <div class="card stack" id="sign-in-card">
+    <div class="card stack hidden" id="sign-in-card">
       <h2>Sign in</h2>
-      <p>Point your phone’s camera at your own Quizzmass QR code and tap the link. That’s it: this phone stays signed in.</p>
-      <p class="muted small" id="who-has-codes">Everyone has their own code. Ask the organiser if you have lost yours.</p>
+      <p class="muted small" id="who-has-codes">Ask the organiser to add you.</p>
     </div>
     <div class="card stack hidden" id="organiser-card">
       <h2 id="organiser-title">Are you the organiser?</h2>
@@ -169,7 +168,7 @@
   if (params.get("link") === "expired") notice("That code had run out. On the other screen, tap Open on my phone again and scan the new code.");
   if (params.get("link") === "old") notice("That sign-in code has been replaced with a new one. Ask the organiser for yours.");
   if (params.get("gone")) notice(params.get("gone"));
-  if (params.has("welcome")) notice("You’re in. Next: send everyone this address. The first time they open it, they tap their own name. On a laptop? Tap Open on my phone at the bottom and scan the code: your phone is signed in too.");
+  if (params.has("welcome")) notice("You’re in. Next: send everyone this address. They tap their name and choose a PIN of their own. On a laptop? Tap Open on my phone at the bottom and scan the code: your phone is signed in too.");
   // Scanned the telly before signing in: carry on into the game afterwards.
   var next = /^\/join\/\d{4}$/.test(params.get("next") || "") ? params.get("next") : "/";
   if (params.has("link") || params.has("gone") || params.has("welcome") || params.has("next")) history.replaceState(null, "", "/");
@@ -183,7 +182,7 @@
   function signedOut(data) {
     el("out").classList.remove("hidden");
     var who = data.organiser || "the organiser";
-    el("who-has-codes").textContent = "Everyone has their own code. Ask " + who + " if you have not got yours.";
+    el("who-has-codes").textContent = "Nobody is on the list yet. Ask " + who + " to add you.";
     if (data.firstRun) {
       // Nobody can hand out codes until the organiser is in, so let them in here.
       el("first-run").classList.remove("hidden");
@@ -197,22 +196,15 @@
         }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
       }));
     } else {
-      // The organiser never needs a code: their PIN works anywhere.
-      el("organiser-card").classList.remove("hidden");
-      el("pair-text").textContent = "Scan this with your phone. If the phone is signed in, say yes and this screen is signed in too. If you are " + who + ", your PIN works there as well.";
-      el("organiser-title").textContent = "Are you " + who + "?";
-      el("organiser-text").textContent = "Type your PIN and this device is signed in as you.";
-      el("organiser-form").appendChild(QM.pinForm(QM.possessive(who) + " PIN", "Sign in as " + who, false, function (pin, fail) {
-        QM.api("POST", "/api/organiser/signin", { pin: pin }).then(function (r) {
-          if (r.ok) location.replace(next); else fail(r.d.error || "That did not work.");
-        }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
-      }));
+      el("pair-title").textContent = "Signing in a telly or laptop?";
+      el("pair-text").textContent = "Tap your name above, or scan this with a phone that is already signed in and say yes.";
       if (data.names && data.names.length) {
-        // First time here: your name is enough. Each one works once.
+        // Tap your name, then your PIN. That is the whole of signing in.
         el("names-card").classList.remove("hidden");
-        el("sign-in-card").classList.add("hidden");
-        el("names-text").textContent = "Tap your own name and this phone is signed in. Not on the list? Ask " + who + " for your own code.";
+        el("names-text").textContent = "Tap your name. Not on the list? Ask " + who + " to add you.";
         el("names-form").appendChild(QM.namePicker(data.names, who, function () { location.replace(next); }));
+      } else {
+        el("sign-in-card").classList.remove("hidden");
       }
     }
     newPair();

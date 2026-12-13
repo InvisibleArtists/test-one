@@ -70,40 +70,46 @@
     list: function (names) {
       return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
     },
-    // "Who are you?": one button for each name nobody has used yet. Tapping
-    // one asks first, because each name only works once.
+    // "Who are you?": a button for each person. Tapping yours asks for your
+    // PIN. The first time, the PIN you type becomes yours.
     namePicker: function (names, organiser, done) {
       var QM = window.QM, node = QM.node;
       var box = node("div", "names");
       function list(problem) {
         box.textContent = "";
         if (problem) { var p = node("p", "notice", problem); p.setAttribute("role", "alert"); box.appendChild(p); }
+        var grid = node("div", "namegrid");
         names.forEach(function (person) {
           var b = node("button", "btn namebtn", person.name);
           b.type = "button";
           b.addEventListener("click", function () { ask(person); });
-          box.appendChild(b);
+          grid.appendChild(b);
         });
+        box.appendChild(grid);
       }
       function ask(person) {
         box.textContent = "";
-        box.appendChild(node("p", "nameask", "Are you " + person.name + "?"));
-        box.appendChild(node("p", "muted small", "Only tap your own name. It works once, and it shows " + QM.possessive(person.name) + " Secret Santa."));
-        var yes = node("button", "btn btn-primary", "Yes, I’m " + person.name);
-        yes.type = "button";
-        var no = node("button", "btn", "No, go back");
+        var first = !person.hasPin;
+        box.appendChild(node("p", "nameask", "Hello " + person.name));
+        box.appendChild(node("p", "muted small", first
+          ? "First time? Choose a PIN you will remember. It is how you sign in from now on, on any phone, and it keeps your Secret Santa yours."
+          : "Type your PIN and you are in."));
+        var form = QM.pinForm(first ? "Choose a PIN" : QM.possessive(person.name) + " PIN", first ? "I’m " + person.name + ": sign me in" : "Sign in", first, function (pin, fail) {
+          QM.api("POST", "/api/iam", { id: person.id, pin: pin }).then(function (r) {
+            if (r.ok) return done(r.d.you);
+            // Somebody chose a PIN for this name a moment ago: ask for it.
+            if (r.d.hasPin && first) { person.hasPin = true; ask(person); box.insertBefore(node("p", "notice", r.d.error || ""), box.children[2]); return; }
+            fail(r.d.error || "That did not work.");
+          }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); });
+        });
+        box.appendChild(form);
+        if (!first && !person.organiser) box.appendChild(node("p", "muted small", "Forgotten it? Ask " + organiser + " to reset it for you."));
+        var no = node("button", "linkbtn", "Not " + person.name + "? Go back");
         no.type = "button";
         no.addEventListener("click", function () { list(); });
-        yes.addEventListener("click", function () {
-          yes.disabled = true; no.disabled = true;
-          QM.api("POST", "/api/iam", { id: person.id }).then(function (r) {
-            if (r.ok) return done(r.d.you);
-            if (r.status === 409) names = names.filter(function (n) { return n.id !== person.id; });
-            list(r.d.error || "That did not work.");
-          }).catch(function () { list("Could not reach Quizzmass. Try again in a moment."); });
-        });
-        box.appendChild(yes); box.appendChild(no);
-        yes.focus();
+        box.appendChild(no);
+        var input = form.querySelector("input");
+        if (input) input.focus();
       }
       list();
       return box;

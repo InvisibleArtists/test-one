@@ -5,11 +5,12 @@
 
   var sections = [
     { id: "start", icon: "qr", title: "Getting in", lead: "You only sign in once on each phone.", tips: [
-      ["First time", "Open quizzmass.com and tap your own name. That phone stays signed in."],
+      ["First time", "Open quizzmass.com, tap your name and choose a PIN. That phone stays signed in."],
+      ["Any other phone", "Tap your name and type the same PIN."],
       ["Another phone or a laptop", "On a device that is already signed in, tap Open on my phone and scan the code it shows. The code lasts three minutes."],
       ["Signing the telly in", "Open quizzmass.com on the laptop plugged into the telly, scan the code on its home page with your signed-in phone, and say yes."],
-      ["Tapped the wrong name?", "Tell the organiser. They make a new code for that person on Everyone’s codes, and the name can be tapped again."],
-      ["Signed out by mistake?", "Ask the organiser to send your code. It is a link that signs you straight back in."]
+      ["Forgotten your PIN?", "Tell the organiser. They tap Reset PIN beside your name on Everyone’s codes, and you choose a new one."],
+      ["Signed out by mistake?", "Tap your name and type your PIN again."]
     ] },
     { id: "write", icon: "pencil", title: "Writing your quiz", lead: "Everyone writes their own rounds. Nobody else can see them.", tips: [
       ["Where", "On the home page, tap Write your quiz. Make a round, pick how it plays, then add questions."],
@@ -69,10 +70,12 @@
     ] },
     { id: "music", icon: "note", title: "Music", lead: "Song clips play from one Spotify Premium account, on the telly’s laptop.", tips: [
       ["Connect once", "On the telly’s laptop, tap Host a quiz, then Connect Spotify. It stays connected in that browser."],
-      ["No Spotify?", "The carol rounds are played on the telly’s own piano and need nothing."],
+      ["It starts by itself", "Song clips, Name That Tune and the film songs play as soon as the question comes up. The buttons are for hearing them again."],
+      ["No Spotify?", "Name That Tune falls back to the telly’s own piano. The other music rounds need Spotify."],
+      ["Test the sound", "On the set-up screen, Test the sound plays four seconds of a song through Spotify."],
       ["Test one clip", "Play a single song before the family sits down."],
       ["Background music", "The telly plays its own easy-listening tunes in the lobby and between rounds, turned down during questions."],
-      ["It knows when to stop", "It goes quiet by itself for song clips, carols, lyrics and videos."],
+      ["It knows when to stop", "It goes quiet by itself for song clips, tunes, lyrics and videos."],
       ["Turn it off or skip", "Use Music, Next tune and the volume slider at the top of the telly, or the music buttons on the host remote."],
       ["Free to play", "The tunes were written for Quizzmass and belong to nobody, so there is nothing to pay or sign up for."]
     ] },

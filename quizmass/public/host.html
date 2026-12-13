@@ -53,6 +53,8 @@
   .who button { color: var(--muted); font-size: 1.1rem; line-height: 1; }
   .who button:hover { color: var(--rasp-hi); }
   .who.pretend { border-style: dashed; }
+  .who.addone { font: inherit; font-weight: 800; font-size: 1.25em; line-height: 1; color: var(--cream); cursor: pointer; min-width: 2.6em; justify-content: center; }
+  .who.addone:hover { border-color: var(--mustard); color: var(--bulb); }
   .linkbtn { background: none; border: none; padding: 0; min-height: 0; color: var(--cream); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
   .empty { color: var(--muted); }
 
@@ -259,6 +261,20 @@
   .clipbtn.playing { background: var(--teal-hi); box-shadow: 0 6px 0 #1f6c66, 0 0 26px 6px rgba(95, 208, 196, .5); }
   .clipbtn.more { background: var(--orange); box-shadow: 0 6px 0 #8a3f10, 0 0 0 6px rgba(232, 116, 42, .25); }
   .songhint { font-weight: 700; color: var(--muted); text-align: center; min-height: 1.4em; }
+  /* A song behind an ordinary question: the two long buttons are enough. */
+  .songbox.backing .clipbtn[data-ms="1000"], .songbox.backing .clipbtn[data-ms="2000"] { display: none; }
+  /* ...and small, in one line, so the question and its answers still fit. */
+  .songbox.backing { flex-direction: row; justify-content: center; flex-wrap: wrap; gap: 6px 18px; }
+  .songbox.backing .cliprow { gap: 12px; }
+  .songbox.backing .clipbtn {
+    width: auto; height: auto; border-radius: 999px; padding: 7px 16px; flex-direction: row; align-items: baseline; gap: 6px;
+    font-size: clamp(.95rem, 1.5vw, 1.15rem); box-shadow: 0 3px 0 #8f6a17;
+  }
+  .songbox.backing .clipbtn.more { box-shadow: 0 3px 0 #8a3f10; }
+  .songbox.backing .clipbtn.playing { box-shadow: 0 3px 0 #1f6c66, 0 0 14px 3px rgba(95, 208, 196, .5); }
+  .songbox.backing .clipbtn small { margin: 0; }
+  .songbox.backing .songhint { min-height: 0; }
+  #tune-hint.bad { color: var(--rasp-hi); }
   .songhint.bad { color: var(--rasp-hi); }
   /* ---- video clips from YouTube ---- */
   .videobox { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
@@ -533,6 +549,7 @@
           <p class="eyebrow" style="margin-bottom:10px">Spotify, for the song clips</p>
           <div class="row" style="align-items:center;gap:14px">
             <button class="btn" id="btn-spotify" type="button">Connect Spotify</button>
+            <button class="btn hidden" id="btn-spotify-test" type="button">Test the sound</button>
             <span class="muted small spot" id="spotify-status">Not connected</span>
           </div>
         </div>
@@ -889,9 +906,25 @@
     </div>
 
     <div class="handrow hidden" id="buzzrow"></div>
+    <div class="nextbar hidden" id="nextbar" aria-hidden="true"><i></i></div>
     <div class="row">
       <button class="btn btn-primary" id="btn-advance" type="button" style="flex:1">Show the answer</button>
+      <button class="btn hidden" id="btn-wait" type="button">Wait</button>
       <button class="btn" id="btn-abandon" type="button">End round</button>
+    </div>
+  </section>
+
+  <!-- ============ THREE, TWO, ONE ============ -->
+  <section id="view-ready" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
+    <div class="readyup" aria-live="polite">
+      <span class="lozenge" id="ready-round">Round</span>
+      <p class="what tnum" id="ready-what">Question 1 of 8</p>
+      <b class="num" id="ready-num">3</b>
+      <p class="word">Get ready</p>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary" id="btn-ready-go" type="button" style="flex:1">Start it now</button>
+      <button class="btn" id="btn-ready-end" type="button">End round</button>
     </div>
   </section>
 
@@ -952,6 +985,7 @@
 <script src="/sfx.js"></script>
 <script src="/muzak.js"></script>
 <script src="/tips.js"></script>
+<script src="/nextbar.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1047,7 +1081,8 @@
   /* ---------- rendering ---------- */
   function show(which) {
     if (which !== "play") stopClearing();
-    ["setup", "editor", "lobby", "play", "survey", "scores"].forEach(function (v) {
+    if (which !== "ready") stopCount();
+    ["setup", "editor", "lobby", "play", "survey", "scores", "ready"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
   }
@@ -1075,10 +1110,37 @@
     music(state);
 
     if (state.stage === "lobby") renderLobby();
+    else if (state.stage === "ready") renderReady();
     else if (state.stage !== "question" && state.stage !== "reveal") renderScores();
     else if (state.round.kind === "survey") renderSurvey();
     else renderPlay();
   }
+
+  /* ---------- three, two, one before each question ---------- */
+  var countTimer = null, countShown = "";
+  function stopCount() { if (countTimer) { clearInterval(countTimer); countTimer = null; } countShown = ""; }
+  function countWord(kind) { return kind === "timeline" ? "Card " : kind === "intro" ? "Song " : kind === "reveal" ? "Picture " : kind === "charades" ? "Turn " : "Question "; }
+  function renderReady() {
+    // Whatever the last question was playing stops here.
+    Tunes.stop(); QMSpotify.pause(); stopVideo();
+    show("ready");
+    QMIcons.label(el("ready-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
+    el("ready-what").textContent = countWord(state.round.kind) + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
+    var end = Date.now() + state.ready.in;
+    var paint = function () {
+      var n = String(Math.max(1, Math.ceil((end - Date.now()) / 1000)));
+      if (n === countShown) return;
+      countShown = n;
+      var num = el("ready-num");
+      num.textContent = n;
+      num.classList.remove("tick"); void num.offsetWidth; num.classList.add("tick");
+    };
+    stopCount();
+    paint();
+    countTimer = setInterval(paint, 100);
+  }
+  el("btn-ready-go").addEventListener("click", function () { act({ action: "next" }); });
+  el("btn-ready-end").addEventListener("click", function () { act({ action: "menu" }); });
 
   /* ---------- trying it out, and showing it on the big screen ---------- */
   el("btn-pretend").addEventListener("click", function () {
@@ -1114,10 +1176,11 @@
   var OWN_SOUND = { song: 1, tune: 1, lyric: 1, video: 1, intro: 1 };
   var musicPin = "", musicSkip = 0;
   function musicLevel(st) {
+    if (st.stage === "ready") return OWN_SOUND[st.round.kind] ? 0 : 0.4;
     if (st.stage !== "question" && st.stage !== "reveal") return 1;
     var q = st.question || {};
     if (OWN_SOUND[st.round.kind] || q.tune || q.video) return 0;
-    if (q.song && QMSpotify.available() && QMSpotify.connected()) return 0;
+    if (q.song && QMSpotify.ready()) return 0;
     return st.stage === "question" ? 0.4 : 0.65;
   }
   function music(st) {
@@ -1277,6 +1340,18 @@
       wall.appendChild(chip);
     });
 
+    // One more pretend player at a time.
+    if (state.pretend && state.players.length < 20) {
+      var more = document.createElement("button");
+      more.type = "button";
+      more.className = "who pretend addone";
+      more.textContent = "+";
+      more.title = "Add another pretend player";
+      more.setAttribute("aria-label", "Add another pretend player");
+      more.addEventListener("click", function () { act({ action: "pretend", one: true }); });
+      wall.appendChild(more);
+    }
+
     var grid = el("round-grid");
     grid.textContent = "";
     state.rounds.forEach(function (r) {
@@ -1340,8 +1415,12 @@
     var isLine = kind === "timeline";
     // A timeline record plays unnamed when the telly has Spotify. Without
     // it, the record's name is the card.
-    var mystery = isLine && !!q.song && QMSpotify.available() && QMSpotify.connected();
-    var isSong = (kind === "song" || mystery) && !!q.song;
+    var mystery = isLine && !!q.song && QMSpotify.ready();
+    // An ordinary question can have a song behind it: the film round plays
+    // the song it is asking about.
+    var backing = !!q.song && QMSpotify.ready() && !isLine && !isTune &&
+      ["song", "lyric", "intro", "video"].indexOf(kind) < 0 && !state.round.hosted && !state.party;
+    var isSong = (kind === "song" || mystery || backing) && !!q.song;
     var isVideo = kind === "video" && !!q.video;
     var isLyric = kind === "lyric" && !!q.song;
     var isIntro = kind === "intro", isReveal = kind === "reveal";
@@ -1381,6 +1460,7 @@
     }
     el("tunebox").classList.toggle("hidden", !isTune);
     el("songbox").classList.toggle("hidden", !isSong);
+    el("songbox").classList.toggle("backing", backing);
     el("videobox").classList.toggle("hidden", !isVideo);
     el("lyricbox").classList.toggle("hidden", !isLyric);
     el("photobox").classList.toggle("hidden", !isPhoto);
@@ -1391,6 +1471,7 @@
       QMSpotify.pause();
       stopVideo();
       if (isSong || isLyric) songReady(q.song, isLyric);
+      if (backing) songHint("Here is the song.");
       if (isVideo) videoReady(q.video);
       if (isPhoto) photoReady(q.image, kind === "hair");
       if (isIntro) introReady(q);
@@ -1418,8 +1499,8 @@
       if (revealed && !videoBusy) videoHint("Play on to see what happens next.");
     }
     if (isSong) {
-      el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed && !isLine);
-      if (revealed) songHint("It’s " + q.song.title + (q.song.artist ? " by " + q.song.artist : "") + ".");
+      el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed && !isLine && !backing);
+      if (revealed && !backing) songHint("It’s " + q.song.title + (q.song.artist ? " by " + q.song.artist : "") + ".");
     }
     el("qtext").classList.toggle("hidden", isTune);
     if (!isTune) {
@@ -1429,7 +1510,14 @@
     } else if (fresh) {
       Tunes.stop();
       el("tune-hint").textContent = "Press play. As many times as you like.";
+      el("tune-hint").classList.remove("bad");
     }
+    // The music starts by itself. The buttons are for hearing it again.
+    if (fresh && !revealed) {
+      if (isTune) playSoon("btn-tune");
+      else if (isLyric && QMSpotify.ready()) playSoon("btn-lplay");
+      else if (isSong && QMSpotify.ready()) playSoon(el("cliprow").querySelector(backing || isLine ? "[data-more]" : '[data-ms="5000"]'));
+    } else if (fresh) clearTimeout(soonTimer);
 
     var box = el("options");
     if (fresh) box.textContent = "";
@@ -1466,7 +1554,19 @@
     el("timer").classList.toggle("hidden", revealed || !state.deadline);
     if (revealed || !state.deadline) stopClock();
     else startClock();
+    counting("nextbar", "btn-wait");
   }
+
+  // Once the answer is up the game moves on by itself: a bar counts it
+  // down, and Wait holds the answer on screen for as long as it is needed.
+  function counting(bar, button) {
+    var revealed = state.stage === "reveal";
+    QMNext.paint(el(bar), revealed ? state.next : null);
+    el(button).classList.toggle("hidden", !revealed || !(state.next || state.waiting));
+    el(button).textContent = state.waiting ? "Carry on" : "Wait";
+  }
+  // Playing something once the answer is up means the host wants longer.
+  function holdOn() { if (state && state.stage === "reveal" && state.next) act({ action: "wait", on: true }); }
 
   // The party rounds. Each has a line of help under the question, and most
   // have a board of who said what once the answer is out.
@@ -2948,17 +3048,49 @@
 
   /* ---------- controls ---------- */
   el("btn-advance").addEventListener("click", function () { act({ action: "next" }); });
+  el("btn-wait").addEventListener("click", function () { act({ action: "wait", on: !state.waiting }); });
+  ["btn-tune", "btn-vplay", "btn-von", "btn-lplay", "btn-lon", "cliprow", "intro-steps"].forEach(function (id) {
+    el(id).addEventListener("click", holdOn);
+  });
   el("btn-abandon").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-menu").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-scores-next").addEventListener("click", function () { act({ action: "menu" }); });
 
-  el("btn-tune").addEventListener("click", function () {
-    if (!state || !state.question || !state.question.tune) return;
-    if (Tunes.isPlaying()) { Tunes.stop(); return; }
-    var tune = tunes[state.question.tune];
+  function pianoTune() {
+    var tune = state && state.question && tunes[state.question.tune];
     if (!tune) { el("tune-hint").textContent = "That tune did not load. Hum it yourself."; return; }
     if (!Tunes.play(tune)) el("tune-hint").textContent = "This browser would not play audio.";
+  }
+  // Name That Tune plays the real recording when the telly has Spotify, and
+  // its own piano when it has not, or when Spotify lets it down.
+  var TUNE_CLIP_MS = 15000;
+  el("btn-tune").addEventListener("click", function () {
+    if (!state || !state.question || !state.question.tune) return;
+    var btn = el("btn-tune"), q = state.question;
+    if (Tunes.isPlaying()) { Tunes.stop(); return; }
+    if (playingButton === btn) { QMSpotify.pause(); return; }
+    if (q.song && QMSpotify.ready()) {
+      if (playingButton) playingButton.classList.remove("playing");
+      playingButton = btn;
+      QMSpotify.playClip(q.song, TUNE_CLIP_MS).catch(function () {
+        if (state && state.stage === "question" && state.question && state.question.tune === q.tune) pianoTune();
+      });
+      return;
+    }
+    pianoTune();
   });
+  // Start a question's music a moment after it appears.
+  var soonTimer = null;
+  function playSoon(target) {
+    clearTimeout(soonTimer);
+    var btn = typeof target === "string" ? el(target) : target;
+    var key = lastQuestionKey;
+    soonTimer = setTimeout(function () {
+      if (!state || state.stage !== "question" || key !== lastQuestionKey) return;
+      if (playingButton || Tunes.isPlaying()) return;
+      if (btn && btn.offsetParent !== null) btn.click();
+    }, 350);
+  }
   Tunes.onChange(function (playing) {
     el("btn-tune").classList.toggle("playing", playing);
     if (!state || !state.round || state.round.kind !== "intro") return;
@@ -3143,7 +3275,7 @@
   // The song-clip round and the next-lyric round each have a line for this;
   // only one of them is ever on show.
   function songHint(text, bad) {
-    ["song-hint", "lyric-hint", "intro-hint"].forEach(function (id) {
+    ["song-hint", "lyric-hint", "intro-hint", "tune-hint"].forEach(function (id) {
       el(id).textContent = text || "\u00a0";
       el(id).classList.toggle("bad", !!bad);
     });
@@ -3186,7 +3318,9 @@
       playingButton = null;
       if (state && state.stage === "question") {
         var doing = state.round && state.round.kind;
-        songHint(doing === "lyric" ? "So what comes next?" : doing === "intro" ? "Know it? Buzz in." : "Again? Try a longer clip.");
+        songHint(doing === "lyric" ? "So what comes next?" : doing === "intro" ? "Know it? Buzz in."
+          : doing === "tune" ? "Press play to hear it again."
+          : doing === "song" ? "Again? Try a longer clip." : "Press a button to hear it again.");
       }
     }
     if (what === "error") {
@@ -3203,6 +3337,7 @@
     if (!QMSpotify.available()) return;
     var on = QMSpotify.connected();
     el("btn-spotify").textContent = on ? "Disconnect" : "Connect Spotify";
+    el("btn-spotify-test").classList.toggle("hidden", !on);
     el("spotify-status").classList.toggle("on", on && !problem);
     el("spotify-status").textContent = problem || (on ? "Connected" : "Not connected. Song clip rounds need it.");
     if (on && !problem) {
@@ -3215,6 +3350,28 @@
     if (QMSpotify.connected()) { QMSpotify.disconnect(); drawSpotify(); return; }
     QMSpotify.connect("/host").catch(function (e) { drawSpotify(e.message); });
   });
+
+  // Four seconds of a song, so the sound can be checked before anyone arrives.
+  var testing = false;
+  el("btn-spotify-test").addEventListener("click", function () {
+    testing = true;
+    el("spotify-status").classList.remove("on");
+    el("spotify-status").textContent = "Cueing up a test clip…";
+    QMSpotify.playClip({ title: "Eye of the Tiger", artist: "Survivor", uri: "spotify:track:2KH16WveTQWT6KOG9Rg6e2", start: 20 }, 4000).catch(function () {});
+  });
+  QMSpotify.on(function (what, detail) {
+    if (!testing) return;
+    if (what === "playing") { el("spotify-status").classList.add("on"); el("spotify-status").textContent = "Playing a test clip. Can you hear it?"; }
+    if (what === "stopped") { testing = false; drawSpotify(); }
+    if (what === "error") { testing = false; el("spotify-status").textContent = detail; }
+  });
+  // A browser only lets a page make sound once it has been clicked, and
+  // Spotify's player has to be told about that click.
+  document.addEventListener("click", function () {
+    if (!QMSpotify.ready()) return;
+    QMSpotify.warmUp().catch(function () {});
+    QMSpotify.touch();
+  }, true);
 
   // Space advances, so a presentation clicker drives the whole quiz.
   document.addEventListener("keydown", function (ev) {
