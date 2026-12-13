@@ -2058,7 +2058,10 @@
     // Rounds with no questions are not kept.
     var before = bank.rounds.length;
     bank.rounds = bank.rounds.filter(function (r) { return r.questions.length; });
-    var go = function () { showSetup(); };
+    var go = function () {
+      if (session && session.pin && session.token && !source) connect();
+      else showSetup();
+    };
     if (bank.rounds.length !== before) save().then(go); else saving.then(go);
   });
 
@@ -3406,8 +3409,13 @@
     return fetch("/api/config").then(function (r) { return r.json(); }).then(function (cfg) {
       QMSpotify.configure(cfg.spotifyClientId);
     }).catch(function () {}).then(function () {
-      if (session && session.pin && session.token) connect();
-      else if (/[?&]write\b/.test(location.search)) { showSetup(); openEditor(); }
+      // "Write your quiz" always opens the editor, even on a screen that has a
+      // game open: that game is picked up again when the editor is closed.
+      if (/[?&]write\b/.test(location.search)) {
+        try { history.replaceState(null, "", "/host"); } catch (e) {}
+        showSetup(); openEditor();
+      }
+      else if (session && session.pin && session.token) connect();
       else showSetup();
     });
   }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); show("setup"); });
