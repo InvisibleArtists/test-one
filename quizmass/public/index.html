@@ -145,6 +145,7 @@
     </div>
 
     <a class="tipslink" href="/tips"><span class="t"><span data-icon="bulb"></span> How to play</span><span class="d">Tips and tricks for writing, hosting and playing.</span></a>
+    <a class="tipslink hidden" href="/log" id="log-link"><span class="t"><span data-icon="hourglass"></span> Question log</span><span class="d">What has been asked, and what is resting for the hour.</span></a>
 
     <div class="foot">
       <button class="btn phonebtn" id="btn-phone" type="button">Open on my phone</button>
@@ -236,6 +237,7 @@
     var hour = new Date().getHours();
     el("hello").textContent = (hour < 12 ? "Morning, " : hour < 18 ? "Afternoon, " : "Evening, ") + me.name;
     el("people-tile").classList.toggle("hidden", !me.organiser);
+    el("log-link").classList.toggle("hidden", !me.organiser);
     el("btn-phone").addEventListener("click", function () { QM.phone("/", me.name); });
     if (data.needsPin) {
       el("needs-pin").classList.remove("hidden");

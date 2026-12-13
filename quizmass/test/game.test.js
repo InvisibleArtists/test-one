@@ -19,6 +19,7 @@ const app = require('../server.js');
 // the thing being checked.
 const READY_MS = app.READY.ms;
 app.READY.ms = 0;
+app.DEAL.on = false;     // rounds are played as written here; the deal has its own tests
 const { server, ready, santaDraw } = app;
 const QUIZ = app.QUIZ;
 
@@ -2868,6 +2869,123 @@ function fetchBytes(urlPath, who) {
       assert.ok(host.latest().players.every((p) => p.pretend));
     });
     host.close();
+  }
+
+  // --- the question log, and nothing repeated within the hour ---------------
+  {
+    const round = (id) => QUIZ.rounds.find((r) => r.id === id);
+    const about = (id, test) => { const r = round(id); return app.aboutQuestion(r, r.questions.find(test)); };
+    const billie = about('whats-that-song', (q) => q.song.title === 'Billie Jean');
+    const whoSang = about('who-sang-it', (q) => /Billie Jean/.test(q.q));
+    const queen = about('whats-that-song', (q) => q.song.artist === 'Queen');
+    const dancing = about('who-sang-it', (q) => /Dancing Queen/.test(q.q));
+    const emojiAlone = about('emoji-films', (q) => q.a[q.c] === 'Home Alone');
+    const wagerAlone = about('double-or-nothing', (q) => /Home Alone/.test(q.q));
+    const starWars = about('name-that-tune', (q) => q.tune === 'starwars');
+    const potter = about('name-that-tune', (q) => q.tune === 'potter');
+    check('a question names its song, its band and its film', () => {
+      assert.deepStrictEqual(billie.subjects, ['billie jean', 'michael jackson']);
+      assert.deepStrictEqual(emojiAlone.subjects, ['home alone']);
+      assert.deepStrictEqual(starWars.subjects, ['star wars main title', 'star wars']);
+    });
+    check('the same band, the same song and the same film count as repeats', () => {
+      assert.ok(app.clashes(billie, whoSang), 'the singer of the song just played');
+      assert.ok(app.clashes(emojiAlone, wagerAlone), 'a film named inside another question');
+      assert.ok(app.clashes(wagerAlone, emojiAlone));
+      assert.ok(app.clashes(billie, billie));
+    });
+    check('a title that only contains a band’s name is not that band', () => {
+      assert.strictEqual(app.clashes(queen, dancing), false);
+      assert.strictEqual(app.clashes(starWars, potter), false, 'two themes by one composer are two films');
+    });
+
+    const log = app.askedLog();
+    const now = Date.now();
+    const entry = (r, q, at) => Object.assign({ at, q: q.q, answer: '', round: r.name, kind: r.kind, host: 'Dan' }, app.aboutQuestion(r, q));
+    check('with nothing asked lately a round is dealt whole, in a new order, with no band twice', () => {
+      log.length = 0;
+      const orders = new Set();
+      for (const r of QUIZ.rounds) {
+        const dealt = app.dealQuestions(r, now);
+        assert.strictEqual(dealt.length, r.questions.length, r.id);
+        assert.strictEqual(new Set(dealt).size, dealt.length, r.id);
+        const abouts = dealt.map((q) => app.aboutQuestion(r, q));
+        abouts.forEach((a, i) => abouts.slice(i + 1).forEach((b) => assert.strictEqual(app.clashes(a, b), false, r.id + ': ' + a.key + ' / ' + b.key)));
+      }
+      const songs = round('whats-that-song');
+      for (let i = 0; i < 12; i++) orders.add(app.dealQuestions(songs, now).map((q) => q.song.title).join('|'));
+      assert.ok(orders.size > 3, 'the order changes from one play to the next');
+    });
+    check('a question asked in the last hour is left out, and so is anything on the same band or film', () => {
+      log.length = 0;
+      const songs = round('whats-that-song'), sang = round('who-sang-it'), films = round('emoji-films');
+      log.push(entry(songs, songs.questions.find((q) => q.song.title === 'Billie Jean'), now - 10 * 60000));
+      log.push(entry(round('double-or-nothing'), round('double-or-nothing').questions.find((q) => /Home Alone/.test(q.q)), now - 59 * 60000));
+      for (let i = 0; i < 20; i++) {
+        assert.ok(!app.dealQuestions(songs, now).some((q) => q.song.title === 'Billie Jean'));
+        assert.ok(!app.dealQuestions(sang, now).some((q) => /Billie Jean/.test(q.q)));
+        assert.ok(!app.dealQuestions(films, now).some((q) => q.a[q.c] === 'Home Alone'));
+      }
+      assert.strictEqual(app.dealQuestions(songs, now).length, songs.questions.length - 1);
+    });
+    check('after an hour it may come back', () => {
+      log.length = 0;
+      const songs = round('whats-that-song');
+      log.push(entry(songs, songs.questions.find((q) => q.song.title === 'Billie Jean'), now - app.REPEAT.ms - 1000));
+      assert.strictEqual(app.dealQuestions(songs, now).length, songs.questions.length);
+    });
+    check('a round played twice running is made up from the ones asked longest ago', () => {
+      log.length = 0;
+      const songs = round('whats-that-song');
+      songs.questions.forEach((q, i) => log.push(entry(songs, q, now - (50 - i) * 60000)));
+      const dealt = app.dealQuestions(songs, now);
+      assert.strictEqual(dealt.length, app.ROUND_MIN);
+      assert.deepStrictEqual(dealt.map((q) => q.song.title).sort(), songs.questions.slice(0, app.ROUND_MIN).map((q) => q.song.title).sort());
+    });
+
+    // In a real game.
+    log.length = 0;
+    app.DEAL.on = true;
+    const g = await post('/api/host', { type: 'music' }, dan);
+    const pin = g.body.pin, hTok = g.body.token;
+    const telly = stream(pin, hTok);
+    await wait(60);
+    const act = (body) => post('/api/action', Object.assign({ pin, token: hTok }, body));
+    const index = telly.latest().rounds.find((r) => r.id === 'whats-that-song').index;
+    const firsts = [];
+    for (let i = 0; i < 3; i++) {
+      await act({ action: 'startRound', round: index });
+      await wait(80);
+      firsts.push({ total: telly.latest().progress.total, logged: log[log.length - 1] });
+      await act({ action: 'menu' });
+      await wait(40);
+    }
+    app.DEAL.on = false;
+    check('every question that goes up is logged, with the round and the host', () => {
+      assert.strictEqual(log.length, 3);
+      assert.strictEqual(firsts[0].logged.round, 'What’s That Song?');
+      assert.strictEqual(firsts[0].logged.host, 'Dan');
+      assert.strictEqual(firsts[0].logged.q, 'What’s that song?');
+      assert.ok(firsts[0].logged.answer.length > 3);
+    });
+    check('starting the round again never opens with a song from the last hour', () => {
+      assert.strictEqual(new Set(firsts.map((f) => f.logged.key)).size, 3);
+      assert.deepStrictEqual(firsts.map((f) => f.total), [8, 7, 6]);
+      assert.strictEqual(telly.latest().rounds[index].questions, 8, 'the lobby still shows the round’s full size');
+    });
+    const mine = await get('/api/asked', dan);
+    const theirs = await get('/api/asked', sonia);
+    check('the organiser can read the log, newest first, and nobody else can', () => {
+      assert.strictEqual(mine.status, 200);
+      assert.strictEqual(mine.body.restMinutes, 60);
+      assert.strictEqual(mine.body.asked.length, 3);
+      assert.strictEqual(mine.body.asked[0].answer, firsts[2].logged.answer);
+      assert.strictEqual(mine.body.asked[0].resting, true);
+      assert.strictEqual(mine.body.asked[0].subjects, undefined);
+      assert.strictEqual(theirs.status, 403);
+    });
+    telly.close();
+    log.length = 0;
   }
 
   // --- a backup of your own quiz ------------------------------------------

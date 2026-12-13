@@ -25,6 +25,7 @@
     { id: "host", icon: "tv", title: "Hosting on the telly", lead: "The telly shows the game. Your phone runs it.", tips: [
       ["Wake it up", "Open quizzmass.com a minute before you start. The site goes to sleep when nobody is using it."],
       ["Set up", "On the laptop plugged into the telly, tap Host a quiz, pick what to play and tap Open the doors. Then start a round from the lobby."],
+      ["Nothing twice in an hour", "Built-in rounds are shuffled every time, and a question, band, song or film that has come up is left out of every round for the next hour. Rounds you wrote are played as you wrote them."],
       ["Your phone is the remote", "Scan the code in the lobby with your own phone. It shows you the answers and has the buttons, so you can host from the sofa."],
       ["Fill the telly", "Tap Full screen at the top of the host page, or press F11. Esc brings the browser back."],
       ["No sound?", "Click once anywhere on the telly’s page. Browsers keep quiet until somebody has clicked."],

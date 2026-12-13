@@ -1020,6 +1020,161 @@ function hostConfig(person, body) {
   return { config: { host: { id: person.id, name: person.name, title }, type, pace, rounds, buzzers, music: body.music !== false } };
 }
 
+/* ------------------------------------------------------------------ *
+ *  The question log, and dealing a round
+ *
+ *  Every question that goes up on a telly is logged, and the log is kept
+ *  across restarts. When a built-in round starts, its questions are
+ *  shuffled and anything from the last hour is left out: the same
+ *  question, and anything about a band, song or film that has come up.
+ *  A round people wrote themselves is played as written.
+ * ------------------------------------------------------------------ */
+
+const DEAL = { on: true };                   // the tests turn it off to play rounds as written
+const REPEAT = { ms: 60 * 60 * 1000 };       // how long before a question, band, song or film may come back
+const ASKED_KEEP = 600;                      // log entries kept
+const ASKED_DAYS = 14;
+const ROUND_MIN = 5;                         // a round never shrinks below this while it has questions to spare
+const NOT_DEALT = ['santa'];
+// Where the right answer names a song, a singer or a film.
+const NAMING_KINDS = ['song', 'tune', 'intro', 'emoji', 'charades'];
+const NAMING_TOPICS = ['film', 'music'];
+// Too ordinary to count as a subject.
+const NOT_SUBJECTS = new Set(['christmas', 'merry christmas', 'santa', 'santa claus', 'father christmas', 'true', 'false', 'yes',
+  'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'first', 'second', 'third', 'none', 'all of them', 'both']);
+const PHRASE_MIN = 5;                        // subjects this long are also looked for inside other questions
+
+let askedCache = null;
+let askedTimer = null;
+function askedLog() {
+  if (!askedCache) {
+    const saved = store.get('asked');
+    askedCache = (Array.isArray(saved) ? saved : []).filter((e) => e && typeof e.at === 'number' && typeof e.key === 'string');
+  }
+  return askedCache;
+}
+function saveAsked() {
+  if (askedTimer) return;
+  askedTimer = setTimeout(() => {
+    askedTimer = null;
+    Promise.resolve(store.set('asked', askedLog())).catch(() => {});
+  }, 1500);
+  if (askedTimer.unref) askedTimer.unref();
+}
+
+// "Billie Jean (Michael Jackson)" and "Last Christmas by Wham!" each name two things.
+function nameParts(text) {
+  const whole = String(text == null ? '' : text);
+  const bracket = /^(.*?)\s*\((.*?)\)\s*$/.exec(whole);
+  if (bracket) return [bracket[1], bracket[2]];
+  const by = whole.split(/\s+by\s+/i);
+  return by.length === 2 ? by : [whole];
+}
+function rightAnswer(question) {
+  if (Array.isArray(question.board) && question.board[0]) return String(question.board[0].t || '');
+  if (Number.isFinite(question.n)) return closestText(question);
+  return Array.isArray(question.a) && question.a[question.c] != null ? String(question.a[question.c]) : '';
+}
+// What a question is about, for telling repeats: its own key, the bands,
+// songs and films it names, and its words.
+function aboutQuestion(round, question) {
+  const subjects = new Set();
+  const add = (text) => {
+    const p = plain(text);
+    if (p.length >= 3 && !/^[\d ]+$/.test(p) && !NOT_SUBJECTS.has(p)) subjects.add(p);
+  };
+  if (question.song) {
+    add(question.song.title);
+    // A film theme is known by its film, not by the orchestra playing it.
+    // "Ed Sheeran and Elton John" is two singers as well as one act.
+    if (round.kind !== 'tune') {
+      add(question.song.artist);
+      String(question.song.artist || '').split(/\s*(?:,|&|\band\b|\bft\.?|\bfeat\.?|\bfeaturing\b|\bwith\b)\s*/i).forEach(add);
+    }
+  }
+  if (round.kind === 'timeline') {
+    if (!question.song) add(question.q);
+  } else if (NAMING_KINDS.includes(round.kind) || NAMING_TOPICS.includes(round.topic)) {
+    nameParts(rightAnswer(question)).forEach(add);
+  }
+  const answer = rightAnswer(question);
+  // The question's own words, so that "In Home Alone, where…" counts as Home
+  // Alone. Titles in quotation marks are kept whole: "Dancing Queen" is not Queen.
+  const words = String(question.q || '');
+  const quotes = [];
+  const loose = words.replace(/[“"]([^”"]{2,80})[”"]/g, (all, inner) => { quotes.push(plain(inner)); return ' '; });
+  return {
+    key: plain(words + ' ' + answer) || 'q',
+    subjects: [...subjects],
+    text: plain(loose),
+    quotes: quotes.filter(Boolean)
+  };
+}
+function mentions(about, subject) {
+  if ((about.quotes || []).includes(subject)) return true;
+  return subject.length >= PHRASE_MIN && (' ' + (about.text || '') + ' ').includes(' ' + subject + ' ');
+}
+function clashes(a, b) {
+  if (a.key === b.key) return true;
+  for (const s of a.subjects) {
+    if (b.subjects.includes(s) || mentions(b, s)) return true;
+  }
+  for (const s of b.subjects) {
+    if (mentions(a, s)) return true;
+  }
+  return false;
+}
+function recentlyAsked(now) {
+  return askedLog().filter((e) => now - e.at < REPEAT.ms);
+}
+
+function logQuestion(game, round, question) {
+  const about = aboutQuestion(round, question);
+  const log = askedLog();
+  const now = Date.now();
+  const text = String(question.q || '');
+  log.push({
+    at: now, key: about.key, subjects: about.subjects, text: about.text, quotes: about.quotes,
+    q: text.slice(0, 200), answer: rightAnswer(question).slice(0, 120),
+    round: String(round.name || '').slice(0, 60), kind: round.kind, host: game.host ? game.host.name : ''
+  });
+  const oldest = now - ASKED_DAYS * 86400000;
+  while (log.length > ASKED_KEEP || (log.length && log[0].at < oldest)) log.shift();
+  saveAsked();
+}
+
+// The questions for one play of a round: shuffled, with nothing from the
+// last hour. If that leaves the round too short, the ones asked longest ago
+// make it up.
+function dealQuestions(round, now) {
+  const recent = recentlyAsked(now);
+  const picked = [];
+  const taken = [];
+  const held = [];
+  for (const question of shuffled(round.questions)) {
+    const about = aboutQuestion(round, question);
+    let last = 0;
+    for (const e of recent) if (clashes(about, e)) last = Math.max(last, e.at);
+    // Two of the same band in one round is a repeat too, and the last resort.
+    if (!last && taken.some((t) => clashes(about, t))) last = Infinity;
+    if (last) held.push({ question, last });
+    else { picked.push(question); taken.push(about); }
+  }
+  const least = Math.min(ROUND_MIN, round.questions.length);
+  held.sort((a, b) => a.last - b.last);
+  while (picked.length < least && held.length) picked.push(held.shift().question);
+  return picked;
+}
+function dealRound(game, index) {
+  const round = game.rounds[index];
+  if (!DEAL.on || !round || round.own || NOT_DEALT.includes(round.kind)) return;
+  if (!game.fullRounds) game.fullRounds = new Map();
+  if (!game.fullRounds.has(round.id)) game.fullRounds.set(round.id, round.questions);
+  const full = Object.assign({}, round, { questions: game.fullRounds.get(round.id) });
+  game.rounds[index] = Object.assign({}, round, { questions: dealQuestions(full, Date.now()) });
+}
+
 function createGame(config, joinHost) {
   const pin = newPin();
   const game = {
@@ -1145,7 +1300,7 @@ function hostView(game) {
     ttt: tttHostView(game),
     rounds: game.rounds.map((r, i) => ({
       index: i, id: r.id, name: r.name, kind: r.kind, topic: r.topic, blurb: r.blurb, own: !!r.own,
-      questions: r.questions.length, played: game.playedRounds.includes(r.id)
+      questions: (game.fullRounds && game.fullRounds.get(r.id) || r.questions).length, played: game.playedRounds.includes(r.id)
     })),
     answered: game.answers.size
   };
@@ -2097,6 +2252,7 @@ function askQuestion(game) {
     game.anchor = anchorFor(round);
   }
   game.askedAt = Date.now();
+  if (currentQuestion(game)) logQuestion(game, round, currentQuestion(game));
   for (const p of game.players.values()) p.last = null;
   if (HOSTED.includes(round.kind)) {
     // The host runs these: there is no clock to run out.
@@ -2324,6 +2480,8 @@ function hostAction(game, body) {
       if (!Number.isInteger(index) || index < 0 || index >= game.rounds.length) {
         return { error: 'No such round.' };
       }
+      // A fresh shuffle each time, with nothing from the last hour.
+      dealRound(game, index);
       game.roundIndex = index;
       game.questionIndex = 0;
       game.svTotals = { a: 0, b: 0 };
@@ -2635,6 +2793,7 @@ const PAGES = {
   '/remote': 'remote.html',
   '/santa': 'santa.html',
   '/people': 'people.html',
+  '/log': 'log.html',
   '/tips': 'tips.html',
   '/spotify/callback': 'spotify-callback.html'
 };
@@ -2937,6 +3096,17 @@ async function route(req, res) {
   }
 
   // ---- Everyone's sign-in links: the organiser hands these out ---------
+  // What has been asked, newest first. The organiser's to read.
+  if (pathname === '/api/asked' && method === 'GET') {
+    if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' can read the question log.' });
+    const now = Date.now();
+    return sendJson(res, 200, {
+      restMinutes: Math.round(REPEAT.ms / 60000),
+      asked: askedLog().slice(-300).reverse().map((e) => ({
+        at: e.at, q: e.q, answer: e.answer, round: e.round, kind: e.kind, host: e.host, resting: now - e.at < REPEAT.ms
+      }))
+    });
+  }
   if (pathname === '/api/people' || pathname.startsWith('/api/people/')) {
     if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' can see everyone’s sign-in codes.' });
     if (method === 'GET' && pathname === '/api/people') {
@@ -3319,4 +3489,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { AUTO_NEXT, READY, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { AUTO_NEXT, READY, DEAL, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

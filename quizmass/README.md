@@ -186,6 +186,25 @@ the answer so you can judge what was shouted, and it has the buttons for who
 buzzed, right, wrong, each answer on the board and the strikes. The telly has
 the same buttons as a fallback, but not the answers.
 
+## Nothing twice in an hour
+
+- **Every built-in round is shuffled** each time it starts, so no two plays
+  run in the same order.
+- **Nothing comes back within the hour.** A question that has been asked is
+  left out for sixty minutes, and so is any other question about the same
+  band, song or film, in any round and any game. *Billie Jean* played as a
+  song clip keeps "Who sang Billie Jean?" out, and Home Alone in the emoji
+  round keeps the other Home Alone questions out.
+- **A round can come up short.** If that leaves fewer than five questions,
+  the ones asked longest ago make it back up to five, so a round played twice
+  running still plays.
+- **Rounds you wrote yourself are played as written**, in your order, with
+  nothing left out. They still count: a band in your round rests in the
+  built-in ones.
+- **The question log** keeps the last 600 questions for a fortnight, across
+  restarts. The organiser reads it from *Question log* on the home page:
+  what was asked, the answer, the round, who hosted and what is still resting.
+
 ## The pace of a round
 
 - **Three, two, one.** Every question is counted in for three seconds on the
