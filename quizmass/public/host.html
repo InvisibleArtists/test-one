@@ -225,8 +225,8 @@
   .choice .sm { font-weight: 600; font-size: .86rem; color: var(--muted); line-height: 1.35; }
   .choice .count { font-weight: 800; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--label); margin-top: 3px; }
   .choice.title > span { align-items: center; text-align: center; min-height: 64px; }
-  .choice.title > span { padding: 12px 8px; }
-  .choice.title .big { font-size: clamp(.8rem, 4vw, 1.25rem); white-space: nowrap; }
+  .choice.title > span { padding: 12px 3px; }
+  .choice.title .big { font-size: min(4vw, 1.1rem, 18px); white-space: nowrap; }
   .announce { text-align: center; padding: 14px 10px 4px; }
   .announce .who-is { font-family: var(--font-display); font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.1; text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); overflow-wrap: anywhere; }
   .types { grid-template-columns: 1fr 1fr; }
@@ -270,7 +270,16 @@
   .backup .btn { min-height: 46px; padding: 0 14px; font-size: .92rem; flex: 1 1 auto; }
   .savestate.bad { color: var(--rasp-hi); }
   .danger { color: var(--rasp-hi) !important; }
-  .choices.four { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  /* Sized in rems, so the tiles grow with the words when the browser's text is set larger. */
+  .choices.four { grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr)); }
+  .choices.four .choice > span { padding: 12px .8rem; overflow-wrap: anywhere; }
+  /* A note about the tiles, right under them. */
+  .kindnote { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 10px; padding: 12px 16px; border-radius: var(--r);
+    background: rgba(42, 11, 48, .94); border: 2px solid var(--mustard); color: var(--cream); font-weight: 700; }
+  .kindnote .btn { min-height: 44px; padding: 0 16px; font-size: .95rem; }
+  /* The saving message sits on the backdrop, so it carries its own dark plate. */
+  #save-state:not(:empty) { padding: 6px 14px; border-radius: 999px; background: rgba(42, 11, 48, .94); color: var(--cream); text-shadow: none; }
+  #save-state.bad:not(:empty) { color: var(--rasp-hi); border: 2px solid var(--rasp-hi); }
   .signedas { margin-top: 10px; font-weight: 700; color: var(--muted); }
   .signedas b { color: var(--cream); }
 
@@ -705,6 +714,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="charades"><span>Charades</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="wager"><span>Double or nothing</span></label>
             </div>
+            <div class="kindnote hidden" id="kind-note" role="status"></div>
           </div>
           <div class="field" style="flex:1 1 100%">
             <label>What it is about</label>
@@ -2625,8 +2635,24 @@
     for (var i = 0; i < 8; i++) id += "0123456789abcdef".charAt(Math.floor(Math.random() * 16));
     return { id: id, name: "", kind: "quiz", topic: "mixed", questions: [] };
   }
+  // Start a round and say so, so that it is plain something happened.
+  function addRound(kind) {
+    var round = newRound();
+    if (kind) {
+      round.kind = kind;
+      round.topic = { song: "music", lyric: "music", intro: "music", video: "film" }[kind] || round.topic;
+    }
+    bank.rounds.push(round);
+    openRound = bank.rounds.length - 1;
+    drawEditor(); resetForm();
+    el("save-state").classList.remove("bad");
+    el("save-state").textContent = "New round added. Give it a name, then add its " + (round.kind === "timeline" ? "cards" : "questions") + ".";
+    el("round-name").focus();
+    el("round-name").scrollIntoView({ block: "center" });
+  }
 
   function drawEditor() {
+    el("kind-note").classList.add("hidden");
     var list = el("my-rounds");
     list.textContent = "";
     bank.rounds.forEach(function (r, i) {
@@ -3196,8 +3222,14 @@
       var round = current(), was = round.kind;
       if (round.questions.length && was !== box.value) {
         pickRadio("round-kind", was);
-        el("save-state").classList.add("bad");
-        el("save-state").textContent = "This round’s questions play as “" + KINDS[was] + "”. Add a new round to play another way.";
+        // Said right under the tiles, with the way out one tap away.
+        var wanted = box.value, note = el("kind-note");
+        note.textContent = "";
+        add(note, "span", "", "“" + (round.name || "This round") + "” already has " + (was === "timeline" ? "cards" : "questions") + " that play as " + KINDS[was] + ", so it stays that way.");
+        var fresh = add(note, "button", "btn btn-primary", "Add a new round for " + KINDS[wanted]);
+        fresh.type = "button";
+        fresh.addEventListener("click", function () { addRound(wanted); });
+        note.classList.remove("hidden");
         return;
       }
       round.kind = box.value;
@@ -3223,12 +3255,7 @@
     });
   });
 
-  el("btn-add-round").addEventListener("click", function () {
-    bank.rounds.push(newRound());
-    openRound = bank.rounds.length - 1;
-    drawEditor(); resetForm();
-    el("round-name").focus();
-  });
+  el("btn-add-round").addEventListener("click", function () { addRound(); });
 
   /* ---------- Create it for me ---------- */
   var mk = { topic: "all", size: 8 };
