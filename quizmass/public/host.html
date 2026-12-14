@@ -1898,6 +1898,8 @@
       else if (isSong && QMSpotify.ready()) playSoon(el("cliprow").querySelector(backing || isLine ? "[data-more]" : '[data-ms="5000"]'));
       // A sound-only clip is a song to name, so it starts like one.
       else if (isVideo && q.video && q.video.hide) playSoon("btn-vplay");
+      // Beat the intro: the first second, with nobody pressing anything.
+      else if (isIntro && state.intro.step >= 0 && !b.buzzed) introSoon();
     } else if (fresh) clearTimeout(soonTimer);
 
     var box = el("options");
@@ -3805,6 +3807,17 @@
       if (!state || state.stage !== "question" || key !== lastQuestionKey) return;
       if (playingButton || Tunes.isPlaying()) return;
       if (btn && btn.offsetParent !== null) btn.click();
+    }, 350);
+  }
+  // Beat the intro starts itself too: as much as has been played so far.
+  function introSoon() {
+    clearTimeout(soonTimer);
+    var key = lastQuestionKey;
+    soonTimer = setTimeout(function () {
+      if (!state || state.stage !== "question" || key !== lastQuestionKey) return;
+      if (!state.round || state.round.kind !== "intro" || !state.intro || state.intro.step < 0) return;
+      if ((state.buzz && state.buzz.buzzed) || Tunes.isPlaying()) return;
+      playIntro(state.intro.step);
     }, 350);
   }
   Tunes.onChange(function (playing) {

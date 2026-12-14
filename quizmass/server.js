@@ -3206,7 +3206,9 @@ function askQuestion(game) {
     game.limitMs = 0;
     if (round.kind === 'survey') game.sv = newSurvey(game, currentQuestion(game));
     // Nothing has been played yet; the first go is the shortest.
-    if (round.kind === 'intro') game.intro = { step: -1 };
+    // The first second plays by itself, as the count-in ends: the telly
+    // starts it when the question arrives. The host plays more from there.
+    if (round.kind === 'intro') game.intro = { step: 0 };
     // The picture starts clearing a moment after it goes up.
     if (round.kind === 'reveal') game.rv = { ms: revealMs(game), done: 0, since: Date.now() + 1500 };
   } else if (PARTY.includes(round.kind)) {

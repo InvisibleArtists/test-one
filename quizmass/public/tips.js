@@ -52,7 +52,7 @@
       ["Real buzzers", "Quizzmass cannot hear them, so the host taps who buzzed first on the remote."],
       ["Phones", "Choose Phones when you open the doors and everyone gets a big BUZZ button."],
       ["Wrong answers", "A wrong answer locks you out of that question. Everyone else can still buzz."],
-      ["Beat the intro", "The song starts with one second. Every time the host plays more, it is worth less: 1000, 800, 600, 400, then 200."],
+      ["Beat the intro", "The first second plays by itself after the count-in. Every time the host plays more, it is worth less: 1000, 800, 600, 400, then 200."],
       ["Slow reveal", "The photo clears over about half a minute and the points fall from 1000 to 300. Buzz when you are sure, not before."]
     ] },
     { id: "timeline", icon: "timeline", title: "Timeline", lead: "When did it come out? Build your own line of years.", tips: [

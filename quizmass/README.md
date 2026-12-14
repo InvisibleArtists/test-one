@@ -281,8 +281,8 @@ Tom is an automatic quizmaster, so everyone can play.
   host taps *Carry on*. Playing a clip while the answer is up waits too.
 - **Music starts by itself.** Song clips, Name That Tune, next lyric and the
   film songs play as soon as their question comes up. The buttons are for
-  hearing it again. Beat the intro still waits for the host, because how much
-  has been heard is the score.
+  hearing it again. Beat the intro plays its first second by itself, then
+  waits for the host, because how much has been heard is the score.
 - **Name That Tune** plays the real recording through Spotify when the telly
   has it, and the telly's own piano when it has not. *Music at the Movies*
   plays the song each question is about.
@@ -312,7 +312,8 @@ When you open the doors, say which buzzers you are using:
 ## Beat the intro
 
 Choose *Beat the intro* and type each song's title and artist. On the night
-the host plays the first second, then more if nobody knows it. It is on the
+the first second plays by itself after the count-in, and the host plays more
+if nobody knows it. It is on the
 buzzers, so the answer is said out loud and a wrong guess locks you out.
 
 | How much has played | Worth |

@@ -1273,26 +1273,26 @@ function fetchBytes(urlPath, who) {
 
   await act(rTok, { action: 'startRound', round: 0 });
   await wait(100);
-  check('an intro goes up unplayed, worth a thousand, and the phones are told nothing', () => {
+  check('an intro goes up with its first second played, worth a thousand, and the phones are told nothing', () => {
     const v = telly.latest();
     assert.strictEqual(v.round.kind, 'intro');
     assert.strictEqual(v.round.hosted, true);
     assert.strictEqual(v.deadline, null);
-    assert.strictEqual(v.intro.step, -1);
+    assert.strictEqual(v.intro.step, 0);
+    assert.strictEqual(v.intro.worth, 1000);
+    assert.deepStrictEqual(cues(), []);
     assert.deepStrictEqual(v.intro.steps.map((x) => x.points), [1000, 800, 600, 400, 200]);
     assert.ok(!JSON.stringify(phones.dan.latest()).includes('Christmas'));
     assert.strictEqual(remote.latest().secret.answerText, 'Last Christmas by Wham!');
   });
-  const early = await act(seats.dan, { action: 'buzz' });
   const notReveal = await act(rTok, { action: 'hold', on: true });
-  check('nobody can buzz before it has played, and there is no picture to hold', () => {
-    assert.strictEqual(early.status, 409);
+  check('there is no picture to hold in an intro', () => {
     assert.strictEqual(notReveal.status, 409);
   });
   await act(rTok, { action: 'clip' });
   await act(rTok, { action: 'clip' });
   await wait(80);
-  check('the first play is one second, and playing it again costs nothing', () => {
+  check('playing the first second again costs nothing', () => {
     assert.deepStrictEqual(cues(), ['intro:0', 'intro:0']);
     assert.strictEqual(telly.latest().intro.step, 0);
     assert.strictEqual(phones.dan.latest().intro.worth, 1000);
@@ -1323,6 +1323,13 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(phones.dan.latest().you.score, 0);
   });
   await act(rTok, { action: 'next' });
+  await wait(60);
+  const straightAway = await act(seats.autumn, { action: 'buzz' });
+  await act(rTok, { action: 'judge', right: false });
+  check('the next song has played its first second too, so a phone can buzz at once', () => {
+    assert.strictEqual(telly.latest().intro.step, 0);
+    assert.strictEqual(straightAway.status, 200);
+  });
   for (let i = 0; i < 5; i++) await act(rTok, { action: 'clip', more: i > 0 });
   const tooFar = await act(rTok, { action: 'clip', more: true });
   await wait(80);
