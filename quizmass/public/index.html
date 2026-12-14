@@ -33,6 +33,18 @@
   .pinrow input.pin { min-height: 58px; font-size: 1.6rem; }
 
   .count { font-family: var(--font-display); font-size: clamp(1.5rem, 6vw, 2rem); line-height: 1.15; }
+  .calbox { border-top: 2px solid var(--frame, rgba(255,255,255,.35)); padding-top: 14px; }
+  .calbox h3 { margin: 0; font-family: var(--font-display); font-size: 1.15rem; }
+  .calbox .cals { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 8px; }
+  .calbox .cals .btn { min-height: 52px; padding: 6px 10px; }
+  .calbox .using { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+  .calbox .linkbtn { background: none; border: none; padding: 4px 0; min-height: 0; color: var(--label, inherit); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .calbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .calbox li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+  .calbox li .when { display: block; font-size: .86rem; color: var(--muted); }
+  .calbox li .what { font-weight: 800; }
+  .calbox li .btn { min-height: 44px; padding: 0 14px; font-size: .92rem; white-space: nowrap; }
+  .calbox li.sent .btn { opacity: .75; }
   .picks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .picks .btn { min-height: 44px; padding: 0 14px; font-size: .95rem; }
   .todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -124,9 +136,10 @@
       <ul class="todo" id="plans-todo"></ul>
       <p class="notice hidden" id="plans-error" role="alert"></p>
       <div class="row">
-        <a class="btn" id="plans-ics" href="/api/reminders.ics">Add reminders to my calendar</a>
+        <button class="btn" id="plans-ics" type="button" aria-expanded="false" aria-controls="cal-box">Add reminders to my calendar</button>
         <a class="btn hidden" id="plans-everyone" href="/people">Who’s ready?</a>
       </div>
+      <div class="calbox stack hidden" id="cal-box"></div>
     </div>
 
     <div class="card stack">
@@ -362,10 +375,108 @@
       else item(false, "Buy your Secret Santa present", swap, y.unwrapped ? [tick("I’ve got it", "present", true)] : []);
     }
   }
+  /* ---------- reminders, in the calendar you use ---------- */
+  // Each calendar wants its own way in, so the first tap asks which one.
+  var CAL_KEY = "quizzmass-calendar", CAL_SENT = "quizzmass-calendar-sent";
+  var CALS = [["google", "Google"], ["apple", "Apple"], ["outlook", "Outlook"], ["other", "Another one"]];
+  var CAL_NAMES = { google: "Google Calendar", apple: "Apple Calendar", outlook: "Outlook", office: "Outlook (work or school)", other: "Another calendar" };
+  var calData = null;
+  function stored(key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } }
+  function keep(key, value) { try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch (e) {} }
+  function sentList() { try { return JSON.parse(stored(CAL_SENT) || "[]"); } catch (e) { return []; } }
+  function calButton(text, cls, fn) {
+    var b = node("button", cls, text);
+    b.type = "button";
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function drawCalendar() {
+    var box = el("cal-box"), d = calData, mine = stored(CAL_KEY);
+    box.textContent = "";
+    if (!d) return box.appendChild(node("p", "muted", "Fetching your reminders…"));
+    if (!d.reminders.length) return box.appendChild(node("p", "muted", "Nothing left to remind you about. You are all set."));
+    if (!CAL_NAMES[mine]) {
+      box.appendChild(node("h3", "", "Which calendar do you use?"));
+      var row = node("div", "cals");
+      CALS.forEach(function (c) { row.appendChild(calButton(c[1], "btn", function () { keep(CAL_KEY, c[0]); drawCalendar(); })); });
+      box.appendChild(row);
+      box.appendChild(node("p", "muted small", "Whichever one is on your phone. Gmail means Google, iPhone usually means Apple."));
+      return;
+    }
+    var using = node("div", "using");
+    using.appendChild(node("h3", "", CAL_NAMES[mine]));
+    using.appendChild(calButton("Change", "linkbtn", function () { keep(CAL_KEY, ""); drawCalendar(); }));
+    box.appendChild(using);
+
+    if (mine === "apple") {
+      box.appendChild(node("p", "muted", "Tap the button, then Subscribe when Calendar asks. It alerts you at 9am on each day, and keeps itself up to date when a date changes or you tick something off."));
+      var sub = node("a", "btn btn-primary", "Connect Apple Calendar");
+      sub.href = d.webcal;
+      box.appendChild(sub);
+      box.appendChild(node("p", "muted small", "On a Mac, untick “Remove alerts” in the box that appears."));
+      return;
+    }
+    if (mine === "other") {
+      box.appendChild(node("p", "muted", "Most calendars can follow an address. Copy this one and use “Add calendar from a link” in yours, or download the file and open it."));
+      var rowO = node("div", "row");
+      var copied = calButton("Copy my calendar link", "btn btn-primary", function () {
+        var done = function () { copied.textContent = "Copied"; };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(d.feed).then(done, function () { window.prompt("Copy this link", d.feed); });
+        else window.prompt("Copy this link", d.feed);
+      });
+      rowO.appendChild(copied);
+      var file = node("a", "btn", "Download the file");
+      file.href = d.file;
+      rowO.appendChild(file);
+      box.appendChild(rowO);
+      return;
+    }
+    // Google and Outlook take one reminder at a time.
+    var name = mine === "google" ? "Google Calendar" : "Outlook";
+    box.appendChild(node("p", "muted", name + " takes one reminder at a time. Each button opens " + name + " with it filled in for 9am. Tap Save there, then come back for the next."));
+    var sent = sentList(), list = node("ul", "");
+    d.reminders.forEach(function (r) {
+      var id = mine + ":" + r.key + ":" + r.date, was = sent.indexOf(id) >= 0;
+      var li = node("li", was ? "sent" : "");
+      var words = node("span", "");
+      words.appendChild(node("span", "what", r.title));
+      words.appendChild(node("span", "when", QM.niceDate(r.date) + ", 9am"));
+      li.appendChild(words);
+      var a = node("a", "btn" + (was ? "" : " btn-primary"), was ? "Opened ✓" : "Add");
+      a.href = r[mine] || r.google;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.addEventListener("click", function () {
+        var now = sentList();
+        if (now.indexOf(id) < 0) { now.push(id); keep(CAL_SENT, JSON.stringify(now.slice(-40))); }
+        li.className = "sent";
+        a.className = "btn";
+        a.textContent = "Opened ✓";
+      });
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    box.appendChild(list);
+    if (mine === "outlook") box.appendChild(calButton("My Outlook is a work or school account", "linkbtn", function () { keep(CAL_KEY, "office"); drawCalendar(); }));
+    if (mine === "office") box.appendChild(calButton("My Outlook is a personal account", "linkbtn", function () { keep(CAL_KEY, "outlook"); drawCalendar(); }));
+  }
+  function loadCalendar() {
+    QM.api("GET", "/api/reminders").then(function (r) {
+      if (r.ok) calData = r.d;
+      if (!el("cal-box").classList.contains("hidden")) drawCalendar();
+    }).catch(function () {});
+  }
+  el("plans-ics").addEventListener("click", function () {
+    var box = el("cal-box"), open = box.classList.contains("hidden");
+    box.classList.toggle("hidden", !open);
+    el("plans-ics").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) { drawCalendar(); loadCalendar(); }
+  });
+
   function send(path, body) {
     el("plans-error").classList.add("hidden");
     QM.api("POST", path, body).then(function (r) {
-      if (r.ok) return drawPlans(r.d);
+      if (r.ok) { if (!el("cal-box").classList.contains("hidden")) loadCalendar(); return drawPlans(r.d); }
       el("plans-error").textContent = r.d.error || "That did not work.";
       el("plans-error").classList.remove("hidden");
       loadPlans();

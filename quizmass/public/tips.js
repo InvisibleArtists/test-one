@@ -108,7 +108,7 @@
     { id: "santa", icon: "gift", title: "Secret Santa and reminders", lead: "The draw is private. Even the organiser cannot see who has whom.", tips: [
       ["Unwrap yours", "Tap Secret Santa on the home page, then Unwrap it. Only you are shown your match."],
       ["Countdown", "Your home page lists what you still have to do. Tick things off as you go."],
-      ["Calendar alerts", "Tap Add reminders to my calendar and your phone nudges you before quiz night and before presents."]
+      ["Calendar alerts", "Tap Add reminders to my calendar and pick Google, Apple or Outlook. Your phone then nudges you before quiz night and before presents."]
     ] },
     { id: "help", icon: "lifebuoy", title: "If something goes wrong", lead: "Most things are fixed by opening the page again.", tips: [
       ["The site takes ages to open", "It was asleep. Give it a minute and it wakes up."],

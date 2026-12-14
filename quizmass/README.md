@@ -60,10 +60,15 @@ Quizzmass knows when everyone is together and counts down to it.
   night, who arrives when, and your own to-do list (write your quiz, unwrap
   your Secret Santa, buy the present). You tick off *It's finished* and
   *I've got it* yourself.
-- **Add reminders to my calendar** downloads a calendar file with an alert at
-  nine in the morning: a week and two days before quiz night, a week and two
-  days before the presents are swapped, and quiz night itself. Anything you
-  have ticked off is left out. It never says who you are buying for.
+- **Add reminders to my calendar** asks which calendar you use, once, and
+  connects that one. *Google* and *Outlook* get a button per reminder that
+  opens the calendar with it filled in for nine in the morning, ready to
+  save. *Apple* subscribes to an address of your own, which alerts at nine
+  and keeps itself up to date. *Another one* gives that address to copy, or
+  the calendar file. The reminders are a week and two days before quiz night,
+  a week and two days before the presents are swapped, and quiz night itself.
+  Anything you have ticked off is left out. It never says who you are buying
+  for.
 - **Dan sets the dates** on *Everyone's codes*: quiz night, the day presents
   are swapped (Christmas Day unless he changes it), and the day each person
   arrives. Until he picks quiz night, the countdown runs to the first day

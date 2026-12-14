@@ -2257,6 +2257,57 @@ function fetchBytes(urlPath, who) {
   check('what you have ticked off is left out of your calendar', () => {
     assert.deepStrictEqual(datesIn(orlandoIcs.raw), ['20261224']);
   });
+  // The same reminders, for the calendar each person uses.
+  const strangerCal = await get('/api/reminders');
+  const islaCal = await get('/api/reminders', isla);
+  const islaCalAgain = await get('/api/reminders', isla);
+  const orlandoCal = await get('/api/reminders', orlando);
+  const feedPath = new URL(islaCal.body.feed).pathname;
+  const feed = await get(feedPath);
+  const noFeed = await get('/cal/' + 'x'.repeat(32) + '.ics');
+  check('a stranger is given no calendar links', () => assert.strictEqual(strangerCal.status, 401));
+  check('Google and Outlook get a link for each reminder, filled in for nine that morning', () => {
+    const list = islaCal.body.reminders;
+    assert.deepStrictEqual(list.map((r) => r.date).sort(), ['2026-12-17', '2026-12-18', '2026-12-22', '2026-12-23', '2026-12-24']);
+    const first = list.find((r) => r.key === 'quiz-7');
+    const g = new URL(first.google);
+    assert.strictEqual(g.origin + g.pathname, 'https://calendar.google.com/calendar/render');
+    assert.strictEqual(g.searchParams.get('action'), 'TEMPLATE');
+    assert.strictEqual(g.searchParams.get('text'), 'Write your Quizzmass quiz');
+    assert.strictEqual(g.searchParams.get('dates'), '20261217T090000/20261217T091500');
+    assert.strictEqual(g.searchParams.get('ctz'), 'Europe/London');
+    assert.ok(g.searchParams.get('details').includes('Quiz night is Thursday 24 December'));
+    const o = new URL(first.outlook), w = new URL(first.office);
+    assert.strictEqual(o.origin + o.pathname, 'https://outlook.live.com/calendar/0/deeplink/compose');
+    assert.strictEqual(w.hostname, 'outlook.office.com');
+    assert.strictEqual(o.searchParams.get('rru'), 'addevent');
+    assert.strictEqual(o.searchParams.get('subject'), 'Write your Quizzmass quiz');
+    assert.strictEqual(o.searchParams.get('startdt'), '2026-12-17T09:00:00Z');
+    assert.strictEqual(o.searchParams.get('enddt'), '2026-12-17T09:15:00Z');
+  });
+  check('nine in the morning follows the clocks in summer', () => {
+    assert.strictEqual(app.nineThatDay('2026-07-01').toISOString(), '2026-07-01T08:00:00.000Z');
+    assert.strictEqual(app.nineThatDay('2026-12-17').toISOString(), '2026-12-17T09:00:00.000Z');
+  });
+  check('Apple gets an address of your own to subscribe to, the same every time and nobody else’s', () => {
+    assert.match(feedPath, /^\/cal\/[A-Za-z0-9_-]{20,64}\.ics$/);
+    assert.strictEqual(islaCal.body.webcal, 'webcal://' + new URL(islaCal.body.feed).host + feedPath);
+    assert.strictEqual(islaCalAgain.body.feed, islaCal.body.feed);
+    assert.notStrictEqual(orlandoCal.body.feed, islaCal.body.feed);
+    assert.strictEqual(orlandoCal.body.reminders.length, 1);
+  });
+  check('a calendar app reads that address with no sign-in, and a made-up address gets nothing', () => {
+    assert.strictEqual(feed.status, 200);
+    assert.match(feed.headers['content-type'], /^text\/calendar/);
+    assert.deepStrictEqual(datesIn(feed.raw).sort(), datesIn(islaIcs.raw).sort());
+    assert.ok(feed.raw.includes('X-WR-CALNAME:Quizzmass'));
+    assert.strictEqual((feed.raw.match(/BEGIN:VALARM/g) || []).length, 5);
+    assert.strictEqual(noFeed.status, 404);
+  });
+  check('none of it says who you are buying for', () => {
+    assert.ok(!feed.raw.includes(gotSix.isla));
+    assert.ok(!JSON.stringify(islaCal.body).includes(gotSix.isla));
+  });
   app.clock.today = '2026-12-23';
   const lateIcs = await get('/api/reminders.ics', isla);
   const latePlans = await get('/api/plans', isla);

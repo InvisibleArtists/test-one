@@ -1190,7 +1190,8 @@ function remindersFor(person) {
 function icsFor(person, origin) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const host = origin.replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quizzmass//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Quizzmass//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:Quizzmass', 'X-WR-TIMEZONE:' + TIMEZONE, 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
   for (const r of remindersFor(person)) {
     lines.push('BEGIN:VEVENT',
       'UID:quizmass-' + r.key + '-' + person.id + '@' + host,
@@ -1205,6 +1206,74 @@ function icsFor(person, origin) {
   }
   lines.push('END:VCALENDAR');
   return lines.join('\r\n') + '\r\n';
+}
+
+// Each person's calendar has an address of its own, so a calendar app can
+// read it without being signed in. The key opens that calendar and nothing
+// else. Kept apart from the people list, which is rebuilt at every start.
+function calKeys() { return store.get('calkeys') || {}; }
+async function calKeyFor(person) {
+  const keys = calKeys();
+  if (keys[person.id]) return keys[person.id];
+  const next = Object.assign({}, keys, { [person.id]: longToken() });
+  await store.set('calkeys', next);
+  return next[person.id];
+}
+function personByCalKey(key) {
+  const keys = calKeys();
+  const id = Object.keys(keys).find((k) => safeEqual(keys[k], key));
+  return id ? personById(id) : null;
+}
+// Nine in the morning on that day, in the family's time zone, as UTC.
+const REMIND_HOUR = 9, REMIND_MINUTES = 15;
+function nineThatDay(iso) {
+  const guess = Date.parse(iso + 'T' + String(REMIND_HOUR).padStart(2, '0') + ':00:00Z');
+  const shown = new Intl.DateTimeFormat('en-GB', { timeZone: TIMEZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(guess)).reduce((o, p) => Object.assign(o, { [p.type]: p.value }), {});
+  const asIf = Date.UTC(Number(shown.year), Number(shown.month) - 1, Number(shown.day), Number(shown.hour), Number(shown.minute));
+  return new Date(guess - (asIf - guess));
+}
+// A link that opens Google Calendar, or Outlook, with one reminder filled
+// in and waiting to be saved. Neither takes a whole list in one go.
+function googleLink(r, origin) {
+  const day = r.date.replace(/-/g, ''), pad = (n) => String(n).padStart(2, '0');
+  const q = new URLSearchParams({
+    action: 'TEMPLATE', text: r.title,
+    dates: day + 'T' + pad(REMIND_HOUR) + '0000/' + day + 'T' + pad(REMIND_HOUR) + pad(REMIND_MINUTES) + '00',
+    ctz: TIMEZONE, details: r.note + '\n' + origin
+  });
+  return 'https://calendar.google.com/calendar/render?' + q;
+}
+function outlookLink(r, origin, work) {
+  const start = nineThatDay(r.date), end = new Date(start.getTime() + REMIND_MINUTES * 60000);
+  const z = (d) => d.toISOString().replace(/\.\d+Z$/, 'Z');
+  const q = new URLSearchParams({
+    path: '/calendar/action/compose', rru: 'addevent', subject: r.title,
+    startdt: z(start), enddt: z(end), body: r.note + ' ' + origin
+  });
+  return 'https://' + (work ? 'outlook.office.com' : 'outlook.live.com') + '/calendar/0/deeplink/compose?' + q;
+}
+async function remindersView(person, origin) {
+  const key = await calKeyFor(person);
+  const host = origin.replace(/^https?:\/\//, '');
+  return {
+    reminders: remindersFor(person).map((r) => ({
+      key: r.key, date: r.date, title: r.title, note: r.note,
+      google: googleLink(r, origin), outlook: outlookLink(r, origin, false), office: outlookLink(r, origin, true)
+    })),
+    feed: origin + '/cal/' + key + '.ics',
+    webcal: 'webcal://' + host + '/cal/' + key + '.ics',
+    file: '/api/reminders.ics'
+  };
+}
+function sendIcs(res, ics, cache) {
+  res.writeHead(200, {
+    'Content-Type': 'text/calendar; charset=utf-8',
+    'Content-Disposition': 'inline; filename="quizzmass-reminders.ics"',
+    'Content-Length': Buffer.byteLength(ics),
+    'Cache-Control': cache
+  });
+  return res.end(ics);
 }
 
 /* ------------------------------------------------------------------ *
@@ -3874,6 +3943,14 @@ async function route(req, res) {
   const moved = movedTo(req, url);
   if (moved) return redirect(res, moved);
 
+  // A person's own calendar, read by their calendar app with no sign-in.
+  const calMatch = pathname.match(/^\/cal\/([A-Za-z0-9_-]{20,64})\.ics$/);
+  if (calMatch && (method === 'GET' || method === 'HEAD')) {
+    const whose = personByCalKey(calMatch[1]);
+    if (!whose) return sendJson(res, 404, { error: 'There is no calendar here.' });
+    return sendIcs(res, icsFor(whose, originOf(req)), 'private, max-age=900');
+  }
+
   // Each person's own link: /in/<their token>. Scanning their QR code opens
   // it, which signs that phone in and goes to the home page.
   const signIn = pathname.match(/^\/in\/([A-Za-z0-9_-]{20,64})$/);
@@ -4299,16 +4376,8 @@ async function route(req, res) {
   // ---- Secret Santa ------------------------------------------------------
   // ---- The dates, and what is left to do --------------------------------
   if (pathname === '/api/plans' && method === 'GET') return sendJson(res, 200, plansView(me));
-  if (pathname === '/api/reminders.ics' && method === 'GET') {
-    const ics = icsFor(me, originOf(req));
-    res.writeHead(200, {
-      'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': 'inline; filename="quizzmass-reminders.ics"',
-      'Content-Length': Buffer.byteLength(ics),
-      'Cache-Control': 'no-store'
-    });
-    return res.end(ics);
-  }
+  if (pathname === '/api/reminders.ics' && method === 'GET') return sendIcs(res, icsFor(me, originOf(req)), 'no-store');
+  if (pathname === '/api/reminders' && method === 'GET') return sendJson(res, 200, await remindersView(me, originOf(req)));
   if (pathname === '/api/plans/tick' && method === 'POST') {
     // Your own two ticks: my quiz is finished, and I have got the present.
     const body = await readBody(req).catch(() => ({}));
@@ -4553,4 +4622,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
