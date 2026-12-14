@@ -543,7 +543,32 @@ function fetchBytes(urlPath, who) {
   check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 7));
   check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 9));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 28));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 29));
+  // Whose hair is it anyway? A built-in round, on the Christmas night only.
+  const hairRound = QUIZ.rounds.find((r) => r.id === 'whose-hair-christmas');
+  check('the Christmas hair round is in the full special and on no other night', () => {
+    assert.strictEqual(hairRound.kind, 'hair');
+    assert.strictEqual(hairRound.name, 'Whose Hair Is It Anyway?');
+    for (const t of ['music', 'film', 'general']) assert.ok(!app.roundsFor(t, 'dan').some((r) => r.id === hairRound.id), t);
+    assert.ok(app.roundsFor('christmas', 'dan').some((r) => r.id === hairRound.id));
+  });
+  check('each hair question has its photo on the site, a close-up spot, the right name among four, and a credit', () => {
+    const fs = require('fs'), path = require('path');
+    assert.ok(hairRound.questions.length >= 10);
+    const names = new Set();
+    for (const q of hairRound.questions) {
+      assert.strictEqual(q.q, 'Whose hair is it anyway?');
+      assert.strictEqual(q.a.length, 4);
+      assert.strictEqual(new Set(q.a).size, 4, q.a.join());
+      names.add(q.a[q.c]);
+      assert.match(q.image.src, /^\/hair\/[a-z0-9-]+\.jpg$/);
+      assert.ok(fs.statSync(path.join(__dirname, '..', 'public', q.image.src)).size > 10000, q.image.src);
+      for (const v of [q.image.x, q.image.y]) assert.ok(v > 0 && v < 1);
+      assert.ok(q.image.zoom >= 3 && q.image.zoom <= 8);
+      assert.match(q.note, /Photo: .+, (CC BY|Public domain).*via Wikimedia Commons$/);
+    }
+    assert.strictEqual(names.size, hairRound.questions.length);
+  });
   const ownEmpty = await post('/api/host', { type: 'own' }, dan);
   check('your own quiz needs questions first', () => assert.strictEqual(ownEmpty.status, 400));
 
@@ -816,7 +841,7 @@ function fetchBytes(urlPath, who) {
     assert.deepStrictEqual(lyric.questions[0].song, { title: 'Daisy Bell', artist: '', start: 12, stop: 21 });
     assert.strictEqual(photo.questions[0].q, 'Who is this?');
     assert.deepStrictEqual(photo.questions[0].image, { id: photoId });
-    assert.strictEqual(hair.questions[0].q, 'Whose hair is this?');
+    assert.strictEqual(hair.questions[0].q, 'Whose hair is it anyway?');
     assert.deepStrictEqual(hair.questions[0].image, { id: photoId, x: 0.4, y: 0.12, zoom: 8 });
     assert.deepStrictEqual(hair.questions[1].image, { id: photoId, x: 0.5, y: 0.25, zoom: 4 });
   });

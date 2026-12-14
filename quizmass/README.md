@@ -93,7 +93,7 @@ the calendar alerts, and the nudges Dan sends.
 | Next lyric | A line of a song: what comes next? |
 | Video clips | Part of a YouTube or TikTok video |
 | Photos | A photo on the telly: who, or what, is it? |
-| Whose hair? | A close-up of a photo. The first right answer wins |
+| Whose hair is it anyway? | A close-up of a photo. The first right answer wins |
 | Buzzers | First to buzz says the answer out loud. The host judges |
 | Top answers | Two teams guess the most popular answers on a board |
 | Beat the intro | A song a second at a time. The less you hear, the more you score |
@@ -608,12 +608,12 @@ are out of copyright (Auld Lang Syne, Daisy Bell, Jingle Bells and friends),
 so their lines can be printed in full. In your own rounds, use any song you
 like.
 
-## Photos, and "Whose hair is this?"
+## Photos, and "Whose hair is it anyway?"
 
 - **Photos.** Choose *Photos*, pick a photo from your phone or laptop, and
   give the answers. *Drop in a name* fills in any of you with a tap.
   Good for baby photos, holiday snaps and album covers.
-- **Whose hair?** The same, but you tap the bit of the photo to zoom in on and
+- **Whose hair is it anyway?** The same, but you tap the bit of the photo to zoom in on and
   set how close. The telly shows only the close-up. **The first right answer
   wins** all 1,000 points and ends the question on the spot; everyone gets one
   guess, so a wrong one puts you out. Then the picture pulls back to show the
@@ -624,9 +624,15 @@ your quiz. They show on the telly only. Phones never receive them, and nobody
 else who signs in can open them, not even with the photo's address. A photo
 is cleared out once no question of yours uses it any more.
 
+The Full Christmas Special has one ready-made: *Whose Hair Is It Anyway?*,
+eleven famous heads of hair with a Christmas connection, from Noddy Holder
+to Mary Berry. The photos are free to reuse from Wikimedia Commons and are
+kept in `public/hair/`; each answer shows its credit. The round is in
+`data/hair.js`, with where each close-up sits.
+
 ## Famous faces
 
-In a *Photos*, *Whose hair?* or *Slow reveal* round, the editor has *Or find
+In a *Photos*, *Whose hair is it anyway?* or *Slow reveal* round, the editor has *Or find
 a photo of someone famous*. Tap one of the suggested people (music, film,
 telly and sport) or type any name, and it offers a photo from Wikipedia with
 the person's name and the photo's credit. *Use this photo* keeps a copy with

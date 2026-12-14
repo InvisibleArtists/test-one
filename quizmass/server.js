@@ -26,6 +26,7 @@ const HOSTED_QUIZ = require('./data/hosted.js');
 const TIMELINE_QUIZ = require('./data/timeline.js');
 const SOUNDTRACK = require('./data/soundtrack.js');
 const PARTY_QUIZ = require('./data/party.js');
+const HAIR_QUIZ = require('./data/hair.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 // A second helping, added to each subject as genres of its own.
 const MORE_SUGGESTIONS = require('./data/suggestions-more.js');
@@ -170,7 +171,7 @@ function shapeOf(round) {
 
 const QUIZ = {
   tunes: Object.assign({}, BASE_QUIZ.tunes, HOSTED_QUIZ.tunes),
-  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds).map((r) => {
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds, HAIR_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
@@ -506,7 +507,9 @@ const BANK_LIMITS = { rounds: 20, questions: 60, q: 240, answer: 90, note: 200, 
 const SONG_QUESTION = 'What’s that song?';
 const VIDEO_QUESTION = 'Which film is this from?';
 const PHOTO_QUESTION = 'Who is this?';
-const HAIR_QUESTION = 'Whose hair is this?';
+const HAIR_QUESTION = 'Whose hair is it anyway?';
+// What a hair question said before the round was named.
+const OLD_HAIR_QUESTION = 'Whose hair is this?';
 const INTRO_QUESTION = 'Beat the intro';
 const VIDEO_MAX_SECONDS = 300;
 const LYRIC_MAX_SECONDS = 60;
@@ -730,7 +733,8 @@ function roundsFor(type, personId) {
     .map((r) => Object.assign({ id: r.id, name: r.name, kind: r.kind, topic: r.topic, own: true,
       blurb: r.cards ? r.questions.length + ' cards of your own, played as a card game.'
         : r.questions.length === 1 ? 'One question of your own.' : r.questions.length + ' questions of your own.',
-      questions: JSON.parse(JSON.stringify(r.questions)) }, r.cards ? { cards: true, target: r.target || CARDS.target } : {}));
+      questions: JSON.parse(JSON.stringify(r.questions)).map((q) => (r.kind === 'hair' && q.q === OLD_HAIR_QUESTION ? Object.assign(q, { q: HAIR_QUESTION }) : q)) },
+      r.cards ? { cards: true, target: r.target || CARDS.target } : {}));
   const builtIn = QUIZ.rounds.filter((r) => suits(type, r, false))
     .map((r) => Object.assign({}, r, { quote: QUOTE_ROUNDS.includes(r.id) }));
   const guess = type === 'christmas' ? santaRound() : null;

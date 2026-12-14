@@ -141,7 +141,7 @@
   .qbody.media {
     display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
     column-gap: clamp(12px, 1.6vw, 18px);
-    --media-h: clamp(150px, calc(100vh - 500px), 62vh);
+    --media-h: clamp(150px, calc(100vh - 372px), 64vh);
   }
   .qbody.media .screen { padding: 18px 22px; gap: 10px; min-height: 0; }
   .qbody.media .spark { display: none; }
@@ -722,7 +722,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="lyric"><span>Next lyric</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="video"><span>Video clips</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="photo"><span>Photos</span></label>
-              <label class="choice"><input type="radio" name="round-kind" value="hair"><span>Whose hair?</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="hair"><span>Whose hair is it anyway?</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="buzz"><span>Buzzers</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="survey"><span>Top answers</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="intro"><span>Beat the intro</span></label>
@@ -1180,7 +1180,7 @@
   "use strict";
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
-  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
+  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
     emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
@@ -2756,7 +2756,7 @@
   }
 
   // Each way of playing has its own fields in the question form.
-  var ASKS = { song: "What’s that song?", video: "Which film is this from?", photo: "Who is this?", hair: "Whose hair is this?", intro: "Beat the intro", reveal: "Who is this?" };
+  var ASKS = { song: "What’s that song?", video: "Which film is this from?", photo: "Who is this?", hair: "Whose hair is it anyway?", intro: "Beat the intro", reveal: "Who is this?" };
   function drawMode() {
     var kind = current().kind;
     var song = kind === "song", video = kind === "video", lyric = kind === "lyric";
@@ -3916,7 +3916,8 @@
     img.style.filter = "";
     img.style.transformOrigin = closeUp ? (image.x * 100) + "% " + (image.y * 100) + "%" : "50% 50%";
     img.style.transform = closeUp ? "scale(" + image.zoom + ")" : "scale(1)";
-    var src = "/api/image/" + image.id;
+    // A built-in round's photos are on the site itself; your own are kept with your quiz.
+    var src = image.src && /^\/hair\/[a-z0-9-]+\.jpg$/.test(image.src) ? image.src : "/api/image/" + image.id;
     var shown = function () {
       if (img.naturalWidth) frame.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
       img.style.visibility = "";
