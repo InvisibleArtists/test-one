@@ -446,10 +446,12 @@ function fetchBytes(urlPath, who) {
     assert.deepStrictEqual(hv.question.options, q0.a);
   });
   check('host is not told the answer before the reveal', () => assert.strictEqual(hv.answer, undefined));
-  check('phone gets no question text and no options', () => {
+  check('phone gets the answers to tap, but not the question or which answer is right', () => {
     assert.strictEqual(av.question, undefined);
     assert.strictEqual(av.answer, undefined);
     assert.strictEqual(av.optionCount, 4);
+    assert.deepStrictEqual(av.choices, q0.a);
+    assert.ok(!JSON.stringify(av).includes(q0.q));
   });
 
   const fast = await post('/api/action', { pin, token: alice.body.token, action: 'answer', choice: q0.c });
@@ -527,9 +529,11 @@ function fetchBytes(urlPath, who) {
     assert.match(sv.question.song.uri, /^spotify:track:/);
   });
   check('the song round gets the longer clock', () => assert.strictEqual(sv.limitMs, 40000));
-  check('the phone is not told the song', () => {
-    assert.ok(!JSON.stringify(sp).includes('Billie'));
+  check('the phone is not told the song, only the four answers to tap', () => {
+    assert.ok(!JSON.stringify(sp).includes(sv.question.song.uri));
+    assert.strictEqual(sp.question, undefined);
     assert.strictEqual(sp.optionCount, 4);
+    assert.deepStrictEqual(sp.choices, sv.question.options);
   });
   hostStream.close(); aliceStream.close(); bobStream.close();
 
@@ -640,10 +644,11 @@ function fetchBytes(urlPath, who) {
   await wait(120);
   check('your question goes on the big screen', () =>
     assert.strictEqual(ownHost.latest().question.text, 'Which film do we watch every Christmas Eve?'));
-  check('the phone still gets no question and no answer', () => {
+  check('the phone still gets no question and is not told which answer is right', () => {
     const v = ownPhone.latest();
     assert.strictEqual(v.question, undefined);
-    assert.ok(!JSON.stringify(v).includes('Die Hard'));
+    assert.strictEqual(v.answer, undefined);
+    assert.deepStrictEqual(v.choices, ownHost.latest().question.options);
   });
   await post('/api/action', { pin: own.body.pin, token: ownPlayer.body.token, action: 'answer', choice: 3 });
   await wait(600);
@@ -686,7 +691,8 @@ function fetchBytes(urlPath, who) {
   check('a clip question gets the longer clock', () => assert.strictEqual(clipHost.latest().limitMs, 40000));
   check('the phone is not told the clip', () => {
     const text = JSON.stringify(clipPhone.latest());
-    assert.ok(!text.includes('dQw4w9WgXcQ') && !text.includes('Home Alone'));
+    assert.ok(!text.includes('dQw4w9WgXcQ'));
+    assert.strictEqual(clipPhone.latest().answer, undefined);
   });
   clipHost.close(); clipPhone.close();
   const badCheck = await get('/api/youtube?id=bad', autumn);
@@ -844,7 +850,7 @@ function fetchBytes(urlPath, who) {
     const phone = islaPhone.latest();
     assert.strictEqual(phone.round.firstWins, true);
     assert.ok(!JSON.stringify(phone).includes(photoId));
-    assert.ok(!JSON.stringify(phone).includes('Autumn'));
+    assert.strictEqual(phone.answer, undefined);
   });
   await post('/api/action', { pin: hairPin, token: pIsla.body.token, action: 'answer', choice: 0 });
   await wait(150);

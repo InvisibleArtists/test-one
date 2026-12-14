@@ -39,6 +39,9 @@ a:not([class]):not(:where(.card, .tile, .roundcard, .screen, .me, .hostcard, .wa
   details.juke, .secret, .warmrow, .penaltyswitch, .lobbytip, .pick, .sheetcard, .choice, .waittip, .tomcard) *) { color: var(--cream); }
 
 /* ---- the round logo in place of the word ---- */
+/* Some pages still dress the old word up with a coloured shadow. The logo
+   replaces the word, so none of that may show through. */
+.wordmark h1, .bar .wordmark h1 { text-shadow: none; font-size: 1px; }
 .wordmark h1 {
   width: 64px; height: 64px; flex: none;
   background: url("/logo-round.webp") center / contain no-repeat;

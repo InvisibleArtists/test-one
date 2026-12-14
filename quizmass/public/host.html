@@ -179,6 +179,27 @@
   .answernote { color: var(--muted); font-size: 1.2rem; font-weight: 600; line-height: 1.45; text-align: center; }
   #view-play .btn, #view-scores .btn { min-height: 58px; font-size: 1.15rem; }
 
+  /* A question is one screenful: nothing to scroll for, and the buttons at the
+     bottom always in view. Sizes follow the height of the screen as well as
+     its width, so a 720-line telly gets the same layout as a big one. */
+  .app:has(> #view-play:not(.hidden)) { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  #view-play { min-height: 0; }
+  #view-play > .row, #view-play > .handrow, #view-play > .nextbar, #view-play > .qhead { flex: none; }
+  #view-play .qbody { min-height: 0; }
+  #view-play .screen { min-height: 0; flex-shrink: 1; padding: clamp(14px, 3vh, 40px) clamp(20px, 4vw, 60px); gap: clamp(8px, 1.6vh, 16px); }
+  #view-play .qtext { font-size: clamp(1.4rem, min(4.4vw, 6.4vh), 3rem); }
+  #view-play .qtext.withclip { font-size: clamp(1.2rem, min(2.6vw, 4.2vh), 2rem); }
+  #view-play .qtext.emoji { font-size: clamp(2.6rem, min(10vw, 13vh), 7rem); }
+  #view-play .opt { padding: clamp(8px, 1.6vh, 16px) clamp(16px, 1.8vw, 24px); font-size: clamp(1rem, min(2vw, 3.3vh), 1.55rem); }
+  #view-play .playbtn { width: clamp(72px, min(14vw, 15vh), 136px); height: clamp(72px, min(14vw, 15vh), 136px); }
+  #view-play .bigans { font-size: clamp(1.5rem, min(4vw, 6vh), 3rem); }
+  #view-play .answernote { font-size: clamp(.95rem, 2.4vh, 1.2rem); }
+  .telly:has(#view-play:not(.hidden)) .topbar .wordmark h1 { width: clamp(64px, min(8.2vw, 12vh), 150px); height: clamp(64px, min(8.2vw, 12vh), 150px); }
+  @media (max-height: 800px) {
+    #view-play .btn { min-height: 48px; font-size: 1.05rem; }
+    .app:has(> #view-play:not(.hidden)) { padding-top: 12px; padding-bottom: 14px; }
+  }
+
   /* ---- scores ---- */
   .ladder { display: flex; flex-direction: column; gap: 10px; }
   .rung { display: grid; grid-template-columns: 2.6rem 1fr auto; align-items: center; gap: 14px; padding: 12px 18px; border-radius: var(--r-big); background: rgba(42, 11, 48, .86); border: 2px solid var(--line); }
@@ -511,7 +532,7 @@
   .svintro { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 2.4vw, 30px); align-items: stretch; }
   .svintro .svside { justify-content: center; gap: 14px; }
   .svintro .svside h3 { font-size: clamp(2rem, 5vw, 3.6rem); }
-  .svintro .svside .who { font-size: clamp(1.3rem, 2.8vw, 2.1rem); cursor: pointer; }
+  .svintro .svside .who { font-size: clamp(1.3rem, 2.8vw, 2.1rem); cursor: pointer; padding: .12em .75em; border-radius: 999px; }
   .svintro .svside .who:hover { color: var(--bulb); }
 
   /* ---- noughts and crosses, on show while everyone waits ---- */

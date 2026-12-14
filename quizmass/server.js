@@ -2465,6 +2465,10 @@ function playerView(game, playerToken) {
       if (!cards.yourTurn) view.optionCount = 0;
       if (game.stage === 'question' && game.cg.phase === 'call') { view.deadline = game.cg.callAt + CARDS.callMs; view.limitMs = CARDS.callMs; }
     }
+    // The answers themselves go beside their letters, so nobody has to read
+    // them off the telly and match them up. Not the answer that is right.
+    const worded = !hosted && !timeline && (!PARTY.includes(round.kind) || (round.kind === 'wager' && game.party && game.party.phase === 'ask'));
+    if (worded && Array.isArray(question.a) && view.optionCount) view.choices = question.a.slice(0, view.optionCount).map((t) => String(t));
     const mineAnswer = game.answers.get(playerToken);
     view.yourChoice = mineAnswer ? mineAnswer.choice : null;
     // With no telly, the phone is where the question is read.

@@ -32,7 +32,7 @@
   .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; min-height: 0; }
   .buzzers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .buzz {
-    border-radius: 40px / 32px; min-height: clamp(130px, 27vh, 260px);
+    border-radius: 40px / 32px; min-height: clamp(96px, 22vh, 260px);
     display: grid; place-items: center;
     box-shadow: inset 0 0 0 4px rgba(42, 11, 48, .18), 0 6px 0 rgba(60, 8, 50, .6);
     transition: transform .1s ease, opacity .2s ease, box-shadow .2s ease;
@@ -42,11 +42,22 @@
   .buzz.dim { opacity: .22; }
   .buzz.chosen { opacity: 1; box-shadow: 0 0 0 4px var(--cream), 0 0 26px 6px rgba(255, 210, 63, .55); }
   .buzz[disabled] { cursor: default; }
+  /* With the words on the phone: one answer to a row, its letter as the button's badge. */
+  .buzzers.worded { grid-template-columns: 1fr; gap: 10px; }
+  .buzzers.worded .buzz {
+    min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px;
+    text-align: left; border-radius: 22px 0 22px 0;
+  }
+  .buzzers.worded .buzz .dot {
+    flex: none; width: 2.6rem; height: 2.6rem; display: grid; place-items: center;
+    font-size: 1.7rem; line-height: 1; border-radius: 50%; background: rgba(42, 11, 48, .16);
+  }
+  .buzzers.worded .buzz .words { flex: 1; min-width: 0; font-weight: 800; font-size: 1.15rem; line-height: 1.2; color: #2a0b30; overflow-wrap: anywhere; }
 
   /* ---- the party rounds: a list to pick from, or a box to type in ---- */
   .picks { display: flex; flex-direction: column; gap: 10px; }
   .pick {
-    min-height: 60px; padding: 8px 16px 8px 8px; border-radius: var(--r-big); border: 2px solid var(--frame);
+    min-height: 56px; padding: 8px 16px 8px 8px; border-radius: var(--r-big); border: 2px solid var(--frame);
     background: rgba(25, 201, 176, .2); color: var(--cream); font-weight: 800; font-size: 1.1rem; line-height: 1.25; text-align: left;
     display: flex; align-items: center; gap: 12px;
     transition: opacity .2s ease, transform .1s ease;
@@ -135,6 +146,20 @@
   .hostcard { text-align: center; padding: 16px; border-radius: var(--r-big); background: rgba(42, 11, 48, .86); border: 2px solid var(--frame); box-shadow: 0 0 0 5px var(--frame-glow); }
   .hostname { font-family: var(--font-display); font-size: clamp(1.5rem, 7vw, 2rem); line-height: 1.15; margin-top: 4px; color: var(--bulb); overflow-wrap: anywhere; }
   .foot { text-align: center; }
+  /* A small phone: tighter at the top, so the answers stay on the screen. */
+  @media (max-height: 700px) {
+    .app { gap: 9px; padding-top: max(10px, env(safe-area-inset-top)); }
+    .bar .wordmark h1 { width: 46px; height: 46px; }
+    .me { padding: 6px 12px; }
+    .me .av { width: 36px; height: 36px; font-size: 1.1rem; }
+    .me .sc { font-size: 1.35rem; }
+    .stage { gap: 10px; }
+    .buzzers { gap: 10px; }
+    .buzz { min-height: clamp(88px, 21vh, 200px); }
+    .picks { gap: 7px; }
+    .pick { min-height: 48px; padding-top: 5px; padding-bottom: 5px; font-size: 1rem; }
+    .pick .tag { width: 38px; height: 38px; font-size: 1.1rem; }
+  }
   .foot .lozenge:empty { display: none; }
   .timer .bulbs i { width: 11px; height: 11px; }
 
@@ -632,16 +657,22 @@
   function renderQuestion() {
     if (state.ask) return renderAsk();
     var s = el("stage");
-    if (!s.querySelector(".buzzers")) {
+    var words = state.choices && state.choices.length ? state.choices : null;
+    var qkey = state.round.name + ":" + state.progress.n + ":" + (words ? words.join("|") : state.optionCount);
+    var have = s.querySelector(".buzzers");
+    if (!have || have.getAttribute("data-key") !== qkey) {
       s.textContent = "";
       s.appendChild(node("p", "sub", prompt()));
-      var grid = node("div", "buzzers");
+      var grid = node("div", "buzzers" + (words ? " worded" : ""));
+      grid.setAttribute("data-key", qkey);
       for (var i = 0; i < (state.optionCount || 4); i++) {
         (function (index) {
           var b = node("button", "buzz c" + index);
+          // (A) and its answer: the letter is the button, the words sit beside it.
           b.appendChild(node("span", "dot", LETTERS[index]));
+          if (words && words[index] !== undefined) b.appendChild(node("span", "words", words[index]));
           b.type = "button";
-          b.setAttribute("aria-label", "Answer " + LETTERS[index]);
+          b.setAttribute("aria-label", "Answer " + LETTERS[index] + (words && words[index] !== undefined ? ": " + words[index] : ""));
           b.addEventListener("click", function () { answer(index); });
           grid.appendChild(b);
         }(i));
@@ -1057,7 +1088,7 @@
     if (state.grid) return "First right answer takes a square. One guess. Look at the big screen. " + gridSide();
     return firstWins()
       ? "First right answer wins, and you get one guess. Look at the big screen."
-      : "Look at the big screen, then tap your answer.";
+      : state.choices && state.choices.length ? "Tap your answer." : "Look at the big screen, then tap your answer.";
   }
 
   function renderReveal() {
@@ -1072,15 +1103,15 @@
       wrap.appendChild(node("p", "headline", got ? "First!" : (guessed ? "Not that one" : (state.winner ? "Beaten to it" : "Too slow"))));
       if (got && last) wrap.appendChild(node("p", "gained", "+" + last.points));
       else wrap.appendChild(node("p", "sub", (state.winner ? state.winner + " got there first. " : "Nobody got it. ") +
-        "The answer was " + LETTERS[state.answer] + "."));
+        "The answer was " + LETTERS[state.answer] + (state.choices && state.choices[state.answer] ? ": " + state.choices[state.answer] : "") + "."));
     } else {
     wrap.appendChild(node("p", "headline", got ? "Correct" : (last && last.missed ? "Too slow" : "Not that one")));
     if (got && last) {
       wrap.appendChild(node("p", "gained", "+" + last.points));
       if (last.streak >= 2) wrap.appendChild(node("p", "streak", last.streak + " in a row"));
     } else {
-      wrap.appendChild(node("p", "sub", "The answer was " + LETTERS[state.answer] +
-        (state.ask && state.ask.options[state.answer] ? ": " + state.ask.options[state.answer] : "") + "."));
+      var said = (state.ask && state.ask.options[state.answer]) || (state.choices && state.choices[state.answer]) || "";
+      wrap.appendChild(node("p", "sub", "The answer was " + LETTERS[state.answer] + (said ? ": " + said : "") + "."));
     }
     if (state.ask && state.ask.note) wrap.appendChild(node("p", "sub", state.ask.note));
     }
