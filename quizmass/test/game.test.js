@@ -1982,6 +1982,12 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(famous.readLookup({ query: { pages: [{ title: 'X' }] } }), null);
     assert.strictEqual(famous.readLookup({}), null);
     assert.strictEqual(famous.readLookup({ query: { pages: [Object.assign({}, page, { thumbnail: { source: 'https://evil.example/K.jpg' } })] } }), null);
+    // Wikimedia's newer address for the same pictures, and look-alikes of it.
+    const moved = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/K.jpg/960px-K.jpg?utm_source=en.wikipedia.org';
+    assert.strictEqual(famous.readLookup({ query: { pages: [Object.assign({}, page, { thumbnail: { source: moved } })] } }).thumb, moved);
+    for (const bad of ['https://wikimedia.org.evil.example/K.jpg', 'https://evilwikimedia.org/K.jpg', 'http://upload.wikimedia.org/K.jpg', 'https://evil.example/?https://upload.wikimedia.org/K.jpg']) {
+      assert.strictEqual(famous.readLookup({ query: { pages: [Object.assign({}, page, { thumbnail: { source: bad } })] } }), null, bad);
+    }
   });
   check('the credit names the photographer and the licence, as plain words', () => {
     const meta = (artist, licence) => ({ query: { pages: [{ imageinfo: [{ extmetadata: { Artist: { value: artist }, LicenseShortName: { value: licence } } }] }] } });

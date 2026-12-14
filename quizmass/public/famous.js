@@ -58,7 +58,9 @@
   function readLookup(json) {
     var page = firstPage(json);
     if (!page || page.missing || !page.thumbnail || !page.thumbnail.source || !page.pageimage) return null;
-    if (!/^https:\/\/upload\.wikimedia\.org\//.test(page.thumbnail.source)) return null;
+    // Wikimedia serves pictures from more than one of its own addresses
+    // (upload., thumb.), and has moved them before. Any of them will do.
+    if (!/^https:\/\/([a-z0-9-]+\.)*wikimedia\.org\//i.test(page.thumbnail.source)) return null;
     return { name: String(page.title || "").slice(0, 80), about: String(page.description || "").slice(0, 120),
       thumb: page.thumbnail.source, file: page.pageimage };
   }
