@@ -144,6 +144,9 @@
     --media-h: clamp(150px, calc(100vh - 372px), 64vh);
   }
   .qbody.media .screen { padding: 18px 22px; gap: 10px; min-height: 0; }
+  /* A video has its buttons and a line of help under it as well, so it is
+     given a little less height than a photo. */
+  .qbody.media:has(#videobox:not(.hidden)) { --media-h: clamp(140px, calc(100vh - 480px), 58vh); }
   .qbody.media .spark { display: none; }
   .qbody.media .options { grid-template-columns: 1fr; align-content: center; }
   .qbody.media .timer { grid-column: 1 / -1; }
@@ -351,6 +354,10 @@
     transition: opacity .25s ease;
   }
   .vcover.gone { opacity: 0; pointer-events: none; }
+  /* What happens next?: the picture holds where it stopped, with the question across the bottom. */
+  .vcover.peek { inset: auto 0 0 0; padding: 10px 16px; background: rgba(42, 11, 48, .82); font-size: clamp(1.1rem, 2vw, 1.5rem); }
+  .vupload { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .vupload .btn { min-height: 48px; }
   .vbtns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   #view-play .vbtns .btn { min-height: 52px; font-size: 1.05rem; }
   .qtext.withclip { font-size: clamp(1.3rem, 2.6vw, 2rem); }
@@ -721,6 +728,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="song"><span>Song clips</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="lyric"><span>Next lyric</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="video"><span>Video clips</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="whatnext"><span>What happens next?</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="photo"><span>Photos</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="hair"><span>Whose hair is it anyway?</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="buzz"><span>Buzzers</span></label>
@@ -786,18 +794,28 @@
             </div>
           </div>
           <div class="stack hidden" id="video-fields" style="gap:12px">
-            <p class="muted small">Paste a YouTube or TikTok link, then pick where the clip starts and stops. It plays on the telly in their own player; phones never see it.</p>
+            <p class="muted small" id="v-help">Paste a YouTube or TikTok link, then pick where the clip starts and stops. It plays on the telly in their own player; phones never see it.</p>
+            <div class="vupload hidden" id="v-upload-row">
+              <button class="btn" id="btn-v-upload" type="button">Upload a video</button>
+              <input id="v-file" type="file" accept="video/mp4,video/quicktime,video/webm,video/*" class="hidden">
+              <span class="muted small" id="v-file-status" role="status"></span>
+              <button class="btn-ghost small hidden" id="btn-v-unfile" type="button">Use a link instead</button>
+            </div>
             <div class="vfields">
-              <div class="field"><label for="v-link">YouTube or TikTok link</label><input id="v-link" type="text" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></div>
-              <div class="field"><label for="v-start">Start at</label><input id="v-start" type="text" inputmode="numeric" maxlength="8" placeholder="1:05" autocomplete="off"></div>
-              <div class="field"><label for="v-end">Stop at</label><input id="v-end" type="text" inputmode="numeric" maxlength="8" placeholder="1:15" autocomplete="off"></div>
+              <div class="field" id="v-link-field"><label for="v-link">YouTube or TikTok link</label><input id="v-link" type="text" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></div>
+              <div class="field"><label for="v-start">Start at</label><input id="v-start" type="text" inputmode="decimal" maxlength="8" placeholder="1:05" autocomplete="off"></div>
+              <div class="field"><label for="v-end" id="v-end-label">Stop at</label><input id="v-end" type="text" inputmode="decimal" maxlength="8" placeholder="1:15" autocomplete="off"></div>
+            </div>
+            <div class="field hidden" id="v-upto-field" style="max-width:22rem">
+              <label for="v-upto">At the answer, play on to</label>
+              <input id="v-upto" type="text" inputmode="decimal" maxlength="8" placeholder="The end of the video" autocomplete="off">
             </div>
             <label class="penaltyswitch" style="margin:0"><input id="v-hide" type="checkbox"><span>Sound only: keep the picture covered until the answer is shown</span></label>
             <div class="row" style="align-items:center;gap:10px">
               <button class="btn" id="btn-v-test" type="button">Preview the clip</button>
               <span class="muted small" id="v-status" role="status"></span>
             </div>
-            <div class="vframe vpreview hidden" id="v-preview-frame"><div class="vplayer" id="v-preview"></div><div class="vplayer hidden" id="t-preview"></div></div>
+            <div class="vframe vpreview hidden" id="v-preview-frame"><div class="vplayer" id="v-preview"></div><div class="vplayer hidden" id="t-preview"></div><div class="vplayer hidden" id="f-preview"></div></div>
           </div>
           <div class="stack hidden" id="photo-fields" style="gap:12px">
             <p class="muted small" id="photo-help"></p>
@@ -1018,6 +1036,7 @@
         <div class="vframe" id="vframe">
           <div class="vplayer" id="vplayer"></div>
           <div class="vplayer hidden" id="tplayer"></div>
+          <div class="vplayer hidden" id="fplayer"></div>
           <div class="vcover" id="vcover">Press play</div>
         </div>
         <div class="vbtns">
@@ -1170,6 +1189,7 @@
 <script src="/youtube.js"></script>
 <script src="/juke.js"></script>
 <script src="/tiktok.js"></script>
+<script src="/videofile.js"></script>
 <script src="/ttt.js"></script>
 <script src="/sfx.js"></script>
 <script src="/muzak.js"></script>
@@ -1180,7 +1200,7 @@
   "use strict";
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
-  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
+  var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", whatnext: "What happens next?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
     emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
@@ -1817,7 +1837,8 @@
     var backing = !!q.song && QMSpotify.ready() && !isLine && !isTune &&
       ["song", "lyric", "intro", "video"].indexOf(kind) < 0 && !state.round.hosted && !state.party;
     var isSong = (kind === "song" || mystery || backing) && !!q.song;
-    var isVideo = kind === "video" && !!q.video;
+    var isVideo = (kind === "video" || kind === "whatnext") && !!q.video;
+    var isNext = kind === "whatnext" && isVideo;
     var isLyric = kind === "lyric" && !!q.song;
     var isIntro = kind === "intro", isReveal = kind === "reveal";
     var isPhoto = (kind === "photo" || kind === "hair" || isReveal) && !!q.image;
@@ -1893,11 +1914,18 @@
       el("btn-lon").classList.toggle("hidden", !revealed);
       if (revealed && !playingButton) songHint("Play on to hear how it goes.");
     }
-    if (isVideo) {
+    if (isVideo && !isNext) {
       el("btn-von").classList.toggle("hidden", !revealed);
       el("btn-vplay").textContent = revealed ? "Play it again" : "Play the clip";
       if (revealed && !videoBusy) videoHint("Play on to see what happens next.");
     }
+    if (isNext) {
+      el("btn-von").classList.add("hidden");
+      el("btn-vplay").textContent = revealed ? "Play it all again" : "Play the start again";
+      // The answer is up: play on and show what happened.
+      if (revealed && payoffKey !== key) { payoffKey = key; playPayoff(q.video); }
+    }
+    if (!revealed && payoffKey === key) payoffKey = "";
     if (isSong) {
       el("cliprow").querySelector("[data-more]").classList.toggle("hidden", !revealed && !isLine && !backing);
       if (revealed && !backing) songHint("It’s " + q.song.title + (q.song.artist ? " by " + q.song.artist : "") + ".");
@@ -1919,6 +1947,8 @@
       else if (isSong && QMSpotify.ready()) playSoon(el("cliprow").querySelector(backing || isLine ? "[data-more]" : '[data-ms="5000"]'));
       // A sound-only clip is a song to name, so it starts like one.
       else if (isVideo && q.video && q.video.hide) playSoon("btn-vplay");
+      // What happens next? shows its start as soon as the question is up.
+      else if (isNext) playSoon("btn-vplay");
       // Beat the intro: the first second, with nobody pressing anything.
       else if (isIntro && state.intro.step >= 0 && !b.buzzed) introSoon();
     } else if (fresh) clearTimeout(soonTimer);
@@ -1965,7 +1995,7 @@
   // down, and Wait holds the answer on screen for as long as it is needed.
   function counting(bar, button) {
     var revealed = state.stage === "reveal";
-    QMNext.paint(el(bar), revealed ? state.next : null);
+    QMNext.paint(el(bar), revealed && !state.payoff ? state.next : null);
     el(button).classList.toggle("hidden", !revealed || !(state.next || state.waiting));
     el(button).textContent = state.waiting ? "Carry on" : "Wait";
   }
@@ -2627,9 +2657,25 @@
     backupSay(ids.length ? "Putting the photos back…" : "Restoring…");
     var chain = saving;
     ids.forEach(function (id) { chain = chain.then(function () { return putBack(id); }); });
+    // Your own videos are not in the backup file: a question whose video is
+    // no longer here is left out, and you are told.
+    var goneVideos = {}, droppedVideos = 0;
+    data.rounds.forEach(function (r) { (r.questions || []).forEach(function (q) {
+      if (q.video && q.video.site === "file" && goneVideos[q.video.id] === undefined) {
+        goneVideos[q.video.id] = null;
+        var vid = q.video.id;
+        chain = chain.then(function () {
+          return fetch("/api/video/" + encodeURIComponent(vid), { method: "HEAD" }).then(function (r) { goneVideos[vid] = !r.ok; }, function () { goneVideos[vid] = true; });
+        });
+      }
+    }); });
     saving = chain.then(function () {
       var rounds = data.rounds.map(function (r) {
-        return { id: r.id, name: r.name, kind: r.kind, topic: r.topic, questions: (r.questions || []).map(function (q) {
+        return { id: r.id, name: r.name, kind: r.kind, topic: r.topic, questions: (r.questions || []).filter(function (q) {
+          var gone = q.video && q.video.site === "file" && goneVideos[q.video.id];
+          if (gone) droppedVideos += 1;
+          return !gone;
+        }).map(function (q) {
           if (!q.image || !q.image.id) return q;
           var copy = Object.assign({}, q);
           copy.image = Object.assign({}, q.image, { id: newId[q.image.id] });
@@ -2646,7 +2692,7 @@
       resetForm();
       el("save-state").classList.remove("bad");
       el("save-state").textContent = "Saved";
-      backupSay("Restored. Your rounds are back.");
+      backupSay("Restored. Your rounds are back." + (droppedVideos ? " " + (droppedVideos === 1 ? "One What happens next? question was" : droppedVideos + " What happens next? questions were") + " left out: their videos are not in the backup, so upload them again." : ""));
     }).catch(function (e) {
       backupSay("Not restored: " + e.message + " Your rounds are as they were.", true);
     });
@@ -2746,17 +2792,21 @@
     if (!el("suggest").classList.contains("hidden")) drawSuggest();
   }
 
-  function clock(secs) { secs = Math.round(secs || 0); return Math.floor(secs / 60) + ":" + ("0" + (secs % 60)).slice(-2); }
+  function clock(secs) {
+    secs = Math.round((secs || 0) * 10) / 10;
+    var whole = Math.floor(secs), tenth = Math.round((secs - whole) * 10);
+    return Math.floor(whole / 60) + ":" + ("0" + (whole % 60)).slice(-2) + (tenth ? "." + tenth : "");
+  }
   function parseClock(text) {
     text = String(text || "").trim();
     if (!text) return 0;
-    var m = /^(\d{1,2}):(\d{1,2})$/.exec(text);
+    var m = /^(\d{1,2}):(\d{1,2}(?:\.\d)?)$/.exec(text);
     if (m) return Number(m[1]) * 60 + Number(m[2]);
-    return /^\d{1,3}$/.test(text) ? Number(text) : NaN;
+    return /^\d{1,3}(?:\.\d)?$/.test(text) ? Number(text) : NaN;
   }
 
   // Each way of playing has its own fields in the question form.
-  var ASKS = { song: "What’s that song?", video: "Which film is this from?", photo: "Who is this?", hair: "Whose hair is it anyway?", intro: "Beat the intro", reveal: "Who is this?" };
+  var ASKS = { song: "What’s that song?", video: "Which film is this from?", whatnext: "What happens next?", photo: "Who is this?", hair: "Whose hair is it anyway?", intro: "Beat the intro", reveal: "Who is this?" };
   function drawMode() {
     var kind = current().kind;
     var song = kind === "song", video = kind === "video", lyric = kind === "lyric";
@@ -2778,8 +2828,19 @@
       ? "Optional: to play the song up to the line, type it here and say where to start and stop. Leave it blank to just show the words."
       : intro ? "Type the song, and where its intro starts if that is not the very beginning. The telly plays 1 second, then 2, 4, 8 and 15. The less they hear, the more it is worth. The song is the answer."
       : "Type the song and Quizzmass finds it on Spotify when you play. The phones never see it.";
-    el("video-fields").classList.toggle("hidden", !video);
-    if (!video) stopPreview();
+    var whatnext = kind === "whatnext";
+    el("video-fields").classList.toggle("hidden", !(video || whatnext));
+    if (!(video || whatnext)) stopPreview();
+    el("v-upload-row").classList.toggle("hidden", !whatnext);
+    el("v-upto-field").classList.toggle("hidden", !whatnext);
+    el("v-hide").parentNode.classList.toggle("hidden", whatnext);
+    el("v-end-label").textContent = whatnext ? "Freeze at" : "Stop at";
+    el("v-start").placeholder = whatnext ? "0:00" : "1:05";
+    el("v-end").placeholder = whatnext ? "0:02" : "1:15";
+    el("v-help").textContent = whatnext
+      ? "Upload a video, or paste a YouTube or TikTok link. The telly plays the start and freezes, everyone picks what happens next, then it plays on to show them. Two seconds is plenty. Instagram and LinkedIn can’t be paused, so save the video from there and upload it."
+      : "Paste a YouTube or TikTok link, then pick where the clip starts and stops. It plays on the telly in their own player; phones never see it.";
+    drawFile();
     el("photo-fields").classList.toggle("hidden", !photo);
     el("p-fx-field").classList.toggle("hidden", !reveal);
     el("p-zoomside").classList.toggle("hidden", !(hair || closeUp));
@@ -3122,20 +3183,82 @@
     return { pending: true };
   }
   function readVideo() {
-    var link = readLink();
-    if (!link) return { error: "Paste a YouTube or TikTok link." };
+    var whatnext = current().kind === "whatnext";
+    var link = whatnext && fileVideo && !el("v-link").value.trim() ? { site: "file", id: fileVideo.id } : readLink();
+    if (!link) return { error: whatnext ? "Upload a video, or paste a YouTube or TikTok link." : "Paste a YouTube or TikTok link." };
     if (link.pending) { checkLink(); return { error: "Asking TikTok which video that is. Try again in a moment." }; }
     var start = parseClock(el("v-start").value);
     var end = parseClock(el("v-end").value);
     if (isNaN(start)) return { error: "Start at takes seconds, or minutes:seconds, like 1:05." };
-    if (isNaN(end) || !el("v-end").value.trim()) return { error: "Say where the clip stops, like 1:15." };
-    if (end <= start) return { error: "The clip must stop after it starts." };
-    if (end - start > 300) return { error: "Keep the clip under five minutes." };
+    if (whatnext && !el("v-end").value.trim()) end = start + 2;
+    if (isNaN(end) || !el("v-end").value.trim() && !whatnext) return { error: "Say where the clip stops, like 1:15." };
+    if (end <= start) return { error: whatnext ? "It must freeze after it starts." : "The clip must stop after it starts." };
+    if (whatnext && end - start > 30) return { error: "Show less than 30 seconds before the question. Two is plenty." };
+    if (!whatnext && end - start > 300) return { error: "Keep the clip under five minutes." };
     var video = { id: link.id, start: start, end: end };
-    if (link.site === "tiktok") video.site = "tiktok";
-    if (el("v-hide").checked) video.hide = true;
+    if (link.site !== "youtube") video.site = link.site;
+    if (whatnext) {
+      if (el("v-upto").value.trim()) {
+        var upto = parseClock(el("v-upto").value);
+        if (isNaN(upto) || upto <= end) return { error: "It must play on past where it freezes." };
+        if (upto - end > 180) return { error: "Play on for three minutes at most." };
+        video.upto = upto;
+      }
+    } else if (el("v-hide").checked) video.hide = true;
     return { video: video };
   }
+
+  /* ---------- What happens next?: a video file of your own ---------- */
+  var fileVideo = null;      // {id, name, seconds}: the video uploaded for this question
+  function mb(bytes) { return (Math.round(bytes / 104857.6) / 10) + " MB"; }
+  function drawFile() {
+    var on = current().kind === "whatnext" && !!fileVideo;
+    el("btn-v-unfile").classList.toggle("hidden", !on);
+    el("btn-v-upload").textContent = on ? "Upload a different video" : "Upload a video";
+    el("v-link-field").classList.toggle("hidden", on);
+    if (!on && el("v-file-status").getAttribute("data-busy") !== "1") el("v-file-status").textContent = "";
+    if (on) el("v-file-status").textContent = "Using " + fileVideo.name + (fileVideo.seconds ? ", " + clock(fileVideo.seconds) + " long" : "") + ".";
+  }
+  el("btn-v-upload").addEventListener("click", function () { el("v-file").click(); });
+  el("btn-v-unfile").addEventListener("click", function () { fileVideo = null; drawFile(); });
+  // Check this browser can play it before sending it: a phone's newest
+  // format plays on the phone, and not always on a laptop.
+  function canPlay(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file), probe = document.createElement("video");
+      var done = function (seconds) { clearTimeout(t); URL.revokeObjectURL(url); probe.removeAttribute("src"); resolve(seconds); };
+      var t = setTimeout(function () { done(null); }, 10000);
+      probe.preload = "metadata";
+      probe.muted = true;
+      probe.onloadedmetadata = function () { done(probe.videoWidth ? probe.duration || 0 : null); };
+      probe.onerror = function () { done(null); };
+      probe.src = url;
+    });
+  }
+  el("v-file").addEventListener("change", function () {
+    var file = el("v-file").files && el("v-file").files[0];
+    el("v-file").value = "";
+    if (!file) return;
+    var say = function (text, busy) { el("v-file-status").textContent = text; el("v-file-status").setAttribute("data-busy", busy ? "1" : "0"); };
+    if (file.size > 40 * 1024 * 1024) { say("That video is " + mb(file.size) + ". Keep it under 40 MB: trim it to the bit you need first."); return; }
+    say("Checking it plays…", true);
+    canPlay(file).then(function (seconds) {
+      if (seconds === null) {
+        say("This browser can’t play that video. On an iPhone, send it to yourself on WhatsApp and save that copy, or set the camera to Most Compatible.");
+        return;
+      }
+      say("Uploading " + mb(file.size) + "…", true);
+      return fetch("/api/video", { method: "POST", headers: { "Content-Type": file.type || "video/mp4" }, body: file })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (r) {
+          if (!r.ok) { say(r.d.error || "That video would not upload."); return; }
+          fileVideo = { id: r.d.id, name: "“" + (file.name || "your video").slice(0, 40) + "”", seconds: seconds };
+          el("v-link").value = "";
+          say("", false);
+          drawFile();
+        });
+    }).catch(function () { say("That video would not upload. Check the internet and try again."); });
+  });
   el("v-link").addEventListener("input", function () {
     var link = readLink();
     el("v-status").textContent = el("v-link").value.trim() && !link ? "That is not a YouTube or TikTok link." : "";
@@ -3170,18 +3293,21 @@
   el("btn-v-test").addEventListener("click", function () {
     var read = readVideo();
     if (read.error) { el("v-status").textContent = read.error; return; }
-    var site = read.video.site === "tiktok" ? "tiktok" : "youtube";
+    var site = read.video.site === "tiktok" || read.video.site === "file" ? read.video.site : "youtube";
     stopPreview();
     el("v-preview-frame").classList.remove("hidden");
     el("v-preview-frame").classList.toggle("tall", site === "tiktok");
-    el("v-preview").classList.toggle("hidden", site === "tiktok");
+    el("v-preview").classList.toggle("hidden", site !== "youtube");
     el("t-preview").classList.toggle("hidden", site !== "tiktok");
+    el("f-preview").classList.toggle("hidden", site !== "file");
     if (!previews[site]) {
-      previews[site] = (site === "tiktok" ? QMTikTok : QMYouTube).player(el(site === "tiktok" ? "t-preview" : "v-preview"), function (what, detail) {
+      var maker = site === "tiktok" ? QMTikTok : site === "file" ? QMFile : QMYouTube;
+      previews[site] = maker.player(el({ youtube: "v-preview", tiktok: "t-preview", file: "f-preview" }[site]), function (what, detail) {
         if (what === "loading") el("v-status").textContent = "Loading…";
-        if (what === "playing") el("v-status").textContent = "Playing the clip…";
-        if (what === "stopped") el("v-status").textContent = "That’s the clip. Happy with it? Fill in the answers.";
+        if (what === "playing") el("v-status").textContent = current().kind === "whatnext" ? "Playing the start…" : "Playing the clip…";
+        if (what === "stopped") el("v-status").textContent = current().kind === "whatnext" ? "That’s where it freezes. Now write what happens next, and three that don’t." : "That’s the clip. Happy with it? Fill in the answers.";
         if (what === "error") el("v-status").textContent = detail;
+        if (what === "shape") el("v-preview-frame").classList.toggle("tall", detail < 1);
       });
     }
     previews[site].play(read.video);
@@ -3608,6 +3734,7 @@
     found = null; el("f-result").classList.add("hidden"); el("f-status").textContent = ""; el("f-name").value = "";
     el("v-link").value = ""; el("v-start").value = ""; el("v-end").value = ""; el("v-status").textContent = "";
     el("v-hide").checked = false;
+    el("v-upto").value = ""; fileVideo = null; drawFile();
     el("v-preview-frame").classList.add("hidden"); stopPreview();
     for (var i = 0; i < 4; i++) el("ans-" + i).value = "";
     for (var k = 0; k < 8; k++) { el("bt-" + k).value = ""; el("bp-" + k).value = ""; }
@@ -3630,12 +3757,16 @@
     el("p-status").textContent = "";
     pickRadio("p-fx", q.image && q.image.fx === "zoom" ? "zoom" : "blur");
     drawPhoto();
-    el("v-link").value = !q.video ? "" : q.video.site === "tiktok" ? "https://www.tiktok.com/@_/video/" + q.video.id : "https://youtu.be/" + q.video.id;
+    var own = q.video && q.video.site === "file";
+    fileVideo = own ? { id: q.video.id, name: "your uploaded video", seconds: 0 } : null;
+    el("v-link").value = !q.video || own ? "" : q.video.site === "tiktok" ? "https://www.tiktok.com/@_/video/" + q.video.id : "https://youtu.be/" + q.video.id;
     el("v-start").value = q.video ? clock(q.video.start) : "";
     el("v-end").value = q.video ? clock(q.video.end) : "";
+    el("v-upto").value = q.video && q.video.upto ? clock(q.video.upto) : "";
     el("v-hide").checked = !!(q.video && q.video.hide);
     el("v-status").textContent = "";
-    if (q.video) checkLink();
+    drawFile();
+    if (q.video && !own) checkLink();
     el("q-note").value = q.note || "";
     el("s-title").value = q.song ? q.song.title : "";
     el("s-artist").value = q.song ? q.song.artist || "" : "";
@@ -3704,7 +3835,7 @@
       if (!text) text = ASKS[kind];
     }
     var video = null;
-    if (kind === "video") {
+    if (kind === "video" || kind === "whatnext") {
       var read = readVideo();
       if (read.error) return problem(read.error);
       video = read.video;
@@ -3719,7 +3850,7 @@
         return problem("Heads up: YouTube shows this video’s title on screen when the clip starts, and it says “" +
           videoTitles[video.id] + "”, which gives away “" + rightText + "”. Find another upload, or press the button again to keep it.");
       }
-      if (!text) text = ASKS.video;
+      if (!text) text = ASKS[kind];
     }
     if (!text) return problem(kind === "timeline" ? "Say what it is, or name a song." : kind === "emoji" ? "Put the emojis in first."
       : kind === "charades" ? "Say what is to be acted out." : "Write the question first.");
@@ -3854,16 +3985,21 @@
     el("video-hint").textContent = text || "\u00a0";
     el("video-hint").classList.toggle("bad", !!bad);
   }
-  // One player for YouTube and one for TikTok, each made when first needed.
+  // One player for YouTube, one for TikTok and one for your own video files,
+  // each made when first needed.
+  var payoffKey = "", payoffOn = false;
+  function whatNext() { return !!(state && state.round && state.round.kind === "whatnext"); }
   function tellyPlayer(site) {
-    site = site === "tiktok" ? "tiktok" : "youtube";
+    site = site === "tiktok" || site === "file" ? site : "youtube";
     if (tellies[site]) return tellies[site];
-    var maker = site === "tiktok" ? QMTikTok : QMYouTube;
-    tellies[site] = maker.player(el(site === "tiktok" ? "tplayer" : "vplayer"), function (what, detail) {
+    var maker = site === "tiktok" ? QMTikTok : site === "file" ? QMFile : QMYouTube;
+    tellies[site] = maker.player(el({ youtube: "vplayer", tiktok: "tplayer", file: "fplayer" }[site]), function (what, detail) {
+      if (what === "shape") { fitFrame(detail); return; }
       if (what === "loading") { videoBusy = true; videoHint("Loading…"); }
       if (what === "playing") {
         videoBusy = true;
         var q = state && state.question;
+        el("vcover").classList.remove("peek");
         if (q && q.video && q.video.hide && state.stage === "question") {
           el("vcover").textContent = "Listen… what song is this?";
           el("vcover").classList.remove("gone");
@@ -3872,24 +4008,58 @@
       }
       if (what === "stopped") {
         videoBusy = false;
+        var next = whatNext();
+        // What happens next?: your own video holds on the frame where it
+        // stopped, with the question across it. A YouTube or TikTok player
+        // shows its own screen when stopped, so that is covered over.
+        var own = next && state.question && state.question.video && state.question.video.site === "file";
         el("vcover").classList.remove("gone");
+        el("vcover").classList.toggle("peek", own);
         var hidden = state && state.question && state.question.video && state.question.video.hide;
-        el("vcover").textContent = state && state.stage === "reveal" ? "That’s the clip" : hidden ? "Which song was that?" : "What did you spot?";
-        videoHint(state && state.stage === "reveal" ? "Play it again, or play on." : "Play it again if you like.");
+        el("vcover").textContent = next ? (state.stage === "reveal" ? "That’s what happened" : "What happens next?")
+          : state && state.stage === "reveal" ? "That’s the clip" : hidden ? "Which song was that?" : "What did you spot?";
+        videoHint(next ? (state.stage === "reveal" ? "Play it all again if you like." : "Pick what happens next on your phone.")
+          : state && state.stage === "reveal" ? "Play it again, or play on." : "Play it again if you like.");
+        // The rest of the video has played: the game can move on.
+        if (payoffOn && next && state.stage === "reveal") { payoffOn = false; act({ action: "payoffDone" }); }
       }
-      if (what === "error") { videoBusy = false; el("vcover").classList.remove("gone"); videoHint(detail, true); }
+      if (what === "error") {
+        videoBusy = false; el("vcover").classList.remove("gone", "peek"); videoHint(detail, true);
+        if (payoffOn && whatNext() && state.stage === "reveal") { payoffOn = false; act({ action: "payoffDone" }); }
+      }
     });
     return tellies[site];
   }
+  // Your own video can be any shape: the frame follows it.
+  function fitFrame(ratio) {
+    if (!ratio || !isFinite(ratio)) return;
+    el("vframe").classList.remove("tall");
+    el("vframe").style.aspectRatio = String(ratio);
+    el("vframe").style.width = "min(100%, calc(var(--media-h, 40vh) * " + ratio.toFixed(4) + "))";
+  }
   function videoReady(video) {
-    var tiktok = video.site === "tiktok";
-    el("vframe").classList.toggle("tall", tiktok);
-    el("vplayer").classList.toggle("hidden", tiktok);
-    el("tplayer").classList.toggle("hidden", !tiktok);
-    el("vcover").textContent = "Press play";
-    el("vcover").classList.remove("gone");
+    var site = video.site === "tiktok" || video.site === "file" ? video.site : "youtube";
+    el("vframe").style.aspectRatio = "";
+    el("vframe").style.width = "";
+    el("vframe").classList.toggle("tall", site === "tiktok");
+    el("vplayer").classList.toggle("hidden", site !== "youtube");
+    el("tplayer").classList.toggle("hidden", site !== "tiktok");
+    el("fplayer").classList.toggle("hidden", site !== "file");
+    el("vcover").textContent = whatNext() ? "What happens next?" : "Press play";
+    el("vcover").classList.remove("gone", "peek");
     videoHint("\u00a0");
-    tellyPlayer(video.site).warmUp().catch(function (e) { videoHint(e.message, true); });
+    var p = tellyPlayer(site);
+    p.warmUp().catch(function (e) { videoHint(e.message, true); });
+    if (p.prepare) p.prepare(video);
+  }
+  // At the answer, What happens next? plays on to show what did.
+  function playPayoff(video) {
+    payoffOn = true;
+    var site = video.site === "tiktok" || video.site === "file" ? video.site : "youtube";
+    var p = tellyPlayer(site);
+    // Up to where the host said, or to the end of the video.
+    var secs = video.upto ? video.upto - video.end : site === "file" ? null : 180;
+    p.playOn(video, secs);
   }
   function stopVideo() {
     videoBusy = false;
@@ -3898,7 +4068,16 @@
   }
   el("btn-vplay").addEventListener("click", function () {
     if (!state || !state.question || !state.question.video) return;
-    tellyPlayer(state.question.video.site).play(state.question.video);
+    var video = state.question.video;
+    // What happens next?, once the answer is up: all of it, start to finish.
+    if (whatNext() && state.stage === "reveal") {
+      payoffOn = false;
+      var to = video.upto || (video.site === "file" ? null : video.end + 180);
+      var all = { id: video.id, start: video.start, end: to === null ? 1e6 : to, site: video.site };
+      tellyPlayer(video.site).play(all);
+      return;
+    }
+    tellyPlayer(video.site).play(video);
   });
   el("btn-von").addEventListener("click", function () {
     if (!state || !state.question || !state.question.video) return;

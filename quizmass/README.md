@@ -94,6 +94,7 @@ the calendar alerts, and the nudges Dan sends.
 | Video clips | Part of a YouTube or TikTok video |
 | Photos | A photo on the telly: who, or what, is it? |
 | Whose hair is it anyway? | A close-up of a photo. The first right answer wins |
+| What happens next? | The start of a video, then it freezes. Pick what happens next; it plays on to show you |
 | Buzzers | First to buzz says the answer out loud. The host judges |
 | Top answers | Two teams guess the most popular answers on a board |
 | Beat the intro | A song a second at a time. The less you hear, the more you score |
@@ -607,6 +608,29 @@ The built-in **Finish the Line** round is words only, and uses old songs that
 are out of copyright (Auld Lang Syne, Daisy Bell, Jingle Bells and friends),
 so their lines can be printed in full. In your own rounds, use any song you
 like.
+
+## What happens next?
+
+Choose *What happens next?* in the editor. For each question:
+
+- **The video:** upload a video file from your phone or laptop (MP4, MOV or
+  WebM, up to 40 MB, 15 each), or paste a YouTube or TikTok link.
+  Instagram and LinkedIn videos can't be stopped part way in their own
+  players, so save the video from there and upload it.
+- **Freeze at:** how much plays before the question, two seconds unless you
+  say otherwise. *Start at* is for a video whose interesting bit is not at
+  the beginning.
+- **Four answers**, one of them right, as in any question.
+- **At the answer, play on to:** optional. Left blank, it plays to the end of
+  the video.
+
+On the night the telly plays the start by itself and holds on the last frame.
+Everyone picks on their phone. When the answer goes up, the video plays on to
+show what happened, and the next question comes up once it has finished.
+
+Uploaded videos are kept with your quiz like your photos, and only your own
+host screen can play them. They are not included in a backup file, so keep
+the originals.
 
 ## Photos, and "Whose hair is it anyway?"
 

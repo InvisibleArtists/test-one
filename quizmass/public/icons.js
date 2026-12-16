@@ -12,6 +12,8 @@
     piano: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 13v6M15 13v6"/><path d="M7.5 5h3v8h-3zM13.5 5h3v8h-3z"' + F + '/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
     video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9v6l5-3z"' + F + '/>',
+    // What happens next?: a frame on pause, and the question mark of what comes after.
+    whatnext: '<rect x="2.5" y="5" width="13" height="14" rx="2.5"/><path d="M7 9.5v5M10.5 9.5v5"/><path d="M18 9.2a2.2 2.2 0 1 1 3 2.05c-.6.25-.9.7-.9 1.35v.4"/><circle cx="20.1" cy="16.6" r=".6"' + F + '/>',
     camera: '<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     scissors: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8.2 8 20 18M8.2 16 20 6"/>',
     buzzer: '<path d="M6 15a6 6 0 0 1 12 0z"/><rect x="3.5" y="15" width="17" height="4.5" rx="1.5"/><path d="M12 3v2.5M5.5 5.5l1.6 1.8M18.5 5.5l-1.6 1.8"/>',
@@ -50,7 +52,7 @@
   };
 
   // Which picture goes with which kind of round, subject and kind of game.
-  var KIND = { quiz: "quiz", tune: "piano", song: "note", lyric: "mic", video: "video", photo: "camera", hair: "scissors",
+  var KIND = { quiz: "quiz", tune: "piano", song: "note", lyric: "mic", video: "video", whatnext: "whatnext", photo: "camera", hair: "scissors",
     buzz: "buzzer", survey: "people", intro: "stopwatch", reveal: "magnifier", timeline: "timeline",
     emoji: "smile", closest: "target", likely: "crown", bluff: "mask", charades: "act", wager: "dice", santa: "gift" };
   var TOPIC = { music: "note", film: "clapper", food: "food", nature: "leaf", history: "hourglass", geography: "globe", mixed: "star" };

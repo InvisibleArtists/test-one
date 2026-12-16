@@ -116,7 +116,7 @@
   "use strict";
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
-  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
+  var STYLE = { tune: "Piano", song: "Song clips", video: "Video", whatnext: "What next?", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
     emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var session = null, state = null, source = null;
 
@@ -363,6 +363,10 @@
     if (kind === "video" && q.video) {
       main.appendChild(cue(revealed ? "Play the clip again" : "Play the clip on the telly", "vplay", "big"));
       if (revealed) main.appendChild(cue("Play on", "von"));
+    }
+    if (kind === "whatnext" && q.video) {
+      main.appendChild(cue(revealed ? "Play it all again" : "Play the start again", "vplay", "big"));
+      main.appendChild(node("p", "muted small", revealed ? "It plays on by itself to show what happened." : "It plays by itself, then freezes."));
     }
     if (kind === "lyric" && q.song) {
       main.appendChild(cue("Play the song on the telly", "lplay", "big"));

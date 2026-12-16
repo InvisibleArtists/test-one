@@ -8,7 +8,7 @@
 // app sees the same thing: a small key-value store, read once into memory
 // at start-up and written through on every change.
 //
-// Photos for the photo rounds are kept apart from that, as "blobs": they are
+// Photos for the photo rounds, and videos of your own, are kept apart from that, as "blobs": they are
 // big, and only ever fetched one at a time, so they are not held in memory.
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ function fileStore(file) {
     let names = [];
     try { names = fs.readdirSync(blobDir); } catch (e) {}
     return names.map((n) => {
-      const m = /^([a-z0-9-]+)__([a-f0-9]+)\.(jpg|png|webp)$/.exec(n);
+      const m = /^([a-z0-9-]+)__([a-f0-9]+)\.(jpg|png|webp|mp4|mov|webm)$/.exec(n);
       return m ? { owner: m[1], id: m[2], type: TYPE[m[3]], full: path.join(blobDir, n) } : null;
     }).filter(Boolean);
   };
@@ -49,7 +49,7 @@ function fileStore(file) {
     },
     async listBlobs(owner) {
       return blobFiles().filter((f) => f.owner === owner)
-        .map((f) => ({ id: f.id, created: fs.statSync(f.full).mtimeMs }));
+        .map((f) => ({ id: f.id, type: f.type, created: fs.statSync(f.full).mtimeMs }));
     },
     async deleteBlob(id) {
       const name = blobFiles().find((f) => f.id === id);
@@ -59,8 +59,8 @@ function fileStore(file) {
   };
 }
 
-const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-const TYPE = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+const TYPE = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
 
 function postgresStore(url) {
   const { Pool } = require('pg');
@@ -104,8 +104,8 @@ function postgresStore(url) {
       return { owner: row.owner, type: row.type, data: row.data, created: new Date(row.created_at).getTime() };
     },
     async listBlobs(owner) {
-      const r = await pool.query('SELECT id, created_at FROM quizmass_blob WHERE owner = $1', [owner]);
-      return r.rows.map((row) => ({ id: row.id, created: new Date(row.created_at).getTime() }));
+      const r = await pool.query('SELECT id, type, created_at FROM quizmass_blob WHERE owner = $1', [owner]);
+      return r.rows.map((row) => ({ id: row.id, type: row.type, created: new Date(row.created_at).getTime() }));
     },
     async deleteBlob(id) { await pool.query('DELETE FROM quizmass_blob WHERE id = $1', [id]); },
     async close() { await pool.end(); }

@@ -97,6 +97,32 @@ function upload(buffer, who) {
     req.end(buffer);
   });
 }
+function uploadVideo(buffer, who, type) {
+  return new Promise((resolve, reject) => {
+    const headers = { 'Content-Type': type || 'video/mp4', 'Content-Length': buffer.length };
+    if (who) headers.Cookie = who;
+    const req = http.request(base + '/api/video', { method: 'POST', headers }, (res) => {
+      let raw = '';
+      res.on('data', (c) => raw += c);
+      res.on('end', () => resolve({ status: res.statusCode, body: raw ? JSON.parse(raw) : {} }));
+    });
+    req.on('error', reject);
+    req.end(buffer);
+  });
+}
+function fetchRange(urlPath, who, range, method) {
+  return new Promise((resolve, reject) => {
+    const headers = who ? { Cookie: who } : {};
+    if (range) headers.Range = range;
+    const req = http.request(base + urlPath, { method: method || 'GET', headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
 function fetchBytes(urlPath, who) {
   return new Promise((resolve, reject) => {
     const req = http.request(base + urlPath, { method: 'GET', headers: who ? { Cookie: who } : {} }, (res) => {
@@ -4270,6 +4296,126 @@ function fetchBytes(urlPath, who) {
     const pTok = (await post('/api/join', { pin: phonesOnly.body.pin }, sonia)).body.token;
     const none = await post('/api/action', { pin: phonesOnly.body.pin, token: pTok, action: 'juke', op: 'skip' });
     check('a game with no telly has no jukebox', () => { assert.strictEqual(none.status, 409); assert.match(none.body.error, /telly/); });
+  }
+
+  // --- What happens next? ---------------------------------------------------
+  {
+    // An MP4 starts with a box called ftyp: enough for Quizzmass to know it.
+    const fakeMp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(2000, 7)]);
+    const fakeMov = Buffer.concat([Buffer.from([0, 0, 0, 0x14]), Buffer.from('ftypqt  '), Buffer.alloc(500, 3)]);
+    const up = await uploadVideo(fakeMp4, orlando);
+    const mov = await uploadVideo(fakeMov, orlando, 'video/quicktime');
+    const notVideo = await uploadVideo(Buffer.alloc(400, 1), orlando);
+    const stranger = await uploadVideo(fakeMp4);
+    check('a video uploads, an MP4 or a MOV, and anything else is turned away', () => {
+      assert.strictEqual(up.status, 200);
+      assert.match(up.body.id, /^[a-f0-9]{24}$/);
+      assert.strictEqual(up.body.bytes, fakeMp4.length);
+      assert.strictEqual(mov.status, 200);
+      assert.strictEqual(notVideo.status, 400);
+      assert.strictEqual(stranger.status, 401);
+    });
+    const vid = up.body.id, path = '/api/video/' + vid;
+    const whole = await fetchRange(path, orlando);
+    const piece = await fetchRange(path, orlando, 'bytes=0-99');
+    const tail = await fetchRange(path, orlando, 'bytes=-10');
+    const past = await fetchRange(path, orlando, 'bytes=999999-');
+    const head = await fetchRange(path, orlando, null, 'HEAD');
+    const movBack = await fetchRange('/api/video/' + mov.body.id, orlando, 'bytes=0-15');
+    check('the telly can fetch it whole or in pieces, as a video player asks', () => {
+      assert.strictEqual(whole.status, 200);
+      assert.strictEqual(whole.headers['content-type'], 'video/mp4');
+      assert.strictEqual(whole.headers['accept-ranges'], 'bytes');
+      assert.ok(whole.data.equals(fakeMp4));
+      assert.strictEqual(piece.status, 206);
+      assert.strictEqual(piece.headers['content-range'], 'bytes 0-99/' + fakeMp4.length);
+      assert.ok(piece.data.equals(fakeMp4.subarray(0, 100)));
+      assert.strictEqual(tail.status, 206);
+      assert.ok(tail.data.equals(fakeMp4.subarray(fakeMp4.length - 10)));
+      assert.strictEqual(past.status, 416);
+      assert.strictEqual(head.status, 200);
+      assert.strictEqual(head.data.length, 0);
+      assert.strictEqual(movBack.headers['content-type'], 'video/quicktime');
+    });
+    const notYours = await fetchRange(path, sonia);
+    const nobody = await fetchRange(path);
+    const asPhoto = await fetchBytes('/api/image/' + vid, orlando);
+    check('only its owner can play it, and it is not served as a photo', () => {
+      assert.strictEqual(notYours.status, 404);
+      assert.strictEqual(nobody.status, 401);
+      assert.notStrictEqual(asPhoto.headers['content-type'], 'video/mp4');
+    });
+
+    const answers = { a: ['He falls in the pond', 'He catches it', 'The dog gets it', 'It hits the window'], c: 2 };
+    const nextRound = (questions) => ({ rounds: [{ name: 'What Happens Next', kind: 'whatnext', topic: 'mixed', questions }] });
+    const saved = await post('/api/bank', nextRound([
+      Object.assign({ video: { site: 'file', id: vid, start: 0, end: 2 } }, answers),
+      Object.assign({ video: { id: 'dQw4w9WgXcQ', start: 30, end: 31.5, upto: 45 } }, answers),
+      Object.assign({ video: { site: 'tiktok', id: '7106594312292453675', start: 0, end: 2.5 } }, answers)
+    ]), orlando);
+    check('a What happens next? round saves, from a file of your own, YouTube or TikTok', () => {
+      assert.strictEqual(saved.status, 200);
+      const qs = saved.body.rounds[0].questions;
+      assert.strictEqual(saved.body.rounds[0].kind, 'whatnext');
+      assert.ok(qs.every((q) => q.q === 'What happens next?'));
+      assert.deepStrictEqual(qs[0].video, { id: vid, start: 0, end: 2, site: 'file' });
+      assert.deepStrictEqual(qs[1].video, { id: 'dQw4w9WgXcQ', start: 30, end: 31.5, upto: 45 });
+      assert.deepStrictEqual(qs[2].video, { id: '7106594312292453675', start: 0, end: 2.5, site: 'tiktok' });
+    });
+    const tooLong = await post('/api/bank', nextRound([Object.assign({ video: { site: 'file', id: vid, start: 0, end: 40 } }, answers)]), orlando);
+    const backwards = await post('/api/bank', nextRound([Object.assign({ video: { site: 'file', id: vid, start: 0, end: 2, upto: 1 } }, answers)]), orlando);
+    const notMine = await post('/api/bank', nextRound([Object.assign({ video: { site: 'file', id: 'a'.repeat(24), start: 0, end: 2 } }, answers)]), orlando);
+    const fileClip = await post('/api/bank', { rounds: [{ name: 'Clips', kind: 'video', topic: 'film', questions: [Object.assign({ video: { site: 'file', id: vid, start: 0, end: 5 } }, answers)] }] }, orlando);
+    check('the start must be short, the answer must play on past it, and the video must be yours', () => {
+      assert.strictEqual(tooLong.status, 400);
+      assert.strictEqual(backwards.status, 400);
+      assert.strictEqual(notMine.status, 400);
+      assert.match(notMine.body.error, /video/);
+      assert.strictEqual(fileClip.status, 400);
+    });
+    // Keep just the file one, and play it.
+    await post('/api/bank', nextRound([Object.assign({ video: { site: 'file', id: vid, start: 0, end: 2 } }, answers)]), orlando);
+    const g = await post('/api/host', { type: 'own' }, orlando);
+    const seat = (await post('/api/join', { pin: g.body.pin }, sonia)).body.token;
+    const telly = stream(g.body.pin, g.body.token), phone = stream(g.body.pin, seat);
+    const act = (token, body) => post('/api/action', Object.assign({ pin: g.body.pin, token }, body));
+    await wait(120);
+    const payoffMs = app.AUTO_NEXT.payoffMs;
+    app.AUTO_NEXT.payoffMs = 60000;
+    await act(g.body.token, { action: 'startRound', round: 0 });
+    await wait(150);
+    check('the telly is told the video and where to freeze; the phone gets the answers and not the video', () => {
+      const v = telly.latest();
+      assert.strictEqual(v.round.kind, 'whatnext');
+      assert.deepStrictEqual(v.question.video, { id: vid, start: 0, end: 2, site: 'file' });
+      assert.strictEqual(v.limitMs, 40000);
+      const p = phone.latest();
+      assert.deepStrictEqual(p.choices, answers.a);
+      assert.ok(!JSON.stringify(p).includes(vid));
+    });
+    await act(seat, { action: 'answer', choice: 2 });
+    await wait(600);
+    check('at the answer it waits for the video to play on, rather than moving on in five seconds', () => {
+      const v = telly.latest();
+      assert.strictEqual(v.stage, 'reveal');
+      assert.strictEqual(v.payoff, true);
+      assert.strictEqual(v.next.ms, 60000);
+      assert.strictEqual(phone.latest().correct, true);
+      assert.strictEqual(phone.latest().payoff, true);
+    });
+    const fromPhone = await act(seat, { action: 'payoffDone' });
+    await act(g.body.token, { action: 'payoffDone' });
+    await wait(80);
+    check('once the telly says it has finished, the usual count to the next question starts', () => {
+      assert.notStrictEqual(fromPhone.status, 200);
+      const v = telly.latest();
+      assert.strictEqual(v.payoff, false);
+      assert.strictEqual(v.next.ms, app.AUTO_NEXT.ms);
+    });
+    app.AUTO_NEXT.payoffMs = payoffMs;
+    telly.close(); phone.close();
+    const stillThere = await fetchRange(path, orlando, 'bytes=0-0');
+    check('saving the quiz keeps the videos it uses', () => assert.strictEqual(stillThere.status, 206));
   }
 
   // --- sign out -------------------------------------------------------------

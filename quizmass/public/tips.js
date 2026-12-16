@@ -20,6 +20,7 @@
       ["How much to write", "Eight to ten questions make a good round. Two or three rounds is plenty for one host."],
       ["Mix the styles", "Follow a multiple choice round with buzzers or a timeline, so the evening changes pace."],
       ["Photos", "Add them from your phone’s camera roll. Slow reveal is made for family photos: tap the spot it starts zoomed in on."],
+      ["What happens next?", "Upload a short video, or paste a YouTube or TikTok link. Two seconds play, it freezes, everyone picks, then it plays on. For Instagram or LinkedIn, save the video and upload it."],
       ["Famous faces", "In a photo round, Find a photo suggests famous people and fetches a free picture from Wikipedia, with its credit."],
       ["Keep a copy", "Under your list of rounds, Download a backup saves everything in one file. Restore from a backup puts it back."],
       ["Try it first", "Host a game on your own and tap Add pretend players in the lobby. They answer by themselves, so you can play your round right through before the family is in the room."]

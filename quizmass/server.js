@@ -93,7 +93,7 @@ const GAME_TYPES = [
 //   wager     double or nothing: stake your points, then answer
 // One more is never written, only dealt in by the game itself:
 //   santa     guess who your Secret Santa was
-const STYLES = ['quiz', 'song', 'video', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline',
+const STYLES = ['quiz', 'song', 'video', 'whatnext', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline',
   'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager'];
 // The party rounds: each has its own way of answering and of scoring.
 const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'santa'];
@@ -111,7 +111,7 @@ const CHARADES_EXTRA = 20;                 // seconds on top of the longer clock
 const TOPICS = ['music', 'film', 'food', 'nature', 'history', 'geography', 'mixed'];
 const GENERAL_TOPICS = ['food', 'nature', 'history', 'geography', 'mixed'];
 const QUOTE_ROUNDS = ['first-lines', 'famous-lines'];
-const LISTENING = ['tune', 'song', 'video', 'lyric', 'timeline'];   // rounds that get the longer clock
+const LISTENING = ['tune', 'song', 'video', 'whatnext', 'lyric', 'timeline'];   // rounds that get the longer clock
 const FIRST_WINS = ['hair', 'grid'];
 // Rounds the host runs by hand, from the remote on their phone: no clock,
 // no letters to tap, and the answers are said out loud.
@@ -138,7 +138,8 @@ const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and
 // Once an answer is up, the game moves on by itself after this long, so the
 // host does not have to press Next every time. The host can make it wait.
 // It leaves alone the rounds where the host still has things to turn over.
-const AUTO_NEXT = { ms: 5000, not: ['survey', 'santa'] };
+// What happens next? waits for its video to finish, or this long at most.
+const AUTO_NEXT = { ms: 5000, not: ['survey', 'santa'], payoffMs: 90000 };
 // Before each question there is a short count, so everyone is looking at
 // the right screen when it starts. A top-answers board opens on its teams
 // instead, so it has none.
@@ -146,7 +147,7 @@ const READY = { ms: 3000, not: ['survey'] };
 // One double each per game, asked before every round. "Wrong answers
 // count" is the host's switch for a round: the only time points are lost.
 const DOUBLE = { on: true, not: ['survey', 'santa'], pretend: 0.25, pretendMs: 1500, autoMs: 15000 };
-const PENALTY = { points: 50, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 'photo', 'hair', 'emoji', 'timeline', 'buzz', 'intro', 'reveal'] };
+const PENALTY = { points: 50, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 'whatnext', 'photo', 'hair', 'emoji', 'timeline', 'buzz', 'intro', 'reveal'] };
 // The league: a game's quiz points only decide that game. What goes on the
 // table is where you came.
 const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 60 };
@@ -506,6 +507,14 @@ function qrSvg(text, kind) {
 const BANK_LIMITS = { rounds: 20, questions: 60, q: 240, answer: 90, note: 200, name: 40 };
 const SONG_QUESTION = 'What’s that song?';
 const VIDEO_QUESTION = 'Which film is this from?';
+const NEXT_QUESTION = 'What happens next?';
+// What happens next?: the start shown before the question, and how much
+// more it plays at the answer.
+const NEXT_TEASE_MAX = 30;
+const NEXT_REVEAL_MAX = 180;
+// Video files you upload for it: short clips, and not too many of them.
+const VIDEO_MAX_BYTES = 40 * 1024 * 1024;
+const VIDEOS_EACH = 15;
 const PHOTO_QUESTION = 'Who is this?';
 const HAIR_QUESTION = 'Whose hair is it anyway?';
 // What a hair question said before the round was named.
@@ -529,6 +538,12 @@ function bankOf(personId) {
 function imagesIn(bank) {
   const ids = new Set();
   for (const r of bank.rounds) for (const q of r.questions) if (q.image) ids.add(q.image.id);
+  return ids;
+}
+// Every video file of your own that a bank plays.
+function videosIn(bank) {
+  const ids = new Set();
+  for (const r of bank.rounds) for (const q of r.questions) if (q.video && q.video.site === 'file') ids.add(q.video.id);
   return ids;
 }
 
@@ -578,21 +593,38 @@ function tidyBank(input) {
         }
       }
       let video = null;
-      if (kind === 'video') {
+      if (kind === 'video' || kind === 'whatnext') {
         const v = item.video || {};
-        const site = v.site === 'tiktok' ? 'tiktok' : 'youtube';
-        if (typeof v.id !== 'string' || !(site === 'tiktok' ? TIKTOK_ID : YOUTUBE_ID).test(v.id)) {
-          return { error: where + ' needs a YouTube or TikTok link.' };
+        const next = kind === 'whatnext';
+        // What happens next? can also play a video file of your own.
+        const site = v.site === 'tiktok' ? 'tiktok' : next && v.site === 'file' ? 'file' : 'youtube';
+        const idOk = { tiktok: TIKTOK_ID, youtube: YOUTUBE_ID, file: IMAGE_ID }[site];
+        if (typeof v.id !== 'string' || !idOk.test(v.id)) {
+          return { error: where + (next ? ' needs a video: a YouTube or TikTok link, or a video you upload.' : ' needs a YouTube or TikTok link.') };
         }
-        const start = Math.round(Number(v.start) || 0);
-        const end = Math.round(Number(v.end));
+        // Whole seconds for a clip; to a tenth for What happens next?, whose start is often 1.5 or 2.5.
+        const secs = next ? (n) => Math.round(Number(n) * 10) / 10 : (n) => Math.round(Number(n));
+        const start = secs(Number(v.start) || 0);
+        const end = secs(v.end);
         if (start < 0 || start > 6 * 3600) return { error: where + ' starts at an odd time.' };
         if (!Number.isFinite(end) || end <= start) return { error: where + ' must stop after it starts.' };
-        if (end - start > VIDEO_MAX_SECONDS) return { error: where + ' is longer than five minutes. Keep clips short.' };
+        if (next) {
+          if (end - start > NEXT_TEASE_MAX) return { error: where + ' shows more than ' + NEXT_TEASE_MAX + ' seconds before the question. Keep the start short.' };
+        } else if (end - start > VIDEO_MAX_SECONDS) return { error: where + ' is longer than five minutes. Keep clips short.' };
         video = { id: v.id, start, end };
-        if (site === 'tiktok') video.site = 'tiktok';
-        // Sound only: the picture stays covered until the answer is shown.
-        if (v.hide === true) video.hide = true;
+        if (site !== 'youtube') video.site = site;
+        if (next) {
+          // Where the answer stops playing. Left out, it plays to the end of the video.
+          if (v.upto !== undefined && v.upto !== null && v.upto !== '') {
+            const upto = secs(v.upto);
+            if (!Number.isFinite(upto) || upto <= end) return { error: where + ' must play on past where the start stops.' };
+            if (upto - end > NEXT_REVEAL_MAX) return { error: where + ' plays on for more than three minutes. Stop it sooner.' };
+            video.upto = upto;
+          }
+        } else if (v.hide === true) {
+          // Sound only: the picture stays covered until the answer is shown.
+          video.hide = true;
+        }
       }
       let image = null;
       if (kind === 'photo' || kind === 'hair' || kind === 'reveal') {
@@ -642,7 +674,7 @@ function tidyBank(input) {
         continue;
       }
       const q = clean(item.q, BANK_LIMITS.q) ||
-        (kind === 'song' ? SONG_QUESTION : kind === 'intro' ? INTRO_QUESTION : video ? VIDEO_QUESTION : kind === 'hair' ? HAIR_QUESTION : image ? PHOTO_QUESTION : '');
+        (kind === 'song' ? SONG_QUESTION : kind === 'intro' ? INTRO_QUESTION : kind === 'whatnext' ? NEXT_QUESTION : video ? VIDEO_QUESTION : kind === 'hair' ? HAIR_QUESTION : image ? PHOTO_QUESTION : '');
       if (!q) return { error: where + (kind === 'lyric' ? ' has no line.' : ' has no question.') };
       let a = (Array.isArray(item.a) ? item.a : []).map((x) => clean(x, BANK_LIMITS.answer));
       let c = Number(item.c);
@@ -1492,7 +1524,7 @@ function logQuestion(game, round, question) {
 }
 
 // The answers in a new order too, where they are a plain choice of several.
-const MIXED_KINDS = ['quiz', 'song', 'tune', 'lyric', 'video', 'photo', 'hair', 'emoji', 'wager'];
+const MIXED_KINDS = ['quiz', 'song', 'tune', 'lyric', 'video', 'whatnext', 'photo', 'hair', 'emoji', 'wager'];
 function mixOptions(round, question) {
   if (!MIXED_KINDS.includes(round.kind) || !Array.isArray(question.a) || question.a.length < 3) return question;
   const order = shuffled(question.a.map((text, i) => i));
@@ -2950,7 +2982,9 @@ function autoNext(game, sooner) {
   clearTimer(game);
   const round = currentRound(game);
   if (!AUTO_NEXT.ms || game.stage !== 'reveal' || !round || AUTO_NEXT.not.includes(round.kind)) return;
-  const ms = sooner ? Math.min(sooner, AUTO_NEXT.ms) : AUTO_NEXT.ms;
+  // What happens next? plays on to its end first. The telly says when it has.
+  const payoff = round.kind === 'whatnext' && !game.payoffDone && !sooner;
+  const ms = payoff ? AUTO_NEXT.payoffMs : sooner ? Math.min(sooner, AUTO_NEXT.ms) : AUTO_NEXT.ms;
   game.nextAt = Date.now() + ms;
   game.nextMs = ms;
   game.timer = setTimeout(() => { game.timer = null; game.nextAt = null; nextQuestion(game); }, ms);
@@ -2958,7 +2992,9 @@ function autoNext(game, sooner) {
 // What the screens need to draw the bar: how long is left, out of how long.
 function nextView(game) {
   if (game.stage !== 'reveal') return {};
-  return { next: game.nextAt ? { in: Math.max(0, game.nextAt - Date.now()), ms: game.nextMs || AUTO_NEXT.ms } : null, waiting: !!game.waiting };
+  const round = currentRound(game);
+  const payoff = !!(round && round.kind === 'whatnext' && !game.payoffDone);
+  return { next: game.nextAt ? { in: Math.max(0, game.nextAt - Date.now()), ms: game.nextMs || AUTO_NEXT.ms } : null, waiting: !!game.waiting, payoff };
 }
 
 // The count before a question. It is a stage of its own, 'ready', in which
@@ -3263,6 +3299,7 @@ function askQuestion(game) {
   game.sv = null;
   game.intro = null;
   game.rv = null;
+  game.payoffDone = false;
   game.placed = new Map();
   game.party = null;
   game.waiting = false;
@@ -3660,6 +3697,16 @@ function hostAction(game, body) {
         nextQuestion(game);
       }
       return { ok: true };
+    // ---- What happens next?: the video has played to its end
+    case 'payoffDone': {
+      const round = currentRound(game);
+      if (game.stage !== 'reveal' || !round || round.kind !== 'whatnext') return { error: 'There is no video playing on.' };
+      if (game.payoffDone) return { ok: true };
+      game.payoffDone = true;
+      if (!game.waiting) autoNext(game);
+      broadcast(game);
+      return { ok: true };
+    }
     // ---- hold the answer on screen, or let the game carry on by itself
     case 'wait': {
       if (game.stage !== 'reveal') return { error: 'There is nothing to wait on.' };
@@ -3868,6 +3915,49 @@ function readRaw(req, limit) {
     req.on('end', () => tooBig ? reject(new Error('too large')) : resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+// What kind of video is this, by its first bytes: MP4 and MOV start with a
+// box called ftyp, WebM with its own mark.
+function videoType(buf) {
+  if (buf.length < 16) return null;
+  if (buf.toString('latin1', 4, 8) === 'ftyp') return buf.toString('latin1', 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+  if (buf.readUInt32BE(0) === 0x1a45dfa3) return 'video/webm';
+  return null;
+}
+// A video is fetched in pieces as it plays, so the last few are kept to hand
+// rather than read from the database for every piece.
+const videoCache = new Map();
+async function videoBlob(id) {
+  if (videoCache.has(id)) {
+    const hit = videoCache.get(id);
+    videoCache.delete(id); videoCache.set(id, hit);
+    return hit;
+  }
+  const blob = await store.getBlob(id);
+  if (!blob) return null;
+  videoCache.set(id, blob);
+  while (videoCache.size > 3) videoCache.delete(videoCache.keys().next().value);
+  return blob;
+}
+// Send all of it, or the piece asked for: browsers ask for pieces of a video
+// so that they can start it, and jump about in it.
+function sendRange(req, res, blob) {
+  const size = blob.data.length;
+  const head = { 'Content-Type': blob.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+  if (!m || (!m[1] && !m[2])) {
+    res.writeHead(200, Object.assign({ 'Content-Length': size }, head));
+    return res.end(req.method === 'HEAD' ? undefined : blob.data);
+  }
+  let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (start >= size || start > end) {
+    res.writeHead(416, Object.assign({ 'Content-Range': 'bytes */' + size }, head));
+    return res.end();
+  }
+  res.writeHead(206, Object.assign({ 'Content-Range': 'bytes ' + start + '-' + end + '/' + size, 'Content-Length': end - start + 1 }, head));
+  return res.end(req.method === 'HEAD' ? undefined : blob.data.subarray(start, end + 1));
 }
 
 // What kind of picture is this, going by its first bytes rather than by
@@ -4301,6 +4391,10 @@ async function route(req, res) {
       for (const id of used) {
         if (!mine.some((b) => b.id === id)) return sendJson(res, 400, { error: 'One of those photos has gone. Add it again.' });
       }
+      for (const id of videosIn(checked.bank)) {
+        if (!mine.some((b) => b.id === id)) return sendJson(res, 400, { error: 'One of those videos has gone. Upload it again.' });
+        used.add(id);
+      }
       await store.set('bank:' + me.id, checked.bank);
       for (const blob of mine) {
         if (!used.has(blob.id) && Date.now() - blob.created > 60 * 60 * 1000) await store.deleteBlob(blob.id);
@@ -4344,10 +4438,33 @@ async function route(req, res) {
     await store.putBlob(id, me.id, type, data);
     return sendJson(res, 200, { id });
   }
+  // ---- Videos for What happens next?: yours alone -----------------------
+  if (method === 'POST' && pathname === '/api/video') {
+    let data;
+    try { data = await readRaw(req, VIDEO_MAX_BYTES); }
+    catch (e) { return sendJson(res, 413, { error: 'That video is too big. Keep it under ' + Math.round(VIDEO_MAX_BYTES / 1048576) + ' MB: trim it to the bit you need.' }); }
+    const type = videoType(data);
+    if (!type) return sendJson(res, 400, { error: 'That is not a video Quizzmass can play. Use an MP4, a MOV or a WebM.' });
+    const mine = await store.listBlobs(me.id);
+    if (mine.filter((b) => /^video\//.test(b.type || '')).length >= VIDEOS_EACH) {
+      return sendJson(res, 409, { error: 'You have ' + VIDEOS_EACH + ' videos saved. Delete some video questions first.' });
+    }
+    if (mine.length >= IMAGES_EACH) return sendJson(res, 409, { error: 'You have too many photos and videos saved. Delete some first.' });
+    const id = crypto.randomBytes(12).toString('hex');
+    await store.putBlob(id, me.id, type, data);
+    videoCache.delete(id);
+    return sendJson(res, 200, { id, bytes: data.length });
+  }
+  const videoMatch = pathname.match(/^\/api\/video\/([a-f0-9]{24})$/);
+  if ((method === 'GET' || method === 'HEAD') && videoMatch) {
+    const blob = await videoBlob(videoMatch[1]);
+    if (!blob || blob.owner !== me.id || !/^video\//.test(blob.type)) return sendJson(res, 404, { error: 'No such video.' });
+    return sendRange(req, res, blob);
+  }
   const imageMatch = pathname.match(/^\/api\/image\/([a-f0-9]{24})$/);
   if (method === 'GET' && imageMatch) {
     const blob = await store.getBlob(imageMatch[1]);
-    if (!blob || blob.owner !== me.id) return sendJson(res, 404, { error: 'No such photo.' });
+    if (!blob || blob.owner !== me.id || !/^image\//.test(blob.type)) return sendJson(res, 404, { error: 'No such photo.' });
     res.writeHead(200, {
       'Content-Type': blob.type,
       'Content-Length': blob.data.length,

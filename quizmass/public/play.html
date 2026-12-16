@@ -345,7 +345,7 @@
     if (mine && mine.lost) el("stage").appendChild(node("p", "gained lost", "−" + mine.lost + " for a wrong answer"));
     else if (mine && mine.doubled && mine.points > 0) el("stage").appendChild(node("p", "sub", "Doubled!"));
     // Once the answer is up, the game moves on by itself.
-    var counting = state.stage === "reveal" && !!state.next;
+    var counting = state.stage === "reveal" && !!state.next && !state.payoff;
     // The bar counts down to whatever happens next by itself.
     QMNext.paint(el("nextbar"), counting ? state.next
       : state.stage === "double" && state.double && state.double.ms ? state.double
@@ -1086,6 +1086,7 @@
 
   function prompt() {
     if (state.grid) return "First right answer takes a square. One guess. Look at the big screen. " + gridSide();
+    if (state.round && state.round.kind === "whatnext") return "What happens next? Tap your answer, then watch the big screen.";
     return firstWins()
       ? "First right answer wins, and you get one guess. Look at the big screen."
       : state.choices && state.choices.length ? "Tap your answer." : "Look at the big screen, then tap your answer.";
