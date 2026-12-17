@@ -584,7 +584,7 @@
     }).join("") : '<p class="muted empty">No messages yet. Offers, bookings and leave decisions land here.</p>';
     const compose = ch === "portal"
       ? '<p class="muted small pad">Portal only: answer from the Shifts tab.</p>'
-      : '<form class="compose" data-compose="' + id + '"><input name="t" autocomplete="off" placeholder="' + (ch === "sms" ? "Text message" : "Message") +
+      : '<form class="compose" data-compose="' + esc(id) + '"><input name="t" autocomplete="off" placeholder="' + (ch === "sms" ? "Text message" : "Message") +
         '" aria-label="Reply"><button class="btn small primary">Send</button></form>';
     return '<div class="phone big ch-' + ch + '"><header>' + av(id, 32) +
       '<div>' + esc(label) + '<small>' + esc(nameOf(id)) + '&rsquo;s phone &middot; simulated, nothing is sent</small></div></header>' +
@@ -641,9 +641,9 @@
     if (!t) return;
     const d = t.dataset;
 
-    if (d.view) { S.view = d.view; if (d.view === "staff" && !S.viewingStaffId) S.viewingStaffId = DEFAULT_STAFF; M.emit(); return; }
-    if (d.role) { S.role = d.role; if (d.role === "staff") { S.view = "staff"; if (!S.viewingStaffId) S.viewingStaffId = DEFAULT_STAFF; } M.emit(); return; }
-    if (d.ptab) { S.portalTab = d.ptab; M.emit(); return; }
+    if (d.view && ["week", "month", "year", "staff"].indexOf(d.view) >= 0) { S.view = d.view; if (d.view === "staff" && !S.viewingStaffId) S.viewingStaffId = DEFAULT_STAFF; M.emit(); return; }
+    if (d.role === "manager" || d.role === "staff") { S.role = d.role; if (d.role === "staff") { S.view = "staff"; if (!S.viewingStaffId) S.viewingStaffId = DEFAULT_STAFF; } M.emit(); return; }
+    if (d.ptab && ["shifts", "avail", "leave", "week"].indexOf(d.ptab) >= 0) { S.portalTab = d.ptab; M.emit(); return; }
     if (d.chan) { M.setChannel(S.viewingStaffId, d.chan); toast("Messages will come by " + M.CHANNEL[d.chan] + "."); M.emit(); return; }
     if (d.down) { M.putNameDown(S.viewingStaffId, d.down); toast("Name down. The manager can see you want it."); M.emit(); return; }
     if (d.undown) { M.takeNameOff(S.viewingStaffId, d.undown); return; }
@@ -664,8 +664,8 @@
     if (d.week) { S.weekIndex = Math.min(M.LEAVE_YEAR_WEEKS - 1, Math.max(0, S.weekIndex + (+d.week))); S.selected = null; M.emit(); return; }
     if (d.month) { S.monthAnchor = new Date(S.monthAnchor.getFullYear(), S.monthAnchor.getMonth() + (+d.month), 1); M.emit(); return; }
     if (d.goweek) { S.weekIndex = +d.goweek; S.view = "week"; S.selected = null; M.emit(); return; }
-    if (d.ymode) { S.yearMode = d.ymode; M.emit(); return; }
-    if (d.slot) { S.selected = S.selected === d.slot ? null : d.slot; M.emit(); return; }
+    if (d.ymode === "capacity" || d.ymode === "grid") { S.yearMode = d.ymode; M.emit(); return; }
+    if (d.slot && M.slotByKey(d.slot)) { S.selected = S.selected === d.slot ? null : d.slot; M.emit(); return; }
 
     if (d.book) {
       const slot = slotByKey(S.selected);
@@ -725,7 +725,7 @@
   });
 
   document.addEventListener("change", function (e) {
-    if (e.target.id === "whosel") { S.viewingStaffId = e.target.value; M.emit(); }
+    if (e.target.id === "whosel" && D.BY_ID[e.target.value]) { S.viewingStaffId = e.target.value; M.emit(); }
   });
 
   M.seed();
