@@ -80,6 +80,7 @@
 <link rel="stylesheet" href="/studio.css">
 </head>
 <body class="taponly">
+<script src="/welcome.js"></script>
 <div class="wrap">
   <div class="head">
     <div class="wordmark" style="justify-content:center"><h1>Quizzmass</h1></div>
@@ -249,6 +250,7 @@
   var me = null;
   function signedIn(data) {
     me = data.you;
+    if (window.QMWelcome) QMWelcome.name(me.name);
     el("in").classList.remove("hidden");
     var hour = new Date().getHours();
     el("hello").textContent = (hour < 12 ? "Morning, " : hour < 18 ? "Afternoon, " : "Evening, ") + me.name;
