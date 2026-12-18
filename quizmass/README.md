@@ -756,9 +756,12 @@ address ever stops working, the old one goes back to serving pages.
 - The site **falls asleep** after 15 minutes with nobody on it, and takes about
   a minute to wake. Open the home page a minute before the quiz.
 - Render's free database **expires 30 days after it is made** (then there are
-  14 days to upgrade it before it is deleted). Made in December, that covers
-  Christmas. For longer, make a free database at neon.tech and paste its
-  connection string into the service's `DATABASE_URL`.
+  14 days to upgrade it before it is deleted). To keep everything for longer,
+  make a free database at neon.tech and paste its connection string into a new
+  setting on the service, `QUIZMASS_DATABASE_URL`. Leave `DATABASE_URL` as it
+  is: on its next start the site copies everything across from Render's
+  database, once, and from then on uses only the new one. The logs say
+  `Copied N records and N photos/videos to the new database.`
 - Everything that matters (who is who, everyone's questions, the Secret Santa
   draw) is in the database. A game in progress is not: if the site restarts
   mid-game, the host screen opens a new one and everyone rejoins.
@@ -782,6 +785,7 @@ screen at `http://127.0.0.1:3000`, not `localhost`.
 | `QUIZMASS_TIMEZONE` | The time zone "today" is counted in. Default `Europe/London`. |
 | `QUIZMASS_PEOPLE` | The people, comma separated. The first is the organiser. Default `Dan,Sonia,Autumn,Isla,Rachel,Orlando`. Add a name and that person appears in *Everyone's codes* with a code of their own; everyone else keeps theirs. Renaming someone gives them a new code. |
 | `DATABASE_URL` | Postgres to keep everything in. Without it, a JSON file. |
+| `QUIZMASS_DATABASE_URL` | A Postgres to use instead of `DATABASE_URL`. While it is still empty, the site first copies everything into it from `DATABASE_URL`, once. |
 | `SPOTIFY_CLIENT_ID` | Turns on the song clips. |
 | `QUIZMASS_HOME` | The site's own address, such as `quizzmass.com`. Once it serves this site, every other address sends people there. On Render the default is `quizzmass.com`; set it empty to switch that off. |
 | `QUIZMASS_DATA` | Where the JSON file goes, when there is no database. |

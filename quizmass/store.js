@@ -62,7 +62,7 @@ function fileStore(file) {
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
 const TYPE = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
 
-function postgresStore(url) {
+function poolFor(url, max) {
   const { Pool } = require('pg');
   let host = '';
   try { host = new URL(url).hostname; } catch (e) {}
@@ -70,17 +70,65 @@ function postgresStore(url) {
   // such as dpg-abc123-a), needs no TLS. A public address (one with dots,
   // such as Render's external URL or Neon) does.
   const plain = !host || host === 'localhost' || host === '127.0.0.1' || !host.includes('.');
-  const pool = new Pool({
+  return new Pool({
     connectionString: url,
     ssl: plain || process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
-    max: 3
+    max
   });
+}
+
+async function ensureTables(db) {
+  await db.query('CREATE TABLE IF NOT EXISTS quizmass_kv (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+  await db.query('CREATE TABLE IF NOT EXISTS quizmass_blob (id text PRIMARY KEY, owner text NOT NULL, type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
+}
+
+// Moving to a new database: copies everything from the old one, but only
+// while the new one is still empty, so it happens once and never again
+// (and never touches the old one after that, even once it has expired).
+// All in one transaction: a failed copy leaves the new database empty, and
+// the start-up fails so the version already running stays up.
+async function copyIfEmpty(toUrl, fromUrl, log) {
+  const to = poolFor(toUrl, 1);
+  try {
+    await ensureTables(to);
+    const has = await to.query('SELECT (SELECT count(*) FROM quizmass_kv) + (SELECT count(*) FROM quizmass_blob) AS n');
+    if (Number(has.rows[0].n) > 0) return false;
+    const from = poolFor(fromUrl, 1);
+    const client = await to.connect();
+    try {
+      const kv = await from.query('SELECT key, value, updated_at FROM quizmass_kv');
+      const ids = await from.query('SELECT id FROM quizmass_blob');
+      await client.query('BEGIN');
+      for (const row of kv.rows) {
+        await client.query('INSERT INTO quizmass_kv (key, value, updated_at) VALUES ($1, $2, $3)', [row.key, JSON.stringify(row.value), row.updated_at]);
+      }
+      for (const { id } of ids.rows) {
+        const b = (await from.query('SELECT id, owner, type, data, created_at FROM quizmass_blob WHERE id = $1', [id])).rows[0];
+        if (b) await client.query('INSERT INTO quizmass_blob (id, owner, type, data, created_at) VALUES ($1, $2, $3, $4, $5)', [b.id, b.owner, b.type, b.data, b.created_at]);
+      }
+      await client.query('COMMIT');
+      log(`Copied ${kv.rows.length} records and ${ids.rows.length} photos/videos to the new database.`);
+      return true;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+      await from.end();
+    }
+  } finally {
+    await to.end();
+  }
+}
+
+function postgresStore(url, beforeOpen) {
+  const pool = poolFor(url, 3);
   let data = {};
   return {
     kind: 'postgres',
     async open() {
-      await pool.query('CREATE TABLE IF NOT EXISTS quizmass_kv (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
-      await pool.query('CREATE TABLE IF NOT EXISTS quizmass_blob (id text PRIMARY KEY, owner text NOT NULL, type text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
+      if (beforeOpen) await beforeOpen();
+      await ensureTables(pool);
       const rows = await pool.query('SELECT key, value FROM quizmass_kv');
       data = {};
       for (const row of rows.rows) data[row.key] = row.value;
@@ -112,8 +160,16 @@ function postgresStore(url) {
   };
 }
 
-function makeStore() {
-  if (process.env.DATABASE_URL) return postgresStore(process.env.DATABASE_URL);
+// QUIZMASS_DATABASE_URL, when set, is the database to use, and DATABASE_URL
+// (Render's own, linked by render.yaml) is only read once, to copy from.
+function makeStore(log = console.log) {
+  const chosen = process.env.QUIZMASS_DATABASE_URL;
+  const render = process.env.DATABASE_URL;
+  if (chosen) {
+    const moving = render && render !== chosen;
+    return postgresStore(chosen, moving ? () => copyIfEmpty(chosen, render, log) : null);
+  }
+  if (render) return postgresStore(render);
   const file = process.env.QUIZMASS_DATA || path.join(__dirname, 'data', 'quizmass-data.json');
   return fileStore(file);
 }
