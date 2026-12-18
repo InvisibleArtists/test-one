@@ -87,3 +87,37 @@ This is the biggest change, and the part to test most.
   onrender.com address stops when Render is switched off.
 - **Effort:** several sessions of work. It is a rebuild of the server, not a
   copy.
+
+## Progress (18 December 2026)
+
+Started. A new Base44 app exists (app id `6b25289a349d7644f545dfcd`,
+name "Quizzmass"), and its code is mirrored for backup at
+[InvisibleArtists/quizzmass](https://github.com/InvisibleArtists/quizzmass)
+(not two-way synced — refreshed by hand).
+
+**Working already, in a Base44 live game room (actor):**
+- Sign-in by tapping your name (first names set everyone up and make the
+  first the organiser), or the organiser's PIN on any device. No Base44
+  user accounts are involved; a long token kept on the device stands in
+  for a session, the same idea as the Render app's cookie.
+- Hosting a game: a 4-digit PIN, a lobby, picking a round. A second device
+  of the same host becomes the remote automatically.
+- Two round kinds: ordinary multiple-choice (with speed-based scoring)
+  and buzzer rounds (host judges right/wrong).
+- The count-in, the question clock and the answer pause all run as
+  `this.schedule()` wakes rather than in-memory timers, since a Base44
+  actor goes quiet and forgets JS state after a few idle seconds.
+- A quiz editor for "quiz" and "buzz" rounds, and a People page for the
+  organiser to add people and reissue a lost code.
+
+**Not yet ported:** most of the original round kinds (timeline, survey /
+top-answers with teams, the party games, Beat the Intro, Slow Reveal,
+What Happens Next, the card game), Spotify/YouTube/TikTok, the jukebox,
+Secret Santa, the league table, calendar reminders, and QuizzBot-Tom.
+The entities for most of these already exist (GameRecord, AskedQuestion,
+SantaDraw, Settings) but nothing reads or writes them yet.
+
+**Not yet done:** an end-to-end play-through by a human (my own tools
+could not get past the Base44 preview's authentication to click through
+it myself); moving everyone's real data from the Render database;
+switching quizzmass.com over; deciding on the open questions below.
