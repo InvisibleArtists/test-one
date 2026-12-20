@@ -190,7 +190,11 @@
     b.addEventListener("click", function () { fn(b); });
     return b;
   }
-  function doing(payload, cls, label) { return button(label, cls, function () { act(payload); }); }
+  // A Next is stamped with the screen it was pressed on, so a late tap cannot skip a step.
+  function doing(payload, cls, label) {
+    if (payload.action === "next" && state) { payload.from = state.stage; payload.qi = state.qi; }
+    return button(label, cls, function () { act(payload); });
+  }
   function cue(label, what, cls) { return button(label, cls || "", function () { act({ action: "cue", cue: what }).then(function (r) { if (r && r.ok) flash("Sent to the telly."); }); }); }
 
   /* ---------- rendering ---------- */
@@ -372,7 +376,7 @@
       main.appendChild(cue("Play the song on the telly", "lplay", "big"));
       if (revealed) main.appendChild(cue("Hear what comes next", "lon"));
     }
-    main.appendChild(doing({ action: "next" }, "btn-primary big", state.grid && state.grid.pick ? "Place it for them"
+    main.appendChild(doing({ action: "next", place: !!(state.grid && state.grid.pick) }, "btn-primary big", state.grid && state.grid.pick ? "Place it for them"
       : revealed ? nextLabel(line ? "card" : "question") : line ? "Show the year" : "Show the answer"));
     main.appendChild(endRound());
   }
@@ -624,7 +628,7 @@
       main.appendChild(doing({ action: "survey", do: "control", team: otherTeam }, "btn-ghost small", "Wrong team? Give it to " + teamName(otherTeam)));
     }
     main.appendChild(button("Put this board away", "btn-ghost small", function () {
-      if (confirm("Put this board away? Nobody gets the points.")) act({ action: "next" });
+      if (confirm("Put this board away? Nobody gets the points.")) act({ action: "next", from: "question", qi: state.qi });
     }));
     main.appendChild(endRound());
   }

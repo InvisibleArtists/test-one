@@ -3137,6 +3137,23 @@ function fetchBytes(urlPath, who) {
   const moved = await until(() => telly.latest().stage === 'question' && telly.latest().progress.n === 2, 1500);
   check('then the next question comes up by itself', () => assert.ok(moved));
 
+  // A tap meant for a screen that has already moved on does nothing.
+  const onQ = telly.latest().qi;
+  check('the remote is told which question is up', () => assert.strictEqual(typeof onQ, 'number'));
+  const late = await act(rTok, { action: 'next', from: 'reveal', qi: onQ - 1 });
+  await wait(60);
+  check('a late Next from the last answer screen does not skip this question', () => {
+    assert.strictEqual(late.body.stale, true);
+    assert.strictEqual(telly.latest().stage, 'question');
+    assert.strictEqual(telly.latest().qi, onQ);
+  });
+  const stillUp = await act(rTok, { action: 'next', from: 'ready', qi: onQ });
+  await wait(60);
+  check('a Next pressed on the count-in, landing once the question is up, does not show the answer', () => {
+    assert.strictEqual(stillUp.body.stale, true);
+    assert.strictEqual(telly.latest().stage, 'question');
+  });
+
   await act(hTok, { action: 'next' });
   await until(() => telly.latest().stage === 'reveal');
   await act(rTok, { action: 'wait', on: true });
@@ -4423,6 +4440,26 @@ function fetchBytes(urlPath, who) {
     telly.close(); phone.close();
     const stillThere = await fetchRange(path, orlando, 'bytes=0-0');
     check('saving the quiz keeps the videos it uses', () => assert.strictEqual(stillThere.status, 206));
+  }
+
+  // --- the league after a restart: every unfinished game is kept ----------------
+  {
+    const keepLeague = app.store.get('league'), keepPending = app.store.get('leaguePending');
+    await app.store.set('league', { season: 1, startedAt: Date.now(), people: {}, games: [] });
+    const rec = (id, a, b) => ({ id, at: Date.now(), type: 'x', host: {}, rounds: 1,
+      players: [{ id: 'sonia', name: 'Sonia', score: a }, { id: 'isla', name: 'Isla', score: b }],
+      roundLog: [{ played: ['sonia', 'isla'], winners: [a > b ? 'sonia' : 'isla'] }] });
+    await app.store.set('leaguePending', { g1: rec('g1', 1000, 0), g2: rec('g2', 0, 1000) });
+    app.settlePending();
+    await wait(30);
+    const lg = app.store.get('league');
+    check('two games unfinished at a restart are both counted, once each', () => {
+      assert.strictEqual(lg.games.length, 2);
+      assert.strictEqual(lg.people.sonia.games, 2); assert.strictEqual(lg.people.sonia.wins, 1);
+      assert.strictEqual(lg.people.isla.games, 2); assert.strictEqual(lg.people.isla.wins, 1);
+      assert.deepStrictEqual(app.store.get('leaguePending'), {});
+    });
+    await app.store.set('league', keepLeague); await app.store.set('leaguePending', keepPending || {});
   }
 
   // --- sign out -------------------------------------------------------------

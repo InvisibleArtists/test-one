@@ -1707,6 +1707,7 @@ function hostView(game) {
     pretend: pretendOf(game).length,
     joinHost: game.joinHost,
     stage: game.stage,
+    qi: game.questionIndex,
     playerCount: game.players.size,
     players: leaderboard(game),
     teams: teamsView(game),
@@ -2455,6 +2456,7 @@ function playerView(game, playerToken) {
     pin: game.pin,
     host: game.host,
     stage: game.stage,
+    qi: game.questionIndex,
     buzzers: game.buzzers,
     playerCount: game.players.size,
     you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last, team: me.team, teamName: TEAM_NAMES[me.team],
@@ -3121,8 +3123,10 @@ function gameRecord(game) {
   };
 }
 // A save nobody waits for. A failed one is logged, never left to stop the site.
+// The value is in memory at once, so the next read sees it; only the write to disk waits.
 function saveLater(key, value) {
-  Promise.resolve().then(() => store.set(key, value)).catch((e) => console.error('Could not save ' + key + ':', e.message));
+  const fail = (e) => console.error('Could not save ' + key + ':', e && e.message);
+  try { Promise.resolve(store.set(key, value)).catch(fail); } catch (e) { fail(e); }
 }
 const leagueCounts = (record) => record.players.length >= LEAGUE.minPlayers && record.rounds > 0;
 // Kept as each round ends, so a restart cannot lose a game that was under way.
@@ -3549,7 +3553,9 @@ function nextQuestion(game) {
     closeRound(game, round);
     game.stage = game.playedRounds.length >= game.rounds.length ? 'final' : 'roundend';
     if (tomAfterRound(game)) return;
-    if (game.stage === 'final') finishGame(game);
+    // Every round played: the game is over, just as if the host had pressed Finish,
+    // so nothing can be played on that the league would never count.
+    if (game.stage === 'final') { game.finished = true; game.roundIndex = null; finishGame(game); }
     broadcast(game);
     return;
   }
@@ -3694,6 +3700,10 @@ function hostAction(game, body) {
       revealAnswer(game);
       return { ok: true };
     case 'next':
+      // A tap meant for a screen that has already moved on (the clock ran out, or
+      // auto-next fired) does nothing, rather than skipping the step after it.
+      if (typeof body.from === 'string' && (body.from !== game.stage || (body.qi !== undefined && body.qi !== game.questionIndex))) return { ok: true, stale: true };
+      if (body.place && !(game.warm && game.warm.pick)) return { ok: true, stale: true };
       // During the count, Next starts the question there and then.
       if (game.stage === 'double') doubleGo(game);
       else if (game.stage === 'ready') askQuestion(game);

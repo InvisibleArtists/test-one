@@ -1281,6 +1281,8 @@
   }
 
   function act(payload) {
+    // A Next is stamped with the screen on show, so a late tap cannot skip a step.
+    if (payload.action === "next" && state && payload.from === undefined) { payload.from = state.stage; payload.qi = state.qi; }
     payload.pin = session.pin;
     payload.token = session.token;
     return fetch("/api/action", {
