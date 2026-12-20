@@ -138,11 +138,12 @@
       img.alt = "Code to open Quizzmass on your phone";
       var close = node("button", "btn", "Done");
       close.type = "button";
-      var timer = null;
-      function shut() { clearTimeout(timer); sheet.remove(); document.removeEventListener("keydown", onKey); }
+      var timer = null, open = true;
+      function shut() { open = false; clearTimeout(timer); sheet.remove(); document.removeEventListener("keydown", onKey); }
       function onKey(e) { if (e.key === "Escape") shut(); }
       function fresh() {
         QM.api("POST", "/api/handoff", { to: to }).then(function (r) {
+          if (!open) return;   // closed while the code was on its way
           if (!r.ok) { state.textContent = r.d.error || "Could not get a code."; return; }
           img.src = "/api/handoff/" + r.d.code + "/qr";
           state.textContent = "The code changes every few minutes, so it is safe to leave up.";

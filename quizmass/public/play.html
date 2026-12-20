@@ -364,7 +364,7 @@
     hero(wrap, QMIcons.forRound(state.round.kind, state.round.topic));
     var num = wrap.appendChild(node("b", "num", ""));
     wrap.appendChild(node("p", "word", "Get ready"));
-    wrap.appendChild(node("p", "sub", "Eyes on the big screen."));
+    wrap.appendChild(node("p", "sub", state.tom && state.tom.phones ? "The question comes up right here." : "Eyes on the big screen."));
     s.appendChild(wrap);
     var end = Date.now() + state.ready.in, shown = "";
     var paint = function () {
@@ -637,7 +637,7 @@
     if (askKey !== key || !s.querySelector(".picks")) {
       askKey = key;
       s.textContent = "";
-      s.appendChild(node("p", "asktext" + (state.ask.quote ? " quote" : ""), state.ask.quote ? "“" + state.ask.text + "”" : state.ask.text));
+      s.appendChild(node("p", "asktext" + (state.ask.quote ? " quote" : ""), state.ask.quote ? "“" + state.ask.text.replace(/^[“"‘']+|[”"’']+$/g, "") + "”" : state.ask.text));
       var list = node("div", "picks");
       state.ask.options.forEach(function (label, i) {
         var b = node("button", "pick");

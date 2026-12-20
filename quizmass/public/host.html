@@ -1260,6 +1260,8 @@
       // A game the server has forgotten (restart) needs a fresh one.
       fetch("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token))
         .then(function (r) {
+          // A live game answers with a never-ending stream: close it, or each drop leaves one open.
+          if (r.body && r.body.cancel) r.body.cancel().catch(function () {});
           if (r.status === 404 || r.status === 403) {
             try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
             source.close();
@@ -4321,6 +4323,7 @@
     if (tag === "INPUT" || tag === "BUTTON" || tag === "TEXTAREA") return;
     if (ev.code === "Space" || ev.key === "Enter") {
       ev.preventDefault();
+      if (ev.repeat) return;   // a held key is one press, not thirty
       if (state.stage === "question" || state.stage === "reveal") act({ action: "next" });
     }
   });
