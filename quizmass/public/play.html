@@ -466,7 +466,8 @@
       s.appendChild(tip);
       QMTips.paint();
     }
-    el("foot").textContent = "Game " + state.pin;
+    // The PIN is already in the top corner, so the waiting screen does not repeat it.
+    el("foot").textContent = "";
   }
 
   /* ---------- noughts and crosses, while everyone waits ---------- */

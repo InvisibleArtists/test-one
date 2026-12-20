@@ -3117,6 +3117,10 @@ function gameRecord(game) {
     roundLog: game.roundLog.map((r) => ({ played: r.played, winners: r.winners }))
   };
 }
+// A save nobody waits for. A failed one is logged, never left to stop the site.
+function saveLater(key, value) {
+  Promise.resolve().then(() => store.set(key, value)).catch((e) => console.error('Could not save ' + key + ':', e.message));
+}
 const leagueCounts = (record) => record.players.length >= LEAGUE.minPlayers && record.rounds > 0;
 // Kept as each round ends, so a restart cannot lose a game that was under way.
 function pendGame(game) {
@@ -3125,7 +3129,7 @@ function pendGame(game) {
   if (!leagueCounts(record)) return;
   const pending = Object.assign({}, store.get('leaguePending') || {});
   pending[record.id] = record;
-  store.set('leaguePending', pending);
+  saveLater('leaguePending', pending);
 }
 function leaguePlaces(players) {
   const sorted = players.slice().sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
@@ -3155,9 +3159,9 @@ function settleRecord(record) {
     people[pl.id] = row;
   }
   const games = (league.games || []).concat([{ at: record.at, type: record.type, host: record.host, rounds: record.rounds, places }]).slice(-LEAGUE.keep);
-  store.set('league', { season: league.season, startedAt: league.startedAt, people, games });
+  saveLater('league', { season: league.season, startedAt: league.startedAt, people, games });
   const pending = Object.assign({}, store.get('leaguePending') || {});
-  if (pending[record.id]) { delete pending[record.id]; store.set('leaguePending', pending); }
+  if (pending[record.id]) { delete pending[record.id]; saveLater('leaguePending', pending); }
   return places;
 }
 function finishGame(game) {
@@ -3173,7 +3177,7 @@ function settlePending() {
   for (const id of Object.keys(pending)) {
     if (pending[id] && leagueCounts(pending[id])) settleRecord(pending[id]);
   }
-  if (Object.keys(store.get('leaguePending') || {}).length) store.set('leaguePending', {});
+  if (Object.keys(store.get('leaguePending') || {}).length) saveLater('leaguePending', {});
 }
 function leagueTable() {
   const league = leagueData();
@@ -4020,6 +4024,8 @@ function liveGames() {
       g.tom ? { tom: true, phones: !!g.tom.phones } : {}));
 }
 
+// Anything that fails outside a request is logged, so one slip cannot stop every game.
+process.on('unhandledRejection', (e) => console.error('Unhandled:', e && e.stack || e));
 const server = http.createServer((req, res) => {
   route(req, res).catch((e) => {
     console.error(e);

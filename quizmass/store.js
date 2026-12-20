@@ -70,11 +70,14 @@ function poolFor(url, max) {
   // such as dpg-abc123-a), needs no TLS. A public address (one with dots,
   // such as Render's external URL or Neon) does.
   const plain = !host || host === 'localhost' || host === '127.0.0.1' || !host.includes('.');
-  return new Pool({
+  const pool = new Pool({
     connectionString: url,
     ssl: plain || process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
     max
   });
+  // A connection the database drops while idle is logged; the pool opens a new one.
+  pool.on('error', (e) => console.error('Database connection dropped:', e.message));
+  return pool;
 }
 
 async function ensureTables(db) {
@@ -123,6 +126,7 @@ async function copyIfEmpty(toUrl, fromUrl, log) {
 
 function postgresStore(url, beforeOpen) {
   const pool = poolFor(url, 3);
+  const queue = {};
   let data = {};
   return {
     kind: 'postgres',
@@ -136,11 +140,16 @@ function postgresStore(url, beforeOpen) {
     get(key) { return data[key] === undefined ? null : JSON.parse(JSON.stringify(data[key])); },
     async set(key, value) {
       data[key] = value;
-      await pool.query(
+      // Writes to one key go in the order they were made, so an older value can
+      // never land after a newer one when two saves overlap.
+      const json = JSON.stringify(value);
+      const run = (queue[key] || Promise.resolve()).catch(() => {}).then(() => pool.query(
         'INSERT INTO quizmass_kv (key, value, updated_at) VALUES ($1, $2, now()) ' +
         'ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()',
-        [key, JSON.stringify(value)]
-      );
+        [key, json]
+      ));
+      queue[key] = run;
+      try { await run; } finally { if (queue[key] === run) delete queue[key]; }
     },
     async putBlob(id, owner, type, buffer) {
       await pool.query('INSERT INTO quizmass_blob (id, owner, type, data) VALUES ($1, $2, $3, $4)', [id, owner, type, buffer]);
