@@ -2737,7 +2737,7 @@ function momentOf(game) {
     game.buzzed ? 'buzzed' : '', game.lockedOut.size, game.intro ? game.intro.step : '', game.sv ? game.sv.phase : '', game.cg ? game.cg.phase || '' : ''].join(':');
 }
 // What one pretend player does about the question in front of it, if anything.
-function pretendMove(game, playerToken, index) {
+function pretendMove(game, playerToken, index, keen) {
   const round = currentRound(game), question = currentQuestion(game);
   if (game.stage !== 'question' || !round || !question) return null;
   const kind = round.kind, party = game.party || {};
@@ -2748,7 +2748,8 @@ function pretendMove(game, playerToken, index) {
     if (game.buzzers !== 'phone' || game.buzzed || game.lockedOut.has(playerToken)) return null;
     if (kind === 'survey' && (!game.sv || game.sv.phase !== 'faceoff')) return null;
     if (kind === 'intro' && (!game.intro || game.intro.step < 0)) return null;
-    return Math.random() < 0.5 ? { action: 'buzz' } : null;
+    // One of them is always keen, so a buzzer question never waits for nobody.
+    return keen || Math.random() < 0.5 ? { action: 'buzz' } : null;
   }
   if (game.answers.has(playerToken)) return null;
   if (kind === 'timeline' && round.cards) {
@@ -2794,6 +2795,8 @@ function pretendMove(game, playerToken, index) {
 }
 function pretendThink(game) {
   const moment = momentOf(game);
+  const free = pretendOf(game).filter(([t]) => !game.lockedOut.has(t)).map(([t]) => t);
+  const keen = free.length ? free[Math.floor(Math.random() * free.length)] : null;
   pretendOf(game).forEach(([playerToken, player], index) => {
     if (player.moment === moment) return;
     player.moment = moment;
@@ -2813,7 +2816,7 @@ function pretendThink(game) {
     player.thinking = setTimeout(() => {
       player.thinking = null;
       if (games.get(game.pin) !== game || !game.players.has(playerToken) || momentOf(game) !== moment) return;
-      const move = pretendMove(game, playerToken, index);
+      const move = pretendMove(game, playerToken, index, playerToken === keen);
       if (move) playerAction(game, playerToken, move);
     }, wait);
     if (player.thinking.unref) player.thinking.unref();
@@ -3900,7 +3903,11 @@ function readBody(req, limit) {
     req.on('end', () => {
       if (tooBig) return reject(new Error('body too large'));
       if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); } catch (e) { reject(new Error('bad JSON')); }
+      let body;
+      try { body = JSON.parse(raw); } catch (e) { return reject(new Error('bad JSON')); }
+      // Only an object is a request; null, a list or a bare value is turned away.
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new Error('bad JSON'));
+      resolve(body);
     });
     req.on('error', reject);
   });

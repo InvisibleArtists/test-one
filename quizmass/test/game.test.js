@@ -3066,6 +3066,13 @@ function fetchBytes(urlPath, who) {
   check('a wrong answer locks that one out and another has a go', () => assert.ok(again));
   Math.random = realRandom;
 
+  // Every coin toss says "don't buzz": one of them is still keen, so the question never stalls.
+  Math.random = () => 0.9;
+  await start((r) => r.kind === 'buzz');
+  const keen = await until(() => !!(telly.latest().buzz && telly.latest().buzz.buzzed));
+  check('even when chance says no, one pretend player always buzzes', () => assert.ok(keen));
+  Math.random = realRandom;
+
   await start((r) => r.kind === 'charades');
   await wait(300);
   check('charades with nobody real in: a pretend player is named, and nobody shouts', () => {
