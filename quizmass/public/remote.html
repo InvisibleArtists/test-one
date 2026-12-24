@@ -283,19 +283,17 @@
         QMNext.paint(bar, state.next);
       }
     } else if (state.grid && state.stage === "grid") {
-      // Noughts and crosses on the telly: the teams take turns, no questions.
+      // Noughts and crosses on the telly: two people, no questions.
       stopWorth();
       el("where").textContent = state.round.name;
       var g = state.grid;
-      main.appendChild(gridPanel(g.pick ? g.pick.team + "’s turn: " + g.pick.name : (g.turn ? g.turn.team + " next" : "")));
+      main.appendChild(gridPanel(g.pick ? g.pick.name + "’s turn" : g.needs ? "Waiting for " + (g.needs === 2 ? "two people" : "one more") + " to scan and tap Play" : ""));
       if (g.pick) main.appendChild(doing({ action: "next", place: true }, "btn-primary big", "Place it for them"));
-      if (g.pick && g[g.pick.side].players.length > 1) main.appendChild(doing({ action: "gridPass" }, "btn big", "Someone else’s turn"));
       main.appendChild(doing({ action: "menu" }, "btn big", "Back to the rounds"));
     } else if (state.grid && state.stage === "roundend") {
       stopWorth();
       el("where").textContent = state.round.name;
-      var won = gridPanel(state.grid.winnerName + " win!");
-      won.appendChild(node("p", "muted small", "Boards won tonight: " + state.grid.o.name + " " + state.grid.o.wins + " · " + state.grid.x.name + " " + state.grid.x.wins));
+      var won = gridPanel(state.grid.winnerName + " wins!");
       main.appendChild(won);
       main.appendChild(doing({ action: "warmup" }, "btn-primary big", "Play again"));
       main.appendChild(doing({ action: "menu" }, "btn big", "Back to the rounds"));
@@ -321,11 +319,8 @@
     board.style.width = "min(100%, 200px)";
     box.appendChild(board);
     ["o", "x"].forEach(function (side) {
-      box.appendChild(node("p", "muted small", (side === "o" ? "Noughts: " : "Crosses: ") + g[side].name + (g[side].players.length ? "" : ", nobody yet")));
-      var names = box.appendChild(node("div", "grid2"));
-      g[side].people.forEach(function (p) { names.appendChild(doing({ action: "team", id: p.id }, "", p.name)); });
+      box.appendChild(node("p", "muted small", (side === "o" ? "Noughts: " : "Crosses: ") + (g[side] ? g[side].name : "nobody yet")));
     });
-    if (state.players.length) box.appendChild(node("p", "muted small", "Tap a name to move that person to the other side."));
     return box;
   }
   function nextLabel(word) {
@@ -708,7 +703,7 @@
     main.appendChild(trial);
     var warm = node("div", "panel");
     warm.appendChild(node("p", "eyebrow", "While you wait"));
-    warm.appendChild(node("p", "muted small", "Noughts and crosses on the telly: Holly against Ivy, taking turns on your phones. Three in a row wins. It scores no points."));
+    warm.appendChild(node("p", "muted small", "Noughts and crosses on the telly: The first two people to tap Play. Three in a row wins. It scores no points."));
     warm.appendChild(doing({ action: "warmup" }, "btn", "Play noughts and crosses"));
     main.appendChild(warm);
     var pick = node("div", "panel");

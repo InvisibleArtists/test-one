@@ -3431,25 +3431,43 @@ function fetchBytes(urlPath, who) {
     const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
     const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
     await wait(80);
+    const zSeat = (await post('/api/join', { pin }, dan)).body.token, zPhone = stream(pin, zSeat);
     const started = await act(hTok, { action: 'warmup' });
+    await wait(60);
+    const open = telly.latest().grid, invited = zPhone.latest().grid;
+    const early = await act(sSeat, { action: 'grid', cell: 0 });
+    await act(sSeat, { action: 'gridSit' });
+    await act(sSeat, { action: 'gridSit' });
+    await wait(40);
+    const half = telly.latest().grid;
+    await act(iSeat, { action: 'gridSit' });
+    const tooLate = await act(zSeat, { action: 'gridSit' });
+    await wait(40);
+    check('the first two to tap Play are the players, and nobody else', () => {
+      assert.deepStrictEqual([open.needs, open.pick, invited.maySit], [2, null, true]);
+      assert.strictEqual(early.status, 409);
+      assert.deepStrictEqual([half.needs, half.o.name, half.x, half.pick], [1, 'Sonia', null, null]);
+      assert.strictEqual(tooLate.status, 409);
+      const g3 = zPhone.latest().grid;
+      assert.deepStrictEqual([g3.mine, g3.maySit, g3.needs], [null, false, 0]);
+    });
     await until(() => telly.latest().stage === 'grid' && telly.latest().grid.pick);
     const first = telly.latest();
     const sSide = sPhone.latest().grid.mine, iSide = iPhone.latest().grid.mine;
     const seatOf = (side) => (side === sSide ? sSeat : iSeat);
     const phoneOf = (side) => (side === sSide ? sPhone : iPhone);
-    check('noughts and crosses starts from the lobby: an empty board, no questions, one team to go', () => {
+    check('noughts and crosses starts from the lobby: an empty board, no questions, one player to go', () => {
       assert.strictEqual(started.status, 200);
       assert.strictEqual(first.stage, 'grid');
       assert.strictEqual(first.round.kind, 'grid');
       assert.strictEqual(first.question, undefined, 'no question at all');
       assert.deepStrictEqual(first.grid.cells, Array(9).fill(null));
-      assert.strictEqual(first.grid.o.name, 'Holly');
-      assert.strictEqual(first.grid.x.name, 'Ivy');
-      assert.deepStrictEqual(first.grid.o.players.concat(first.grid.x.players).sort(), ['Isla', 'Sonia']);
+      assert.strictEqual(first.grid.o.name, 'Sonia');
+      assert.strictEqual(first.grid.x.name, 'Isla');
       assert.notStrictEqual(sSide, iSide);
       assert.ok(first.grid.pick.side === 'o' || first.grid.pick.side === 'x');
       assert.strictEqual(phoneOf(first.grid.pick.side).latest().grid.pick.you, true);
-      assert.strictEqual(phoneOf(first.grid.pick.side === 'o' ? 'x' : 'o').latest().grid.pick.mayTake, false);
+      assert.strictEqual(phoneOf(first.grid.pick.side === 'o' ? 'x' : 'o').latest().grid.pick.you, false);
     });
     // Whoever's turn it is takes a square; the other team may not.
     const turnSide = () => telly.latest().grid.pick && telly.latest().grid.pick.side;
@@ -3494,7 +3512,7 @@ function fetchBytes(urlPath, who) {
     check('a square nobody takes in time is placed for them, winning if it can; three in a row wins', () => {
       assert.strictEqual(won.stage, 'roundend');
       assert.strictEqual(won.grid.winner, other);
-      assert.strictEqual(won.grid.winnerName, other === 'o' ? 'Holly' : 'Ivy');
+      assert.strictEqual(won.grid.winnerName, other === 'o' ? 'Sonia' : 'Isla');
       assert.strictEqual(won.grid.line.length, 3);
       assert.ok(won.grid.line.every((c) => won.grid.cells[c] === other));
       assert.strictEqual(won.grid[other].wins, 1);
@@ -3502,35 +3520,41 @@ function fetchBytes(urlPath, who) {
       assert.ok(won.rounds.every((r) => !r.played), 'it is not one of the game’s rounds');
       assert.ok(won.players.every((p) => p.score === 0), 'no quiz points');
     });
-    // The host moves people about: whoever is choosing changes sides, a teammate has the go.
+    // Somebody leaves: their seat is open again. Alone with pretend players, one sits down.
     app.GRID.pickMs = usualPick;
+    const usualPartner = app.GRID.partnerMs;
+    app.GRID.partnerMs = 40;
     await act(hTok, { action: 'warmup' });
-    await until(() => telly.latest().grid && telly.latest().grid.pick);
-    const upNow = telly.latest(), chooser = upNow.players.find((p) => p.name === upNow.grid.pick.name);
-    const mate = upNow.players.find((p) => p.id !== chooser.id);
-    await act(hTok, { action: 'team', id: mate.id });
+    await act(sSeat, { action: 'gridSit' });
+    await act(iSeat, { action: 'gridSit' });
+    await act(hTok, { action: 'kick', id: telly.latest().players.find((p) => p.name === 'Sonia').id });
     await wait(40);
-    const together = telly.latest().grid;
-    const passed = await act(hTok, { action: 'gridPass' });
+    const left = telly.latest().grid;
+    await act(zSeat, { action: 'gridSit' });
     await wait(40);
-    const afterPass = telly.latest().grid.pick;
-    const byPlayer = await act(sSeat, { action: 'gridPass' });
-    await act(hTok, { action: 'team', id: telly.latest().players.find((p) => p.name === afterPass.name).id });
-    await wait(40);
-    const afterMove = telly.latest().grid;
-    check('the host can swap sides and pass the turn during noughts and crosses', () => {
-      assert.strictEqual(together[together.pick.side].players.length, 2);
-      assert.strictEqual(passed.status, 200);
-      assert.notStrictEqual(afterPass.name, together.pick.name, 'a teammate has the go');
-      assert.strictEqual(afterPass.side, together.pick.side);
-      assert.notStrictEqual(byPlayer.status, 200, 'only the host');
-      assert.strictEqual(afterMove.pick.side, afterPass.side);
-      assert.notStrictEqual(afterMove.pick.name, afterPass.name, 'someone who has changed sides is no longer choosing');
-    });
+    const refilled = telly.latest().grid;
     await act(hTok, { action: 'menu' });
+    await act(hTok, { action: 'kick', id: telly.latest().players.find((p) => p.name === 'Dan').id });
+    await act(hTok, { action: 'pretend' });
+    await act(hTok, { action: 'warmup' });
+    await act(iSeat, { action: 'gridSit' });
+    await until(() => telly.latest().grid.needs === 0);
+    const alone = telly.latest();
+    check('a seat left empty is open again, and a pretend player makes up the pair', () => {
+      assert.deepStrictEqual([left.needs, left.o, left.pick], [1, null, null]);
+      assert.deepStrictEqual([refilled.o.name, refilled.needs], ['Dan', 0]);
+      assert.ok(refilled.pick);
+      assert.strictEqual(alone.grid.o.name, 'Isla');
+      assert.ok(alone.players.find((p) => p.name === alone.grid.x.name).pretend);
+    });
+    app.GRID.partnerMs = usualPartner;
+    await act(hTok, { action: 'menu' });
+    const zSeat2 = (await post('/api/join', { pin }, dan)).body.token;
     app.GRID.pickMs = 120;
     // Nobody does anything: the timer plays for them.
     await act(hTok, { action: 'warmup' });
+    await act(iSeat, { action: 'gridSit' });
+    await act(zSeat2, { action: 'gridSit' });
     await until(() => telly.latest().stage === 'grid' && telly.latest().grid.pick);
     const rematch = telly.latest();
     await until(() => telly.latest().grid.cells.filter(Boolean).length >= 2, 2000);
@@ -3539,10 +3563,9 @@ function fetchBytes(urlPath, who) {
     const midGame = await act(hTok, { action: 'warmup' });
     await act(hTok, { action: 'menu' });
     await wait(40);
-    check('play again starts a clean board, the losers go first, the timer keeps it moving, and back to the rounds puts it away', () => {
+    check('play again opens the seats to anyone, the timer keeps it moving, and back to the rounds puts it away', () => {
       assert.deepStrictEqual(rematch.grid.cells, Array(9).fill(null));
-      assert.strictEqual(rematch.grid.o.wins + rematch.grid.x.wins, 1);
-      assert.strictEqual(rematch.grid.pick.side, goer, 'the team that lost goes first');
+      assert.deepStrictEqual([rematch.grid.o.name, rematch.grid.x.name], ['Isla', 'Dan']);
       assert.ok(played >= 2);
       assert.strictEqual(midGame.status, 409);
       assert.strictEqual(telly.latest().stage, 'lobby');
@@ -3550,7 +3573,7 @@ function fetchBytes(urlPath, who) {
       assert.strictEqual(telly.latest().round, undefined);
     });
     app.GRID.afterMs = usualAfter;
-    [telly, remote, sPhone, iPhone].forEach((x) => x.close());
+    [telly, remote, sPhone, iPhone, zPhone].forEach((x) => x.close());
   })();
 
   // --- the question log, and nothing repeated within the hour ---------------

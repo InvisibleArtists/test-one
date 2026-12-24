@@ -345,7 +345,7 @@
     else if (state.stage === "ready") renderReady();
     else if (state.stage === "double") renderDouble();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
-    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else if (state.grid) renderGridResult(); else renderReveal(); }
+    else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else renderReveal(); }
     else if (state.grid && state.stage === "grid") renderGridTurn();
     else if (state.grid && state.stage === "roundend") renderGridEnd();
     else renderBreak();
@@ -1056,62 +1056,44 @@
   // Some rounds go to whoever is right first, not to everyone who is right.
   function firstWins() { return !!(state && state.round && state.round.firstWins); }
   /* ---------- the noughts and crosses quiz ---------- */
-  function gridSide() {
-    var g = state.grid;
-    return !g || !g.mine ? "" : "You are " + (g.mine === "o" ? "noughts" : "crosses") + ", on " + g[g.mine].name + ".";
-  }
   function gridBoard(s, onMove) {
     var board = node("div");
     QMTtt.draw(board, state.grid, onMove);
     s.appendChild(board);
     return board;
   }
-  function renderGridResult() {
-    var s = clearStage(), g = state.grid, pick = g.pick;
-    if (pick && pick.you) {
-      s.appendChild(node("p", "headline", "First! Take a square"));
-      s.appendChild(node("p", "sub", "Tap an empty square for " + pick.team + ". A faded mark is the one you lose."));
-      gridBoard(s, function (cell) { send({ action: "grid", cell: cell }); });
-      QMNext.paint(s.appendChild(QMNext.make()), { in: pick.in, ms: pick.ms });
-    } else {
-      var guessed = state.yourChoice !== null && state.yourChoice !== undefined;
-      s.appendChild(node("p", "headline", pick ? pick.name + " got it" : state.youWon ? "Square taken"
-        : state.winner ? state.winner + " took a square" : guessed ? "Not that one" : "Too slow"));
-      s.appendChild(node("p", "sub", pick ? "Taking a square for " + pick.team + "."
-        : state.winner ? "" : "Nobody got it. The answer was " + LETTERS[state.answer] + "."));
-      gridBoard(s, null);
-    }
-    s.appendChild(node("p", "sub", gridSide()));
-    el("foot").textContent = state.round.name;
-  }
-  // Plain noughts and crosses: the teams take turns, no questions.
   function renderGridTurn() {
     var s = clearStage(), g = state.grid, pick = g.pick;
-    if (pick && pick.mayTake) {
-      s.appendChild(node("p", "headline", pick.you ? "Your turn!" : "Your team’s turn"));
-      s.appendChild(node("p", "sub", (pick.you ? "Tap a square for " : pick.name + " is choosing, or tap one for ") + pick.team + ". A faded mark is the one you lose next."));
+    if (g.maySit) {
+      hero(s, "trophy");
+      s.appendChild(node("p", "headline", "Noughts and crosses"));
+      s.appendChild(node("p", "sub", g.needs === 2 ? "The first two to tap are playing." : (g.o || g.x).name + " is ready. Who’s taking them on?"));
+      var go = node("button", "btn btn-primary btn-big", "Play");
+      go.type = "button";
+      go.addEventListener("click", function () { go.disabled = true; send({ action: "gridSit" }).then(function (r) { if (!r.ok) go.disabled = false; }); });
+      s.appendChild(go);
+    } else if (pick && pick.you) {
+      s.appendChild(node("p", "headline", "Your turn!"));
+      s.appendChild(node("p", "sub", "Tap a square. A faded mark is the one you lose next."));
       gridBoard(s, function (cell) { send({ action: "grid", cell: cell }); });
       QMNext.paint(s.appendChild(QMNext.make()), { in: pick.in, ms: pick.ms });
     } else {
-      s.appendChild(node("p", "headline", pick ? pick.team + "’s turn" : "Noughts and crosses"));
-      s.appendChild(node("p", "sub", pick ? pick.name + " is choosing a square." : ""));
+      s.appendChild(node("p", "headline", g.needs ? "You’re in!" : pick ? pick.name + "’s turn" : "Noughts and crosses"));
+      s.appendChild(node("p", "sub", g.needs ? "Waiting for one more person." : g.mine ? "" : "Two are playing. Be quick next time!"));
       gridBoard(s, null);
     }
-    s.appendChild(node("p", "sub", gridSide()));
+    if (g.mine) s.appendChild(node("p", "sub", "You are " + (g.mine === "o" ? "noughts" : "crosses") + "."));
     el("foot").textContent = "Three in a row wins";
   }
   function renderGridEnd() {
     var s = clearStage(), g = state.grid;
     hero(s, "trophy");
-    s.appendChild(node("p", "headline", g.winnerName + " win!"));
-    s.appendChild(node("p", "sub", !g.mine ? "" : g.mine === g.winner ? "That is your team. Three in a row." : "Three in a row for the other side."));
+    s.appendChild(node("p", "headline", g.mine && g.mine === g.winner ? "You win!" : g.winnerName + " wins!"));
     gridBoard(s, null);
-    s.appendChild(node("p", "sub", "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins));
     el("foot").textContent = state.tom ? "Next one coming up" : "Waiting for the host";
   }
 
   function prompt() {
-    if (state.grid) return "First right answer takes a square. One guess. Look at the big screen. " + gridSide();
     if (state.round && state.round.kind === "whatnext") return "What happens next? Tap your answer, then watch the big screen.";
     return firstWins()
       ? "First right answer wins, and you get one guess. Look at the big screen."

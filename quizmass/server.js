@@ -1618,7 +1618,6 @@ function createGame(config, joinHost) {
     // tap start, running the rounds, or done.
     tom: config.tom ? Object.assign({ state: 'waiting', nextAt: 0 }, config.tom) : null,
     warm: null,                // the noughts and crosses quiz in play, see startGrid
-    gridWins: { a: 0, b: 0 },  // boards each team has won this evening
     party: null,               // a party round's own state, see partyStart
     actTurn: 0,                // charades: whose go it is to act
     timer: null,
@@ -2741,6 +2740,11 @@ function dropPlayer(game, playerToken) {
   if (game.doubled) game.doubled.delete(playerToken);
   if (game.dbl) game.dbl.answers.delete(playerToken);
   tttDrop(game, playerToken);
+  // Their seat at noughts and crosses is anybody's, marks and all.
+  if (game.stage === 'grid' && game.warm && gridSeatOf(game.warm, playerToken)) {
+    game.warm.seats[gridSeatOf(game.warm, playerToken)] = null;
+    gridReady(game);
+  }
   if (game.stage === 'double' && game.dbl && game.players.size && !doubleWaiting(game).length) doubleGo(game);
 }
 // Where the game has got to. A pretend player thinks once about each.
@@ -2850,51 +2854,71 @@ function pretendHurry(game) {
 /* ------------------------------------------------------------------ *
  *  Noughts and crosses on the telly, for while everyone waits.
  *
- *  Holly are noughts and Ivy are crosses. No questions: the two teams
- *  take turns, and each turn goes to the next person on that team, who
- *  taps a square on their phone. A team only ever has three marks: a
- *  fourth removes its oldest, so the board never fills and the game runs
- *  until someone has three in a row. It scores no quiz points and is not
- *  one of the game's rounds.
+ *  Two people, no teams and no questions. The telly shows the QR code; the
+ *  first to tap Play is noughts, the second is crosses, and it begins. They
+ *  take turns on their phones. Each only ever has three marks: a fourth
+ *  removes their oldest, so the board never fills and the game runs until
+ *  someone has three in a row. It scores no quiz points and is not one of
+ *  the game's rounds.
  * ------------------------------------------------------------------ */
 
-const GRID = { pickMs: 15000, pretendMs: 1500, afterMs: 900 };
+const GRID = { pickMs: 15000, pretendMs: 1500, afterMs: 900, partnerMs: 5000 };
 const GRID_SIDE = { a: 'o', b: 'x' };
 
 function startGrid(game) {
   clearTimer(game);
   game.roundIndex = null;
-  // Whoever lost the last board goes first; the very first board, at random.
-  const last = game.gridLast;
   game.warm = {
     round: {
       id: 'noughts-and-crosses', name: 'Noughts and Crosses', kind: 'grid', topic: 'mixed',
-      blurb: 'Holly against Ivy. Take turns. Three in a row wins.', questions: []
+      blurb: 'The first two to tap Play. Three in a row wins.', questions: []
     },
+    seats: { a: null, b: null },
     marks: { a: [], b: [] }, winner: null, line: null, pick: null, last: null, count: 0,
-    turn: last ? (last === 'a' ? 'b' : 'a') : (crypto.randomInt(2) ? 'a' : 'b'),
-    next: (game.warm && game.warm.next) || { a: 0, b: 0 }
+    turn: crypto.randomInt(2) ? 'a' : 'b'
   };
   game.questionIndex = 0;
   game.waiting = false;
   game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
   game.stage = 'grid';
-  gridTurn(game);
   broadcast(game);
 }
-// The team whose turn it is: the next person on it has a few seconds to choose.
-// `not` is somebody it should not land on, when the host passes the turn on.
-function gridTurn(game, not) {
+function gridSeatOf(warm, token) {
+  return token && warm.seats.a === token ? 'a' : token && warm.seats.b === token ? 'b' : null;
+}
+// Somebody taps Play. The second one starts the game.
+function gridSit(game, token) {
+  const warm = game.warm;
+  if (!warm || game.stage !== 'grid') return { error: 'There is no game to join just now.' };
+  if (gridSeatOf(warm, token)) return { ok: true };
+  const free = !warm.seats.a ? 'a' : !warm.seats.b ? 'b' : null;
+  if (!free) return { error: 'Two people are playing already. Watch the telly, and be quick next time.' };
+  warm.seats[free] = token;
+  gridReady(game);
+  broadcast(game);
+  return { ok: true };
+}
+// Both seats taken: on with it. One, with nobody real left to take the other:
+// a pretend player does, so it can be tried out alone.
+function gridReady(game) {
+  clearTimer(game);
+  const warm = game.warm;
+  warm.pick = null;
+  if (warm.seats.a && warm.seats.b) return gridTurn(game);
+  const free = [...game.players].filter(([t]) => !gridSeatOf(warm, t));
+  const pretend = free.find(([, p]) => p.pretend);
+  if (!(warm.seats.a || warm.seats.b) || !pretend || free.some(([, p]) => !p.pretend)) return;
+  game.timer = setTimeout(() => { game.timer = null; if (game.players.has(pretend[0])) gridSit(game, pretend[0]); }, GRID.partnerMs);
+  if (game.timer.unref) game.timer.unref();
+}
+// A few seconds to choose a square.
+function gridTurn(game) {
   clearTimer(game);
   const warm = game.warm;
   if (!warm || warm.winner || game.stage !== 'grid') return;
-  const team = warm.turn;
-  const members = [...game.players].filter(([, p]) => (p.team === 'b' ? 'b' : 'a') === team);
-  if (not && members.length > 1 && members[warm.next[team] % members.length][0] === not) warm.next[team] += 1;
-  const turn = members.length ? members[warm.next[team] % members.length] : null;
-  warm.next[team] += 1;
-  const token = turn ? turn[0] : null;
-  const ms = turn && turn[1].pretend ? GRID.pretendMs : GRID.pickMs;
+  const team = warm.turn, token = warm.seats[team], player = game.players.get(token);
+  if (!player) return;
+  const ms = player.pretend ? GRID.pretendMs : GRID.pickMs;
   warm.pick = { token, team, until: Date.now() + ms, ms };
   game.timer = setTimeout(() => { game.timer = null; gridPlace(game, null); }, ms);
   if (game.timer.unref) game.timer.unref();
@@ -2903,16 +2927,6 @@ function gridCells(warm) {
   const cells = Array(9).fill(null);
   for (const team of ['a', 'b']) for (const cell of warm.marks[team]) cells[cell] = GRID_SIDE[team];
   return cells;
-}
-// The winner of the question has a few seconds to choose a square.
-function gridAwaitPick(game) {
-  clearTimer(game);
-  const warm = game.warm, player = game.players.get(game.winner);
-  if (!warm || !player) return autoNext(game);
-  const ms = player.pretend ? GRID.pretendMs : GRID.pickMs;
-  warm.pick = { token: game.winner, team: player.team === 'b' ? 'b' : 'a', until: Date.now() + ms, ms };
-  game.timer = setTimeout(() => { game.timer = null; gridPlace(game, null); }, ms);
-  if (game.timer.unref) game.timer.unref();
 }
 // For someone who does not choose in time: win if you can, block if you must.
 function gridBest(warm, team) {
@@ -2944,11 +2958,11 @@ function gridPlace(game, cell) {
   if (line) {
     warm.winner = team;
     warm.line = line;
-    game.gridWins[team] += 1;
-    game.gridLast = team;
+    const champ = game.players.get(warm.seats[team]);
+    if (champ) champ.gridWins = (champ.gridWins || 0) + 1;
     game.stage = 'roundend';
   } else {
-    // A breath to see the mark land, then the other team's turn.
+    // A breath to see the mark land, then the other one's turn.
     warm.turn = team === 'a' ? 'b' : 'a';
     game.timer = setTimeout(() => { game.timer = null; gridTurn(game); broadcast(game); }, GRID.afterMs);
     if (game.timer.unref) game.timer.unref();
@@ -2959,33 +2973,27 @@ function gridPlace(game, cell) {
 function gridView(game, playerToken) {
   const warm = game.warm;
   if (!warm) return null;
-  const names = { a: [], b: [] };
-  for (const p of game.players.values()) names[p.team === 'b' ? 'b' : 'a'].push(p.name);
-  const side = (team) => ({ name: TEAM_NAMES[team], players: names[team], wins: game.gridWins[team] });
+  const side = (team) => {
+    const p = game.players.get(warm.seats[team]);
+    return p ? { name: p.name, wins: p.gridWins || 0 } : null;
+  };
   const fade = (team) => (!warm.winner && warm.marks[team].length === 3 ? warm.marks[team][0] : null);
+  const name = (team) => nameOf(game, warm.seats[team]) || (team === 'a' ? 'Noughts' : 'Crosses');
+  const mine = gridSeatOf(warm, playerToken);
   const view = {
     cells: gridCells(warm), fading: { o: fade('a'), x: fade('b') }, line: warm.line, last: warm.last,
-    winner: warm.winner ? GRID_SIDE[warm.winner] : null, winnerName: warm.winner ? TEAM_NAMES[warm.winner] : null,
-    o: side('a'), x: side('b'), pick: null
+    winner: warm.winner ? GRID_SIDE[warm.winner] : null, winnerName: warm.winner ? name(warm.winner) : null,
+    o: side('a'), x: side('b'), pick: null, mine: mine ? GRID_SIDE[mine] : null
   };
-  // The host moves people from side to side, so the host's screens get ids.
-  if (!playerToken) {
-    for (const team of ['a', 'b']) {
-      view[GRID_SIDE[team]].people = [...game.players.values()].filter((p) => (p.team === 'b' ? 'b' : 'a') === team).map((p) => ({ id: p.id, name: p.name }));
-    }
-  }
-  if (game.stage === 'grid') view.turn = { side: GRID_SIDE[warm.turn], team: TEAM_NAMES[warm.turn] };
+  // How many people it still wants, and whether this phone may be one.
+  view.needs = game.stage === 'grid' ? (warm.seats.a ? 0 : 1) + (warm.seats.b ? 0 : 1) : 0;
+  view.maySit = !!playerToken && !mine && view.needs > 0;
   if (warm.pick && game.stage === 'grid') {
-    const viewer = playerToken ? game.players.get(playerToken) : null;
     view.pick = {
-      name: nameOf(game, warm.pick.token) || TEAM_NAMES[warm.pick.team],
-      // Anyone on the team may take it: the named one is a nudge, not a rule.
-      mayTake: !!viewer && (viewer.team === 'b' ? 'b' : 'a') === warm.pick.team, side: GRID_SIDE[warm.pick.team], team: TEAM_NAMES[warm.pick.team],
-      in: Math.max(0, warm.pick.until - Date.now()), ms: warm.pick.ms, you: !!playerToken && warm.pick.token === playerToken
+      name: name(warm.pick.team), side: GRID_SIDE[warm.pick.team], you: !!playerToken && warm.pick.token === playerToken,
+      in: Math.max(0, warm.pick.until - Date.now()), ms: warm.pick.ms
     };
   }
-  const me = playerToken ? game.players.get(playerToken) : null;
-  if (me) view.mine = GRID_SIDE[me.team === 'b' ? 'b' : 'a'];
   return view;
 }
 
@@ -3586,8 +3594,7 @@ function revealAnswer(game) {
   }
   settle(game);
   game.stage = 'reveal';
-  if (kind === 'grid' && game.winner) gridAwaitPick(game);
-  else autoNext(game);
+  autoNext(game);
   broadcast(game);
 }
 
@@ -3632,7 +3639,7 @@ function hostAction(game, body) {
     case 'endGame': {
       if (game.stage === 'final') return { ok: true };
       const round = currentRound(game);
-      if (round && !game.playedRounds.includes(round.id) && [...game.players.values()].some((p) => p.score > 0)) game.playedRounds.push(round.id);
+      if (round && !game.warm && !game.playedRounds.includes(round.id) && [...game.players.values()].some((p) => p.score > 0)) game.playedRounds.push(round.id);
       if (!game.playedRounds.length) { closeGame(game, true); return { ok: true, closed: true }; }
       hostAction(game, { action: 'menu' });
       if (game.stage !== 'final') return hostAction(game, { action: 'finish' });
@@ -3726,23 +3733,14 @@ function hostAction(game, body) {
       const player = [...game.players.values()].find((p) => p.id === body.id);
       if (!player) return { error: 'No such player.' };
       player.team = player.team === 'a' ? 'b' : 'a';
-      // Moved while it was their go at noughts and crosses: a teammate has it.
-      if (game.stage === 'grid' && game.warm.pick && (game.players.get(game.warm.pick.token) || {}).id === player.id) gridTurn(game);
       broadcast(game);
       return { ok: true };
     }
-    // Noughts and crosses: somebody else on the same team takes this turn.
-    case 'gridPass':
-      if (game.stage !== 'grid' || !game.warm || !game.warm.pick) return { error: 'Nobody is choosing a square just now.' };
-      gridTurn(game, game.warm.pick.token);
-      broadcast(game);
-      return { ok: true };
     case 'shuffleTeams': {
       const list = [...game.players.values()];
       for (let i = list.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
       const first = crypto.randomInt(2);
       list.forEach((p, i) => { p.team = (i + first) % 2 ? 'b' : 'a'; });
-      if (game.stage === 'grid' && game.warm.pick) gridTurn(game);
       broadcast(game);
       return { ok: true };
     }
@@ -3868,9 +3866,10 @@ function playerAction(game, playerToken, body) {
   if (body.action === 'grid') {
     const warm = game.warm;
     const me = game.players.get(playerToken);
-    if (!warm || !warm.pick || !me || (me.team === 'b' ? 'b' : 'a') !== warm.pick.team) return { error: 'It is not your team’s turn.' };
+    if (!warm || !warm.pick || !me || warm.pick.token !== playerToken) return { error: 'It is not your turn.' };
     return gridPlace(game, Number(body.cell));
   }
+  if (body.action === 'gridSit') return gridSit(game, playerToken);
   if (body.action === 'double') return playerDouble(game, playerToken, body);
   if (body.action === 'juke') {
     const player = game.players.get(playerToken);

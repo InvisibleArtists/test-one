@@ -196,19 +196,17 @@ the same buttons as a fallback, but not the answers.
 
 - **Start it from the lobby**, on the telly or the host remote, while people
   are still arriving. *Back to the rounds* puts it away.
-- **Holly are noughts and Ivy are crosses.** No questions: the teams take
-  turns. Each turn goes to the next person on that team, who taps a square on
-  their phone (anyone on the team may take it). After fifteen seconds a good
-  square is placed for them, and the host can place it sooner.
-- **Join in or change sides any time.** The telly shows the QR code and PIN
-  beside the board. The host clicks a name, on the telly or the remote, to move
-  that person to the other side, and *Someone else's turn* passes the go to a
-  teammate.
-- **Three marks each.** A fourth mark removes that team's oldest, shown
+- **Two people play.** The telly shows the QR code beside the board. The first
+  to tap *Play* on their phone is noughts, the second is crosses, and it
+  begins. Everyone else watches until the next one.
+- **They take turns**, with fifteen seconds each before a good square is placed
+  for them. If a player leaves, their seat is open to whoever taps next. With
+  only pretend players about, one of them takes the second seat.
+- **Three marks each.** A fourth mark removes that player's oldest, shown
   faded, so the board never fills and the game runs until someone has three
   in a row.
-- **It scores no points** and is not one of the game's rounds. Boards won are
-  counted for the evening, and the team that lost the last board goes first.
+- **It scores no points** and is not one of the game's rounds. *Play
+  again* opens both seats to the next two.
 
 ## Nothing twice in an hour
 
