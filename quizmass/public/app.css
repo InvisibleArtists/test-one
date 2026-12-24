@@ -121,7 +121,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--bulb); outl
   box-shadow: 0 0 0 5px var(--frame-glow);
 }
 
-input[type="text"], input[type="tel"], input[type="password"], input[type="date"] {
+input[type="text"], input[type="tel"], input[type="password"], input[type="date"], input[type="number"] {
   font: inherit; font-weight: 700; color: var(--cream);
   background: var(--night); border: 2px solid var(--line); border-radius: var(--r);
   min-height: 54px; padding: 0 16px; width: 100%;
@@ -261,6 +261,8 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .juke .jukenow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .juke .jn { flex: 1 1 180px; min-width: 0; }
 .juke .t { font-weight: 700; overflow-wrap: anywhere; }
+.jart { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; flex: none; }
+.jart.big { width: 84px; height: 84px; border-radius: 12px; }
 .juke .jukebtns { display: flex; gap: 8px; }
 .juke .jukebtns .btn, .juke .jukelist .btn { min-height: 42px; padding: 0 14px; font-size: .92rem; }
 .juke .jukeform { display: flex; gap: 8px; }

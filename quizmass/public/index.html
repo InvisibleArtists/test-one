@@ -27,6 +27,13 @@
   }
   .game.holds { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform .6s ease, filter .6s ease; }
   .game.holding { transform: scale(.96); filter: saturate(.6); }
+  .board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .board li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 2px dashed rgba(255, 255, 255, .18); }
+  .board li:first-child { border-top: 0; }
+  .board .badge { margin-left: auto; padding: 3px 12px; border-radius: 999px; font-weight: 800; font-size: .9rem; border: 2px solid rgba(255, 255, 255, .4); }
+  .board .badge.going { background: var(--mustard); border-color: var(--mustard); color: var(--ink); }
+  .board .badge.ready { background: var(--teal-hi); border-color: var(--teal-hi); color: var(--ink); }
+  .board .small { flex-basis: 100%; }
   .game:hover { background: #ffe27a; color: var(--ink); }
   .game .t { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.15; display: block; }
   .game .m { font-weight: 700; font-size: .86rem; display: block; margin-top: 2px; }
@@ -152,6 +159,11 @@
         <input id="pin" class="pin" type="tel" inputmode="numeric" maxlength="4" placeholder="PIN" autocomplete="off" aria-label="Game PIN">
         <button class="btn" type="submit">Join</button>
       </form>
+    </div>
+
+    <div class="panel hidden" id="board">
+      <p class="eyebrow">Everyone’s quizzes</p>
+      <ul class="board" id="board-list"></ul>
     </div>
 
     <div class="tiles">
@@ -288,6 +300,9 @@
       if (document.hidden) return;
       QM.api("GET", "/api/games").then(function (r) { if (r.ok) drawGames(r.d.games); });
     }, 4000);
+    setInterval(function () {
+      if (!document.hidden) QM.api("GET", "/api/plans").then(function (r) { if (r.ok) drawBoard(r.d.board); });
+    }, 30000);
     QM.api("GET", "/api/setup").then(function (r) {
       if (r.ok && r.d.own.questions) {
         el("own-note").textContent = r.d.own.questions + (r.d.own.questions === 1 ? " question" : " questions") +
@@ -301,7 +316,22 @@
     QM.api("GET", "/api/plans").then(function (r) { if (r.ok) drawPlans(r.d); }).catch(function () {});
   }
   function days(n) { return n === 1 ? "1 day" : n + " days"; }
+  // Who is signed in, and how far they have got: counts, never questions.
+  function drawBoard(list) {
+    var ul = el("board-list");
+    ul.textContent = "";
+    el("board").classList.toggle("hidden", !(list && list.length > 1));
+    (list || []).forEach(function (p) {
+      var li = node("li"), started = p.questions > 0;
+      li.appendChild(node("b", "", p.id === me.id ? p.name + " (you)" : p.name));
+      li.appendChild(node("span", "badge" + (p.quizReady ? " ready" : started ? " going" : ""),
+        p.quizReady ? "Finished" : started ? "In progress" : p.signedIn ? "Not started" : "Not signed in yet"));
+      if (started) li.appendChild(node("span", "muted small", p.questions + (p.questions === 1 ? " question" : " questions") + " in " + p.rounds + (p.rounds === 1 ? " round" : " rounds")));
+      ul.appendChild(li);
+    });
+  }
   function drawPlans(p) {
+    drawBoard(p.board);
     if (!p.target && !p.swap) return;
     el("plans").classList.remove("hidden");
     var night = !!p.quizNight, n = p.daysToGo;

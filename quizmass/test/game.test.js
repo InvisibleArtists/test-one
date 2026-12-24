@@ -4192,6 +4192,44 @@ function fetchBytes(urlPath, who) {
       assert.strictEqual(as.latest().you.score, 0);
     });
 
+    // Whoever started his game can choose, skip and end.
+    check('only whoever started his game steers it', () => {
+      assert.ok(ss.latest().tom.boss.length > 3);
+      assert.strictEqual(as.latest().tom.boss, null);
+    });
+    const meddle = await act(at, { action: 'tomPick', round: ss.latest().tom.boss[0].id });
+    check('...nobody else', () => assert.strictEqual(meddle.status, 409));
+    const [one, two] = ss.latest().tom.boss;
+    await act(st, { action: 'tomPick', round: one.id });
+    await wait(80);
+    check('choosing a round in the lobby starts it', () => assert.strictEqual(ss.latest().round.name, one.name));
+    await act(st, { action: 'tomPick', round: two.id });
+    await wait(60);
+    check('one chosen mid-round waits its turn', () => {
+      assert.strictEqual(ss.latest().round.name, one.name);
+      assert.strictEqual(ss.latest().tom.pick, two.name);
+    });
+    await act(st, { action: 'tomSkip' });
+    await wait(80);
+    check('skipping goes straight to it, and does not use up one of his rounds', () => {
+      assert.strictEqual(ss.latest().round.name, two.name);
+      assert.strictEqual(ss.latest().tom.played, 0);
+      assert.strictEqual(ss.latest().tom.pick, '');
+    });
+    for (let n = 0; n < 40 && ss.latest().stage !== 'question'; n++) await wait(40);
+    const rask = ss.latest().ask;
+    const rq = QUIZ.rounds.find((r) => r.name === two.name).questions.find((q) => q.q === rask.text);
+    const rc = rask.options.indexOf(rq.a[rq.c]);
+    await act(st, { action: 'answer', choice: rc });
+    await act(at, { action: 'answer', choice: rc });
+    for (let n = 0; n < 60 && !ss.latest().you.score; n++) await wait(40);
+    await act(st, { action: 'tomEnd' });
+    await wait(80);
+    check('ending it early still gives out the points', () => {
+      assert.strictEqual(ss.latest().stage, 'final');
+      assert.ok(ss.latest().awards.length === 2);
+    });
+
     // On a telly: the usual picture, and only rounds that need nobody to run them.
     const telly = await post('/api/host', { tom: true, type: 'christmas' }, dan);
     const th = stream(telly.body.pin, telly.body.token);
@@ -4296,6 +4334,22 @@ function fetchBytes(urlPath, who) {
         assert.ok(seen.every((u) => u.startsWith('https://open.spotify.com/oembed?url=')));
         assert.deepStrictEqual([none.status, nobody.status], [400, 401]);
       });
+      global.fetch = async (url) => (String(url).includes('gone') || String(url).includes(B) ? { ok: false, status: 404 }
+        : { ok: true, status: 200, json: async () => ({ title: 'Christmas Dinner', thumbnail_url: 'https://image-cdn-fa.spotifycdn.com/image/abc' }) });
+      const about = await get('/api/spotify/about?link=' + encodeURIComponent('https://open.spotify.com/playlist/' + A + '?si=1'), dan);
+      const lost = await get('/api/spotify/about?link=spotify:playlist:' + B, dan);
+      const odd = await get('/api/spotify/about?link=https://example.com', dan);
+      global.fetch = real;
+      check('a playlist for the background music is found by its link', () => {
+        assert.deepStrictEqual(about.body, { uri: 'spotify:playlist:' + A, title: 'Christmas Dinner', kind: 'playlist' });
+        assert.deepStrictEqual([lost.status, odd.status], [404, 400]);
+      });
+      const board = (await get('/api/plans', sonia)).body;
+      check('everyone sees how far the others have got, but no questions and nothing about presents', () => {
+        assert.strictEqual(board.everyone, undefined);
+        assert.ok(board.board.length > 3);
+        for (const p of board.board) assert.deepStrictEqual(Object.keys(p).sort(), ['id', 'name', 'questions', 'quizReady', 'rounds', 'signedIn']);
+      });
     }
 
     // YouTube itself is stood in for here.
@@ -4394,7 +4448,8 @@ function fetchBytes(urlPath, who) {
     });
     await act(hTok, { op: 'track', id: telly.latest().juke.now.id, title: 'Fairytale of New York', by: 'The Pogues' });
     await wait(40);
-    check('a playlist says which song it has reached', () => assert.deepStrictEqual(sp.latest().juke.now.track, { title: 'Fairytale of New York', by: 'The Pogues' }));
+    await act(hTok, { op: 'track', id: telly.latest().juke.now.id, title: 'Fairytale of New York ', by: 'The Pogues', art: 'https://evil.example/x.png' });
+    check('a playlist says which song it has reached', () => assert.deepStrictEqual(sp.latest().juke.now.track, { title: 'Fairytale of New York', by: 'The Pogues', art: '' }));
     await act(hTok, { op: 'failed', id: telly.latest().juke.now.id, message: 'Spotify refused.' });
     await wait(40);
     check('one that will not play is skipped, and everyone is told why', () => {

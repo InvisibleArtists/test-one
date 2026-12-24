@@ -32,6 +32,10 @@ const SUGGESTIONS = require('./data/suggestions.js');
 // A second helping, added to each subject as genres of its own.
 const MORE_SUGGESTIONS = require('./data/suggestions-more.js');
 for (const topic of SUGGESTIONS.topics) topic.genres = topic.genres.concat(MORE_SUGGESTIONS[topic.id] || []);
+for (const extra of require('./data/suggestions-extra.js')) {
+  const genre = SUGGESTIONS.topics.find((t) => t.id === extra.topic).genres.find((g) => g.id === extra.genre);
+  if (!genre.questions.includes(extra.questions[0])) genre.questions = genre.questions.concat(extra.questions);
+}
 const { makeStore } = require('./store.js');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -896,13 +900,26 @@ function jukeNext(game) {
   juke.now = juke.queue.shift() || null;
   juke.paused = false;
 }
+// The cover of a song, album or playlist in the jukebox, or a clip's still.
+const ART_URL = /^https:\/\/(?:[a-z0-9.-]+\.)?(?:spotifycdn\.com|scdn\.co)\/[A-Za-z0-9/_-]+$/;
+function artOf(it) {
+  if (it.kind === 'youtube') return 'https://i.ytimg.com/vi/' + String(it.ref).slice(0, 11) + '/mqdefault.jpg';
+  return (it.track && it.track.art) || it.art || '';
+}
+function jukeArt(game, it) {
+  if (it.kind !== 'spotify' || it.art) return;
+  const ref = it.ref.split(':');
+  spotifyAbout(ref[1], ref[2]).then((got) => { if (got.cover) { it.art = got.cover; if (games.get(game.pin) === game) broadcast(game); } }).catch(() => {});
+}
 function jukeAdd(game, who, items) {
   const juke = game.juke;
   let added = 0;
   for (const it of items) {
     if (juke.queue.length >= JUKE.queue) break;
     juke.n += 1;
-    juke.queue.push({ id: 'j' + juke.n, kind: it.kind, ref: it.ref, title: it.title, by: it.by || '', from: who.name, key: who.key });
+    const item = { id: 'j' + juke.n, kind: it.kind, ref: it.ref, title: it.title, by: it.by || '', art: it.art || '', from: who.name, key: who.key };
+    juke.queue.push(item);
+    jukeArt(game, item);
     added += 1;
   }
   if (!added) return { error: 'The jukebox is full. Skip a few first.' };
@@ -918,7 +935,7 @@ function jukeFound(items) {
     if (!it || typeof it.uri !== 'string' || !SPOTIFY_PLAYABLE.test(it.uri)) continue;
     const title = clean(it.title, 120);
     if (!title) continue;
-    out.push({ uri: it.uri, title, by: clean(it.by, 120), list: !it.uri.startsWith('spotify:track:') });
+    out.push({ uri: it.uri, title, by: clean(it.by, 120), list: !it.uri.startsWith('spotify:track:'), art: ART_URL.test(it.art) ? it.art : '' });
     if (out.length >= JUKE.found) break;
   }
   return out;
@@ -932,7 +949,7 @@ function jukeAction(game, who, body) {
     case 'add': {
       const found = jukeFound([body.item])[0];
       if (!found) return { error: 'That cannot be played.' };
-      return jukeAdd(game, who, [{ kind: 'spotify', ref: found.uri, title: found.title, by: found.by }]);
+      return jukeAdd(game, who, [{ kind: 'spotify', ref: found.uri, title: found.title, by: found.by, art: found.art }]);
     }
     case 'search': {
       const text = clean(body.text, JUKE.text).replace(/\s+/g, ' ');
@@ -992,7 +1009,7 @@ function jukeAction(game, who, body) {
       if (!juke.now || juke.now.id !== body.id) return { ok: true };
       const title = clean(body.title, 120);
       if (!title || (juke.now.track && juke.now.track.title === title)) return { ok: true };
-      juke.now.track = { title, by: clean(body.by, 120) };
+      juke.now.track = { title, by: clean(body.by, 120), art: ART_URL.test(body.art) ? body.art : '' };
       break;
     }
     default:
@@ -1013,7 +1030,7 @@ async function jukeLink(game, who, text) {
 function jukeView(game, key) {
   const juke = game.juke;
   if (!juke) return null;
-  const show = (it) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, by: it.by, from: it.from, mine: it.key === key });
+  const show = (it) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, by: it.by, art: artOf(it), from: it.from, mine: it.key === key });
   const view = {
     now: juke.now ? Object.assign(show(juke.now), { track: juke.now.track || null }) : null,
     paused: juke.paused,
@@ -1047,25 +1064,61 @@ async function youtubeImport(list, ids) {
   return { ok: items.length > 0, items, problems: [...new Set(problems)].slice(0, 4) };
 }
 
-// Song links, for somebody with no Spotify connected. Spotify's own oEmbed
-// gives a song's title to anyone, with no key, but not who sings it.
+// What a Spotify link is, for somebody with no Spotify connected. Spotify's
+// own oEmbed gives its title and cover to anyone, with no key, but not who
+// sings it.
 const SPOTIFY_TRACK = /^[A-Za-z0-9]{22}$/;
-const spotifyTitles = new Map();   // id -> title
-async function spotifyTitle(id) {
-  if (spotifyTitles.has(id)) return { title: spotifyTitles.get(id) };
+const spotifySeen = new Map();   // 'track/id' -> {title, cover}
+async function spotifyAbout(kind, id) {
+  const key = kind + '/' + id;
+  if (spotifySeen.has(key)) return spotifySeen.get(key);
   try {
-    const r = await fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent('https://open.spotify.com/track/' + id),
+    const r = await fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent('https://open.spotify.com/' + key),
       { signal: AbortSignal.timeout(8000) });
     if (r.status === 400 || r.status === 404) return { gone: true };
-    const title = r.ok ? clean((await r.json()).title, 120) : '';
+    const d = r.ok ? await r.json() : {};
+    const title = clean(d.title, 120);
     if (!title) return { busy: true };
-    if (spotifyTitles.size > 2000) spotifyTitles.clear();
-    spotifyTitles.set(id, title);
-    return { title };
+    const cover = /^https:\/\/[a-z0-9.-]+\.(?:spotifycdn\.com|scdn\.co)\/[A-Za-z0-9/_-]+$/.test(d.thumbnail_url) ? d.thumbnail_url : '';
+    if (spotifySeen.size > 2000) spotifySeen.clear();
+    spotifySeen.set(key, { title, cover });
+    return { title, cover };
   } catch (e) {
     return { busy: true };
   }
 }
+const spotifyTitle = (id) => spotifyAbout('track', id);
+
+/* ------------------------------------------------------------------ *
+ *  A picture for the question: data/pics.js holds the ready-made ones,
+ *  and a song shows its cover, from Spotify. Most only go up with the
+ *  answer, and are not sent before it: a picture can give it away.
+ * ------------------------------------------------------------------ */
+const PICS = require('./data/pics.js');
+const NO_PICS = ['survey', 'likely', 'charades', 'hair', 'photo', 'reveal', 'video', 'whatnext', 'santa', 'grid'];
+const songKey = (song) => song.title + '|' + (song.artist || '');
+const plainAnswer = (text) => String(text).toLowerCase().replace(/[“”]/g, '').replace(/'/g, '’').replace(/^(the|a|an) /, '').trim();
+function coverOf(song) {
+  if (!song) return '';
+  const id = (/^spotify:track:([A-Za-z0-9]{22})$/.exec(song.uri || '') || [])[1];
+  const seen = id && spotifySeen.get('track/' + id);
+  return PICS.covers[songKey(song)] || (seen && seen.cover) || '';
+}
+function pictureFor(round, question, revealed) {
+  if (NO_PICS.includes(round.kind) || question.image || question.video) return null;
+  const right = (question.a || [])[question.c] || '';
+  const pics = PICS.by[question.q + '|' + right] || PICS.by[question.q] || { answer: PICS.answers[plainAnswer(right)] };
+  if (!revealed) return pics.ask || null;
+  const cover = pics.cover || coverOf(question.song);
+  return cover ? { src: cover, credit: 'Cover from Spotify' } : pics.answer || pics.ask || null;
+}
+// The covers of a round's songs, fetched as it starts so they are ready.
+async function fetchCovers(round) {
+  if (NO_PICS.includes(round.kind)) return;
+  const ids = round.questions.filter((q) => q.song && q.song.uri && !coverOf(q.song)).map((q) => q.song.uri.split(':')[2]).filter((id) => SPOTIFY_TRACK.test(id));
+  for (let i = 0; i < ids.length; i += 4) await Promise.all(ids.slice(i, i + 4).map(spotifyTitle));
+}
+
 async function spotifySongs(ids) {
   const items = [], problems = [];
   let gone = 0, busy = 0;
@@ -1236,6 +1289,11 @@ function plansView(person) {
     organiser: people()[0].name,
     you: Object.assign({ arrive: pl.arrive[person.id] || '' }, progressOf(person))
   };
+  // Where everyone is with their quiz. Counts only, and nothing about presents.
+  view.board = people().map((p) => {
+    const g = progressOf(p);
+    return { id: p.id, name: p.name, signedIn: g.signedIn, rounds: g.rounds, questions: g.questions, quizReady: g.quizReady };
+  });
   if (person.organiser) {
     view.everyone = people().map((p) => Object.assign({ id: p.id, name: p.name, arrive: pl.arrive[p.id] || '' }, progressOf(p)));
   }
@@ -1797,7 +1855,8 @@ function hostView(game) {
       song: question.song || null,
       video: question.video || null,
       image: question.image || null,
-      quote: !!round.quote || round.kind === 'lyric'
+      quote: !!round.quote || round.kind === 'lyric',
+      pic: pictureFor(round, question, game.stage === 'reveal')
     };
     view.deadline = game.limitMs ? game.askedAt + game.limitMs : null;
     view.limitMs = game.limitMs;
@@ -2502,7 +2561,7 @@ function playerView(game, playerToken) {
     playerCount: game.players.size,
     you: me ? { name: me.name, score: me.score, rank: mine ? mine.rank : null, last: me.last, team: me.team, teamName: TEAM_NAMES[me.team],
       doubleLeft: !me.doubleUsed, doubled: !!game.doubled && game.doubled.has(playerToken) } : null,
-    tom: tomView(game),
+    tom: tomView(game, me),
     roundWon: game.roundWon || null,
     awards: game.awards || null,
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
@@ -3303,15 +3362,44 @@ function leagueTable() {
  *  answered or the clock runs out, shows the scores, and goes again. After
  *  his rounds he finishes the game, which gives out the league points.
  * ------------------------------------------------------------------ */
-function tomView(game) {
+function tomView(game, player) {
   const tom = game.tom;
   if (!tom) return null;
   const waiting = game.stage === 'roundend' && tom.state === 'running' && tom.nextAt;
   return {
     phones: !!tom.phones, state: tom.state, rounds: tom.rounds, played: game.playedRounds.length,
     bots: pretendOf(game).length,
+    pick: tom.pick ? (game.rounds.find((r) => r.id === tom.pick) || {}).name || '' : '',
+    // Whoever asked Tom for the game steers it from their own phone.
+    boss: tomBoss(game, player) && game.stage !== 'final' ? tomChoices(game) : null,
     next: waiting ? { in: Math.max(0, tom.nextAt - Date.now()), ms: TOM.breakMs } : null
   };
+}
+function tomBoss(game, player) { return !!(game.tom && player && player.personId && player.personId === game.tom.starter); }
+function tomChoices(game) {
+  const now = currentRound(game);
+  return game.rounds.filter((r) => !game.playedRounds.includes(r.id) && r !== now).map((r) => ({ id: r.id, name: r.name, kind: r.kind, topic: r.topic }));
+}
+// Choose a round by name: at once if none is on, or for after this one.
+function tomPick(game, id) {
+  if (game.stage === 'final') return { error: 'That game is finished.' };
+  if (!id) { game.tom.pick = null; broadcast(game); return { ok: true }; }
+  if (!tomChoices(game).some((r) => r.id === id)) return { error: 'That round has been played.' };
+  if (game.stage === 'lobby' && !game.players.size) return { error: 'Somebody has to join first.' };
+  game.tom.pick = id;
+  if (game.stage !== 'lobby' && game.stage !== 'roundend') { broadcast(game); return { ok: true }; }
+  game.tom.state = 'running';
+  tomNext(game);
+  return { ok: true };
+}
+// Drop the round that is on. It does not count as one of his rounds.
+function tomSkip(game) {
+  const round = currentRound(game);
+  if (!round || !['double', 'ready', 'question', 'reveal'].includes(game.stage)) return { error: 'There is no round to skip.' };
+  game.tom.skipped = (game.tom.skipped || []).concat(round.id);
+  game.tom.state = 'running';
+  tomNext(game);
+  return { ok: true };
 }
 function tomStart(game) {
   if (!game.tom) return { error: 'Nobody asked QuizzBot-Tom.' };
@@ -3325,8 +3413,13 @@ function tomNext(game) {
   clearTimer(game);
   if (!game.tom || games.get(game.pin) !== game) return;
   const left = game.rounds.map((r, i) => i).filter((i) => !game.playedRounds.includes(game.rounds[i].id));
-  if (game.playedRounds.length >= game.tom.rounds || !left.length) return tomDone(game);
-  startRoundAt(game, left[Math.floor(Math.random() * left.length)]);
+  const skipped = game.tom.skipped || [];
+  const pick = left.find((i) => game.rounds[i].id === game.tom.pick);
+  const fresh = left.filter((i) => !skipped.includes(game.rounds[i].id));
+  game.tom.pick = null;
+  if (pick !== undefined) return startRoundAt(game, pick);
+  if (game.playedRounds.length >= game.tom.rounds || !fresh.length) return tomDone(game);
+  startRoundAt(game, fresh[Math.floor(Math.random() * fresh.length)]);
 }
 function tomDone(game) {
   clearTimer(game);
@@ -3342,7 +3435,7 @@ function tomDone(game) {
 // As a round ends: on to the next after a look at the scores, or the finish.
 function tomAfterRound(game) {
   if (!game.tom || game.tom.state !== 'running') return false;
-  if (game.stage === 'final' || game.playedRounds.length >= game.tom.rounds) { tomDone(game); return true; }
+  if (game.stage === 'final' || (game.playedRounds.length >= game.tom.rounds && !game.tom.pick)) { tomDone(game); return true; }
   game.tom.nextAt = Date.now() + TOM.breakMs;
   game.timer = setTimeout(() => { game.timer = null; tomNext(game); }, TOM.breakMs);
   return false;
@@ -3350,6 +3443,7 @@ function tomAfterRound(game) {
 function startRoundAt(game, index) {
   // A fresh shuffle each time, with nothing from the last hour.
   dealRound(game, index);
+  fetchCovers(game.rounds[index]).catch(() => {});
   game.warm = null;
   game.roundIndex = index;
   game.questionIndex = 0;
@@ -3377,7 +3471,7 @@ function resetGame(game) {
   game.warm = null;
   game.stage = 'lobby';
   game.roundIndex = null;
-  if (game.tom) { game.tom.state = 'waiting'; game.tom.nextAt = 0; }
+  if (game.tom) { game.tom.state = 'waiting'; game.tom.nextAt = 0; game.tom.skipped = []; game.tom.pick = null; }
 }
 
 function getReady(game) {
@@ -3676,7 +3770,11 @@ function hostAction(game, body) {
     case 'endGame': {
       if (game.stage === 'final') return { ok: true };
       const round = currentRound(game);
-      if (round && !game.warm && !game.playedRounds.includes(round.id) && [...game.players.values()].some((p) => p.score > 0)) game.playedRounds.push(round.id);
+      if (round && !game.warm && !game.playedRounds.includes(round.id) && [...game.players.values()].some((p) => p.score > 0)) {
+        // Cut short, so nobody won the round, but the game was played.
+        game.playedRounds.push(round.id);
+        game.roundLog.push({ played: realPlayers(game).map(([, pl]) => pl.personId), winners: [] });
+      }
       if (!game.playedRounds.length) { closeGame(game, true); return { ok: true, closed: true }; }
       hostAction(game, { action: 'menu' });
       if (game.stage !== 'final') return hostAction(game, { action: 'finish' });
@@ -3893,6 +3991,8 @@ function hostAction(game, body) {
       return { ok: true };
     case 'tomStart':
       return tomStart(game);
+    case 'tomSkip':
+      return game.tom ? tomSkip(game) : { error: 'QuizzBot-Tom is not running this one.' };
     default:
       return { error: 'Unknown action.' };
   }
@@ -3928,6 +4028,12 @@ function playerAction(game, playerToken, body) {
     }
     broadcast(game);
     return { ok: true };
+  }
+  if (body.action === 'tomSkip' || body.action === 'tomPick' || body.action === 'tomEnd') {
+    if (!tomBoss(game, game.players.get(playerToken))) return { error: 'Only whoever started QuizzBot-Tom’s game can do that.' };
+    if (body.action === 'tomSkip') return tomSkip(game);
+    if (body.action === 'tomPick') return tomPick(game, typeof body.round === 'string' ? body.round : '');
+    return hostAction(game, { action: 'endGame' });
   }
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
   if (body.action === 'call') return cardsCall(game, playerToken, body);
@@ -4649,6 +4755,15 @@ async function route(req, res) {
     if (!list && !ids.length) return sendJson(res, 400, { ok: false, error: 'Paste a YouTube link first.' });
     if (list && !YOUTUBE_LIST.test(list)) return sendJson(res, 400, { ok: false, error: 'That does not look like a YouTube playlist link.' });
     return sendJson(res, 200, await youtubeImport(list, ids));
+  }
+
+  // ---- What one Spotify link is: for the background music setting --------
+  if (method === 'GET' && pathname === '/api/spotify/about') {
+    const link = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|track|album)[\/:]([A-Za-z0-9]{22})/.exec(url.searchParams.get('link') || '');
+    if (!link) return sendJson(res, 400, { error: 'That does not look like a Spotify link. In Spotify, tap Share, then Copy link.' });
+    const got = await spotifyAbout(link[1], link[2]);
+    if (!got.title) return sendJson(res, got.gone ? 404 : 502, { error: got.gone ? 'Spotify cannot find that. A private playlist has to be made public first.' : 'Spotify did not answer. Try again in a moment.' });
+    return sendJson(res, 200, { uri: 'spotify:' + link[1] + ':' + link[2], title: got.title, kind: link[1] });
   }
 
   // ---- The titles behind Spotify song links ------------------------------

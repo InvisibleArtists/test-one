@@ -98,6 +98,42 @@
     };
     if (!listening) { listening = true; QMSpotify.on(function (w, d) { if (hear) hear(w, d); }); }
 
+    /* ---- your own background music ---- */
+    var bg = null;
+    if (opts.background && QMSpotify.available()) {
+      bg = section("Background music", "Paste a Spotify playlist and it plays, shuffled, behind the game instead of Quizzmass’s own tunes. It goes quiet for rounds with music of their own, and for the jukebox.");
+      var input = node("input");
+      input.type = "text"; input.maxLength = 300; input.autocomplete = "off"; input.placeholder = "https://open.spotify.com/playlist/…";
+      input.setAttribute("aria-label", "Link to a Spotify playlist");
+      var use = button("Use this playlist", true, function () {
+        if (!input.value.trim()) return bg.say("Paste a Spotify playlist link first.", "bad");
+        use.disabled = true;
+        bg.say("Looking it up…");
+        fetch("/api/spotify/about?link=" + encodeURIComponent(input.value.trim())).then(function (r) { return r.json(); })
+          .catch(function () { return { error: "Could not reach Quizzmass." }; })
+          .then(function (d) {
+            use.disabled = false;
+            if (d.error) return bg.say(d.error, "bad");
+            opts.background.set({ uri: d.uri, title: d.title });
+            input.value = "";
+            drawBg();
+          });
+      });
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); use.click(); } });
+      var usual = button("Back to the usual tunes", false, function () { opts.background.set(null); drawBg(); });
+      bg.box.insertBefore(input, bg.row);
+      bg.row.appendChild(use);
+      bg.row.appendChild(usual);
+      var drawBg = function () {
+        var it = opts.background.get();
+        usual.classList.toggle("hidden", !it);
+        if (!it) return bg.say("Playing Quizzmass’s own tunes");
+        if (!QMSpotify.connected()) return bg.say("“" + it.title + "” is saved. Connect Spotify above to hear it.", "bad");
+        bg.say("“" + it.title + "” will play once a game is open.", "good");
+      };
+      drawBg();
+    }
+
     /* ---- YouTube ---- */
     var yt = section("YouTube", "Plays the video rounds and any YouTube links. There is no account to connect: it only has to be reachable from this browser.");
     var frame = node("div", "vframe setframe");
@@ -145,6 +181,7 @@
     sheet.addEventListener("click", function (e) { if (e.target === sheet) shut(); });
     document.addEventListener("keydown", onKey);
     card.appendChild(sp.box);
+    if (bg) card.appendChild(bg.box);
     card.appendChild(yt.box);
     card.appendChild(done);
     sheet.appendChild(card);

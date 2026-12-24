@@ -88,6 +88,7 @@
       ["Write your own", "Type three to eight answers and tap Fill in the points for me."]
     ] },
     { id: "music", icon: "note", title: "Music", lead: "Song clips play from one Spotify Premium account, on the telly’s laptop.", tips: [
+      ["Your own background music", "On the telly, open Settings and paste a Spotify playlist under Background music. It plays between songs and behind the quiet rounds."],
       ["The jukebox", "In the lobby and between rounds, tap Jukebox on your phone to queue songs for the telly. Everyone shares one queue."],
       ["Adding a song", "Search Spotify if the telly is connected to it, or paste a YouTube link or playlist. YouTube clips show their video on the telly."],
       ["Pause and skip", "Anyone can pause or skip from their phone. You can remove your own songs; the host can remove any."],

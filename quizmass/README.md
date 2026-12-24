@@ -267,6 +267,8 @@ Tom is an automatic quizmaster, so everyone can play.
 - **On phones, no telly:** tap **Play QuizzBot-Tom** on the home page. The question and the answers come up
   in words on each phone. Other people join with the PIN or from their home page. Anyone in the game taps
   **Start**, and anyone can **Add computer players to beat** first, which is how you play him alone.
+- **You stay in charge.** Whoever started the game on phones can choose the next round, skip one or
+  end the game from their own phone. On the telly, use the buttons at the bottom.
 - **On the telly:** on the host page tap **Let QuizzBot-Tom host**. The telly looks as it always does, and
   the phones are answer buttons. Tap start on the telly or on any phone that has joined.
 - **What he does:** picks three rounds at random, asks every phone about its double (15 seconds), counts
@@ -470,6 +472,22 @@ there. Any other standard MIDI file put in `public/music/` and added to
 A browser cannot play a MIDI file by itself, so `public/muzak.js` reads the
 files and plays the notes on a small band made in the browser: electric
 piano, bass, vibraphone, flute, guitar, celesta, marimba, strings and drums.
+
+## Pictures on questions
+
+Most ready-made questions show a picture: an album cover with a song, a photo
+of the person, place or thing with the answer, and sometimes one with the
+question itself when it gives nothing away. Photos are free ones from Wikimedia
+Commons, kept in `public/pics/` and shown with their credit; covers come from
+Spotify. `data/pics.js` says which goes where. A question you write yourself
+gets one too when its answer is a name in that list.
+
+## Background music from Spotify
+
+**Settings** on the telly has a *Background music* box. Paste a Spotify
+playlist and it plays, shuffled, instead of the built-in tunes. It stops for
+rounds with sound of their own and for the jukebox. It is remembered in that
+browser, which needs Spotify connected (Premium).
 
 ## The jukebox
 
@@ -700,7 +718,10 @@ Queens, Capital Cities and so on), and Quizzmass offers ready-made questions
 one at a time. *Yes, add it* copies it into your round, where you can edit it
 like any other; *No, next* moves on. There are 234 of them across music, film,
 food, nature, history and geography, in `data/suggestions.js` and
-`data/suggestions-more.js`. Add your own there in the same shape.
+`data/suggestions-more.js`, with more again in `data/suggestions-extra.js`.
+Add your own there in the same shape. *Create me [5] more* adds that many at
+once, never one that is already in any of your rounds, and says how many are
+left.
 
 ## Create it for me
 

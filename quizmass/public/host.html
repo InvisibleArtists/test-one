@@ -50,6 +50,9 @@
   .joinurl { font-weight: 800; font-size: clamp(1.3rem, 3.2vw, 2rem); word-break: break-all; color: var(--bulb); }
   .jukecard { margin-top: 16px; padding-top: 14px; border-top: 2px dashed var(--line); display: flex; flex-direction: column; gap: 10px; }
   .jukecard .t { font-family: var(--font-display); font-size: 1.25rem; overflow-wrap: anywhere; }
+  .jukecard .jart#juke-art { width: 112px; height: 112px; border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+  .jukequeue { display: flex; gap: 8px; margin-top: 8px; }
+  .music-art { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; }
   .jukeplaying { display: flex; gap: 14px; align-items: center; }
   .jukecard .vframe.jukeframe { width: 240px; max-width: 42%; flex: 0 0 240px; margin: 0; align-self: flex-start; }
   .jukecard #juke-hint.bad { color: var(--bad, #ff9a8a); }
@@ -102,6 +105,13 @@
   }
   .screen .spark { position: absolute; }
   .qtext { font-family: var(--font-display); font-size: clamp(1.7rem, 4.4vw, 3rem); line-height: 1.2; text-align: center; text-wrap: balance; max-width: 26ch; }
+  .qpic { position: absolute; margin: 0; left: clamp(14px, 2vw, 34px); top: clamp(12px, 2.4vh, 30px); bottom: clamp(10px, 1.6vh, 20px); width: 31%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; animation: pop .35s ease; }
+  .qpic img { min-height: 0; flex: 0 1 auto; max-width: 100%; max-height: calc(100% - 18px); object-fit: contain; border-radius: 14px; box-shadow: 0 0 0 3px var(--frame), 0 8px 22px rgba(0, 0, 0, .4); }
+  .qpic.logo img { background: #fff; padding: 14px; }
+  .qpic figcaption { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; line-height: 14px; color: var(--muted); }
+  #view-play .screen.haspic { padding-left: calc(31% + clamp(26px, 3.6vw, 62px)); padding-right: clamp(14px, 2vw, 34px); }
+  .screen.haspic .spark { display: none; }
+  @media (max-width: 760px) { .qpic { position: static; width: 100%; height: 26vh; } #view-play .screen.haspic { padding-left: 20px; } }
   .options { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(10px, 1.4vw, 16px) clamp(12px, 1.6vw, 18px); }
   .opt {
     display: flex; align-items: center; gap: 16px; padding: clamp(12px, 1.8vh, 16px) clamp(16px, 1.8vw, 24px);
@@ -778,11 +788,17 @@
           <button class="btn" id="btn-suggest" type="button">Suggest some questions</button>
           <div class="suggest hidden" id="suggest">
             <div class="spread">
-              <p class="eyebrow">Suggested questions: say yes or no</p>
+              <p class="eyebrow">Suggested questions</p>
               <button class="btn-ghost small" id="btn-suggest-close" type="button">Close</button>
             </div>
             <div class="chips" id="sg-topics" role="radiogroup" aria-label="Subject"></div>
             <div class="chips" id="sg-genres" role="radiogroup" aria-label="Genre"></div>
+            <div class="row" id="sg-more" style="align-items:center;gap:10px">
+              <label for="sg-n" style="font-weight:800">Create me</label>
+              <input id="sg-n" type="number" min="1" max="30" value="5" inputmode="numeric" style="width:84px">
+              <button class="btn btn-primary" id="btn-sg-more" type="button">more</button>
+              <span class="muted small" id="sg-left"></span>
+            </div>
             <p class="muted small" id="sg-hint" role="status"></p>
             <div class="sgcard hidden" id="sg-card">
               <p class="sgq" id="sg-q"></p>
@@ -983,10 +999,12 @@
           </div>
           <div class="jukeplaying">
             <div class="vframe jukeframe hidden" id="juke-frame"><div class="vplayer" id="juke-player"></div></div>
+            <img class="jart hidden" id="juke-art" alt="">
             <div style="min-width:0;flex:1">
               <p class="t" id="juke-title">Nothing playing</p>
               <p class="muted small" id="juke-by"></p>
               <p class="muted small" id="juke-next"></p>
+              <div class="jukequeue" id="juke-queue"></div>
             </div>
           </div>
           <p class="muted small" id="juke-hint"></p>
@@ -1036,6 +1054,7 @@
       <svg class="spark" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" style="top:22px;left:30px"><path d="M12 1 L13.8 10.2 L23 12 L13.8 13.8 L12 23 L10.2 13.8 L1 12 L10.2 10.2 Z" fill="#e2b13c"/></svg>
       <svg class="spark" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="top:58px;left:64px"><path d="M12 1 L13.8 10.2 L23 12 L13.8 13.8 L12 23 L10.2 13.8 L1 12 L10.2 10.2 Z" fill="#e8742a"/></svg>
       <svg class="spark" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" style="bottom:24px;right:34px"><path d="M12 1 L13.8 10.2 L23 12 L13.8 13.8 L12 23 L10.2 13.8 L1 12 L10.2 10.2 Z" fill="#e2b13c"/></svg>
+      <figure class="qpic hidden" id="qpic"><img id="qpic-img" alt=""><figcaption id="qpic-by"></figcaption></figure>
       <p class="qtext" id="qtext">&nbsp;</p>
       <div class="tunebox hidden" id="tunebox">
         <button class="playbtn" id="btn-tune" type="button" aria-label="Play the tune">
@@ -1451,7 +1470,9 @@
     QMNext.paint(el("double-bar"), d.ms ? { in: d.in, ms: d.ms } : null);
   }
   el("btn-double-go").addEventListener("click", function () { act({ action: "doubleGo" }); });
-  el("btn-double-end").addEventListener("click", function () { act({ action: "menu" }); });
+  // In one of QuizzBot-Tom's games it skips the round, and he starts another.
+  function endRound() { act({ action: state && state.tom ? "tomSkip" : "menu" }); }
+  el("btn-double-end").addEventListener("click", endRound);
   el("chk-penalty").addEventListener("change", function () { act({ action: "penalty", on: this.checked }); });
   function finishGame() {
     if (!confirm("Finish the game? The league points are given out and the game is over.")) return;
@@ -1467,7 +1488,7 @@
     if (state.round.penalty) add(box, "span", "tag warn", "Wrong answers −" + state.round.penalty);
     if (state.round.doubled && state.round.doubled.length) add(box, "span", "tag", "Doubling: " + state.round.doubled.join(", "));
   }
-  el("btn-ready-end").addEventListener("click", function () { act({ action: "menu" }); });
+  el("btn-ready-end").addEventListener("click", endRound);
 
   /* ---------- trying it out, and showing it on the big screen ---------- */
   el("btn-pretend").addEventListener("click", function () {
@@ -1536,7 +1557,8 @@
         if (state && jukeSounding(state)) return "The jukebox is playing. Pause it first, then test.";
         return state && !BREAK[state.stage] ? "A round is on. Test between rounds." : "";
       },
-      quiet: function (on) { hushed = on; if (state) music(state); if (!on && setupInfo) drawSpotify(); }
+      background: { get: function () { return bgm; }, set: setBackground },
+      quiet: function (on) { hushed = on; if (state) { music(state); jukebox(state); } if (!on && setupInfo) drawSpotify(); }
     });
   }
   function endButton(on) {
@@ -1549,16 +1571,17 @@
   }
   function music(st) {
     endButton(st.stage !== "final");
+    ["btn-abandon", "btn-ready-end", "btn-double-end"].forEach(function (id) { el(id).textContent = st.tom ? "Skip round" : "End round"; });
     var on = !!(st.music && st.music.on);
     if (musicPin !== st.pin) { musicPin = st.pin; musicSkip = st.music ? st.music.skip : 0; }
-    else if (st.music && st.music.skip !== musicSkip) { musicSkip = st.music.skip; QMMuzak.skip(); }
+    else if (st.music && st.music.skip !== musicSkip) { musicSkip = st.music.skip; if (background(st) && jk.item && jk.item.bg) QMSpotify.skip(); else QMMuzak.skip(); }
     el("musicbox").classList.remove("hidden");
     el("musicbox").classList.toggle("off", !on);
     el("btn-music").setAttribute("aria-pressed", on ? "true" : "false");
     el("btn-music").title = on ? "Background music is on. Click to turn it off." : "Background music is off. Click to turn it on.";
     if (st.stage !== clip.stage) { clip.stage = st.stage; if (st.stage === "reveal") clipChanged(); }
     // The jukebox has the floor whenever it is playing.
-    QMMuzak.set(on && !hushed && !jukeSounding(st), musicLevel(st));
+    QMMuzak.set(on && !hushed && !jukeSounding(st) && !background(st), musicLevel(st));
   }
   /* ---------- the jukebox: the room's queue, played here ---------- */
   var BREAK = { lobby: 1, roundend: 1, final: 1 };
@@ -1567,10 +1590,37 @@
   // quietly, and holds while somebody has buzzed. A YouTube song has to have
   // its picture on show, so those keep to the breaks.
   function jukeSounding(st) {
-    if (!(st.juke && st.juke.now && !st.juke.paused)) return false;
-    if (BREAK[st.stage] || (st.stage === "grid" && st.juke.now.kind === "spotify")) return true;
-    if (st.juke.now.kind !== "spotify" || !st.round || (st.buzz && st.buzz.buzzed && st.stage === "question")) return false;
+    var now = nowOn(st);
+    if (!now || (!now.bg && st.juke.paused)) return false;
+    if (BREAK[st.stage] || (st.stage === "grid" && now.kind === "spotify")) return true;
+    if (now.kind !== "spotify" || !st.round || (st.buzz && st.buzz.buzzed && st.stage === "question")) return false;
     return !st.round.sound || (st.round.sound === "spotify" && !QMSpotify.ready());
+  }
+  // The host's own playlist, chosen in Settings and kept in this browser. It
+  // plays through the jukebox's machinery whenever the jukebox has nothing on.
+  var bgm = null, bgBad = false;
+  try { bgm = JSON.parse(localStorage.getItem("quizmass-background") || "null"); } catch (e) {}
+  if (!bgm || !/^spotify:(playlist|album|track):[A-Za-z0-9]{22}$/.test(bgm.uri)) bgm = null;
+  function setBackground(it) {
+    bgm = it; bgBad = false;
+    try { if (it) localStorage.setItem("quizmass-background", JSON.stringify(it)); else localStorage.removeItem("quizmass-background"); } catch (e) {}
+    if (state) { music(state); jukebox(state); }
+  }
+  function background(st) {
+    if (!bgm || bgBad || hushed || !st.juke || st.juke.now || !(st.music && st.music.on) || !QMSpotify.ready()) return null;
+    return { id: "bg:" + bgm.uri, bg: true, kind: "spotify", ref: bgm.uri, title: bgm.title };
+  }
+  function nowOn(st) { return (st.juke && st.juke.now) || background(st); }
+  function jukeFailed(item, message) {
+    if (!item.bg) return jukeSend({ op: "failed", id: item.id, message: "“" + item.title + "” would not play: " + message });
+    bgBad = true;
+    nowPlaying("Your playlist would not play: " + message);
+    if (state) { jukebox(state); music(state); }
+  }
+  function jukeOver(item) {
+    if (!item.bg) return jukeSend({ op: "ended", id: item.id });
+    jk.begun = false; jk.seen = false; jk.at = null;
+    if (state) jukebox(state);
   }
   function jukeSend(body) { body.action = "juke"; return act(body); }
   function jukeTube() {
@@ -1602,9 +1652,7 @@
     jukeWatch(item);
     el("juke-frame").classList.toggle("hidden", item.kind !== "youtube");
     if (item.kind === "youtube") return jukeTube().playAll(item.ref);
-    QMSpotify.playWhole(item.ref, jk.at).catch(function (e) {
-      if (jk.id === item.id) jukeSend({ op: "failed", id: item.id, message: "“" + item.title + "” would not play: " + e.message });
-    });
+    QMSpotify.playWhole(item.ref, jk.at, item.bg).catch(function (e) { if (jk.id === item.id) jukeFailed(item, e.message); });
   }
   function jukeHush() {
     jk.on = false;
@@ -1623,7 +1671,7 @@
     // from where it was, rather than just pressing play.
     jukeWatch(jk.item);
     jk.seen = false;
-    QMSpotify.playWhole(jk.item.ref, jk.at).catch(function () {});
+    QMSpotify.playWhole(jk.item.ref, jk.at, jk.item.bg).catch(function () {});
   }
   function jukeDrop() {
     if (jk.item && jk.begun) { if (jk.item.kind === "youtube") jukeTube().stop(); else QMSpotify.hush(); }
@@ -1639,10 +1687,13 @@
       if (!s || jk.id !== id || !jk.on) return;
       var t = s.track_window && s.track_window.current_track;
       if (!s.paused && s.position > 0) { jk.seen = true; jukeUnstick(); }
-      if (jk.seen && s.paused && s.position === 0) { jk.on = false; jukeSend({ op: "ended", id: id }); return; }
+      if (jk.seen && s.paused && s.position === 0) { jk.on = false; jukeOver(jk.item); return; }
       if (t && !/^spotify:track:/.test(jk.item.ref) && jk.track !== t.uri) {
         jk.track = t.uri;
-        jukeSend({ op: "track", id: id, title: t.name, by: (t.artists || []).map(function (a) { return a.name; }).join(", ") });
+        var art = QMSpotify.art(t.album && t.album.images);
+        if (jk.item.bg) { jk.bgNow = { title: t.name, by: (t.artists || []).map(function (a) { return a.name; }).join(", "), art: art }; if (state) jukebox(state); }
+        if (jk.item.bg) return nowPlaying("♪ " + t.name + " · " + (t.artists || []).map(function (a) { return a.name; }).join(", "));
+        jukeSend({ op: "track", id: id, art: art, title: t.name, by: (t.artists || []).map(function (a) { return a.name; }).join(", ") });
       }
     });
   }, 1500);
@@ -1660,18 +1711,28 @@
       QMSpotify.find(a.text).then(function (items) { jukeSend({ op: "found", ask: a.id, items: items }); },
         function (e) { jukeSend({ op: "found", ask: a.id, items: [], error: e.message }); });
     });
-    var now = j.now;
-    if (!now || now.id !== jk.id) {
+    var now = j.now, on = nowOn(st);
+    if (!on || on.id !== jk.id) {
       jukeDrop();
-      if (now) { jk.id = now.id; jk.item = now; el("juke-hint").classList.remove("bad"); }
+      if (on) { jk.id = on.id; jk.item = on; el("juke-hint").classList.remove("bad"); }
     }
     var may = jukeSounding(st);
-    QMSpotify.level(may && !BREAK[st.stage] ? 0.4 : 0.85);
-    if (may && !jk.begun) jukeStart(now);
+    // Your own playlist follows the music slider, and drops back in a round.
+    QMSpotify.level(may && on.bg ? QMMuzak.volume() * (BREAK[st.stage] ? 1 : 0.6) : may && !BREAK[st.stage] ? 0.4 : 0.85);
+    if (may && !jk.begun) jukeStart(on);
     else if (may && !jk.on) jukeCarryOn();
     else if (!may && jk.on) jukeHush();
-    el("juke-title").textContent = now ? QMJuke.titleOf(now) + (j.paused ? " (paused)" : "") : "Nothing playing";
-    el("juke-by").textContent = now ? QMJuke.byOf(now) : "";
+    var bg = !now && on && on.bg ? jk.bgNow || { title: on.title } : null;
+    el("juke-title").textContent = now ? QMJuke.titleOf(now) + (j.paused ? " (paused)" : "") : bg ? bg.title : "Nothing playing";
+    el("juke-by").textContent = now ? QMJuke.byOf(now) : bg ? (bg.by ? bg.by + " · " : "") + "your background playlist" : "";
+    // A YouTube song shows its own picture while it plays.
+    QMJuke.cover(el("juke-art"), now ? (now.kind === "youtube" ? "" : now.art) : bg ? bg.art : "");
+    var qk = j.queue.slice(0, 5).map(function (q) { return q.art; }).join("|");
+    if (el("juke-queue").dataset.was !== qk) {
+      el("juke-queue").dataset.was = qk;
+      el("juke-queue").textContent = "";
+      j.queue.slice(0, 5).forEach(function (q) { if (q.art) QMJuke.thumb(el("juke-queue"), q.art); });
+    }
     el("juke-next").textContent = j.queue.length ? "Up next: " + j.queue.slice(0, 3).map(function (q) { return q.title; }).join(" · ") + (j.queue.length + j.more > 3 ? " and " + (j.queue.length + j.more - 3) + " more" : "") : "";
     el("juke-pause").textContent = j.paused ? "Play" : "Pause";
     el("juke-pause").disabled = el("juke-skip").disabled = !now;
@@ -1724,6 +1785,7 @@
   el("music-vol").addEventListener("input", function () {
     choices.volume = Number(el("music-vol").value);
     QMMuzak.volume(choices.volume / 100);
+    if (state) jukebox(state);
     rememberChoices();
   });
 
@@ -1832,7 +1894,7 @@
     el("tomrow").classList.toggle("hidden", !state.tom);
     el("remote-line").classList.toggle("hidden", !!state.tom);
     if (state.tom) {
-      el("tom-what").textContent = "He runs " + state.tom.rounds + " rounds, picked at random, and then gives out the league points. " +
+      el("tom-what").textContent = "He runs " + state.tom.rounds + " rounds, picked at random, and then gives out the league points. Tap a round below to choose it yourself. " +
         "Tap start here, or on any phone that has joined. You can still start a round yourself below.";
     }
     el("chk-penalty").checked = !!state.penaltyNext;
@@ -1962,6 +2024,7 @@
     var isNext = kind === "whatnext" && isVideo;
     var isLyric = kind === "lyric" && !!q.song;
     var isIntro = kind === "intro", isReveal = kind === "reveal";
+    drawPic(q.pic);
     var isPhoto = (kind === "photo" || kind === "hair" || isReveal) && !!q.image;
     var firstWins = !!state.round.firstWins;
     var isBuzz = kind === "buzz" || isIntro || isReveal;
@@ -2121,6 +2184,22 @@
   }
   // Playing something once the answer is up means the host wants longer.
   function holdOn() { if (state && state.stage === "reveal" && state.next) act({ action: "wait", on: true }); }
+
+  // A picture beside the question, or with the answer. If it will not load,
+  // the question simply stands without it.
+  function drawPic(pic) {
+    var fig = el("qpic"), img = el("qpic-img"), src = pic ? pic.src : "";
+    if (src !== (fig.dataset.src || "")) {
+      fig.dataset.src = src;
+      fig.classList.add("hidden");
+      fig.parentNode.classList.remove("haspic");
+      img.onload = function () { fig.classList.remove("hidden"); fig.parentNode.classList.add("haspic"); };
+      img.onerror = function () {};
+      if (src) img.src = src; else img.removeAttribute("src");
+    }
+    fig.classList.toggle("logo", !!(pic && pic.logo));
+    el("qpic-by").textContent = pic ? pic.credit || "" : "";
+  }
 
   // The party rounds. Each has a line of help under the question, and most
   // have a board of who said what once the answer is out.
@@ -3275,23 +3354,33 @@
   }
   function suggestionsLeft() {
     var topic = pool.topics.filter(function (t) { return t.id === sg.topic; })[0];
-    var genre = topic && topic.genres.filter(function (g) { return g.id === sg.genre; })[0];
-    if (!genre) return null;
-    var have = {};
-    current().questions.forEach(function (q) { have[q.q] = true; });
-    return genre.questions.filter(function (q) { return !have[q.q] && !passed[q.q]; });
+    if (!topic) return [];
+    // With no genre picked, the whole subject; and nothing already in any of your rounds.
+    var genres = sg.genre ? topic.genres.filter(function (g) { return g.id === sg.genre; }) : topic.genres;
+    var have = {}, seen = {};
+    bank.rounds.concat([current()]).forEach(function (r) { r.questions.forEach(function (q) { have[q.q] = true; }); });
+    if (!sg.order) sg.order = {};
+    var all = [].concat.apply([], genres.map(function (g) { return g.questions; })).filter(function (q) {
+      if (have[q.q] || passed[q.q] || seen[q.q]) return false;
+      return (seen[q.q] = true);
+    });
+    // A different order each visit, but steady while you look through.
+    all.forEach(function (q) { if (sg.order[q.q] === undefined) sg.order[q.q] = Math.random(); });
+    return all.sort(function (a, b) { return sg.order[a.q] - sg.order[b.q]; });
   }
   function drawSuggest() {
     if (!pool) return;
     var topic = pool.topics.filter(function (t) { return t.id === sg.topic; })[0] || pool.topics[0];
     chipRow(el("sg-topics"), pool.topics, topic.id, function (id) { sg.topic = id; sg.genre = null; drawSuggest(); });
-    chipRow(el("sg-genres"), topic.genres, sg.genre, function (id) { sg.genre = id; drawSuggest(); });
+    chipRow(el("sg-genres"), [{ id: null, name: "All of it" }].concat(topic.genres), sg.genre, function (id) { sg.genre = id; drawSuggest(); });
     var left = suggestionsLeft();
     var one = left && left[0];
     el("sg-card").classList.toggle("hidden", !one);
     el("sg-buttons").classList.toggle("hidden", !one);
-    el("sg-hint").textContent = !left ? "Pick a genre and Quizzmass will offer you questions one at a time."
-      : one ? "" : "That is every one from this genre. Pick another.";
+    el("sg-left").textContent = left.length ? left.length + " left to choose from" : "";
+    el("btn-sg-more").disabled = !one;
+    el("sg-hint").textContent = (sg.said ? sg.said + " " : "") + (one ? "Or look through them one at a time:" : "That is every question we have here. Pick another genre or subject.");
+    sg.said = "";
     if (!one) return;
     el("sg-q").textContent = one.q;
     var list = el("sg-answers");
@@ -3300,20 +3389,36 @@
       add(list, "li", i === one.c ? "right" : "", LETTERS[i] + "  " + text + (i === one.c ? "  ✓" : ""));
     });
     el("sg-note").textContent = one.note || "";
-    el("sg-count").textContent = left.length === 1 ? "The last one from this genre" : left.length + " to look through";
+    el("sg-count").textContent = left.length === 1 ? "The last one" : "";
   }
   el("btn-sg-yes").addEventListener("click", function () {
     var left = suggestionsLeft();
     if (!left || !left.length) return;
     var round = current();
     if (round.questions.length >= 60) { el("sg-hint").textContent = "This round is full: sixty questions is the most."; return; }
-    var one = left[0];
-    var question = { q: one.q, a: one.a.slice(), c: one.c };
-    if (one.note) question.note = one.note;
+    takeSuggested(left.slice(0, 1));
+  });
+  function takeSuggested(list) {
+    var round = current();
+    list.forEach(function (one) {
+      var question = { q: one.q, a: one.a.slice(), c: one.c };
+      if (one.note) question.note = one.note;
+      round.questions.push(question);
+    });
     if (!round.name) round.name = el("round-name").value.trim() || "My round";
-    round.questions.push(question);
     drawEditor();
     save();
+  }
+  el("sg-n").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el("btn-sg-more").click(); } });
+  el("btn-sg-more").addEventListener("click", function () {
+    var n = Math.max(1, Math.min(30, Math.round(Number(el("sg-n").value)) || 5));
+    var room = 60 - current().questions.length;
+    if (room <= 0) { el("sg-hint").textContent = "This round is full: sixty questions is the most."; return; }
+    var got = suggestionsLeft().slice(0, Math.min(n, room));
+    if (!got.length) return;
+    sg.said = "Added " + got.length + (got.length === 1 ? " question" : " questions") + " to this round." +
+      (got.length < n ? (room < n ? " It is full now: sixty is the most." : " That was all that was left.") : "");
+    takeSuggested(got);
   });
   el("btn-sg-no").addEventListener("click", function () {
     var left = suggestionsLeft();
@@ -4081,7 +4186,7 @@
   ["btn-tune", "btn-vplay", "btn-von", "btn-lplay", "btn-lon", "cliprow", "intro-steps"].forEach(function (id) {
     el(id).addEventListener("click", holdOn);
   });
-  el("btn-abandon").addEventListener("click", function () { act({ action: "menu" }); });
+  el("btn-abandon").addEventListener("click", endRound);
   el("btn-menu").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-scores-next").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-warmup").addEventListener("click", function () { act({ action: "warmup" }); });

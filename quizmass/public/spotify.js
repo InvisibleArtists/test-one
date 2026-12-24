@@ -221,6 +221,11 @@
   /* ---- the jukebox: whole songs, albums and playlists ---- */
   var LINK = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|track|album)[\/:]([A-Za-z0-9]{22})/;
   function names(list) { return (list || []).map(function (a) { return a.name; }).join(", "); }
+  // The cover, at a size that is quick to fetch.
+  function art(images) {
+    var a = (images || []).filter(function (i) { return i && i.url; });
+    return a.length ? (a.filter(function (i) { return i.width && i.width <= 320 && i.width >= 150; })[0] || a[0]).url : "";
+  }
   // Songs and playlists for some words, or whatever a pasted Spotify link is.
   function find(text) {
     var link = LINK.exec(text);
@@ -228,22 +233,33 @@
       return api("GET", "/" + link[1] + "s/" + link[2]).then(function (d) {
         if (!d || !d.uri || !d.name) return [];
         var by = link[1] === "playlist" ? "Playlist" + (d.owner && d.owner.display_name ? " by " + d.owner.display_name : "") : names(d.artists);
-        return [{ uri: d.uri, title: d.name, by: by }];
+        return [{ uri: d.uri, title: d.name, by: by, art: art(d.images || (d.album && d.album.images)) }];
+      }).catch(function (e) {
+        // Spotify will play some playlists that it will not describe to us.
+        return fetch("/api/spotify/about?link=" + encodeURIComponent(link[0])).then(function (r) { return r.json(); }).then(function (d) {
+          if (!d.uri) throw e;
+          return [{ uri: d.uri, title: d.title, by: link[1] === "playlist" ? "Playlist" : "" }];
+        });
       });
     }
     return api("GET", "/search?type=track,playlist&limit=6&q=" + encodeURIComponent(text)).then(function (d) {
       var tracks = ((d && d.tracks && d.tracks.items) || []).filter(Boolean).map(function (t) {
-        return { uri: t.uri, title: t.name, by: names(t.artists) };
+        return { uri: t.uri, title: t.name, by: names(t.artists), art: art(t.album && t.album.images) };
       });
       var lists = ((d && d.playlists && d.playlists.items) || []).filter(Boolean).slice(0, 3).map(function (p) {
-        return { uri: p.uri, title: p.name, by: "Playlist" + (p.owner && p.owner.display_name ? " by " + p.owner.display_name : "") };
+        return { uri: p.uri, title: p.name, by: "Playlist" + (p.owner && p.owner.display_name ? " by " + p.owner.display_name : ""), art: art(p.images) };
       });
       return tracks.concat(lists);
     });
   }
   // Play a song, or a whole album or playlist, to the end. `at` picks a
   // playlist or song back up: { position: ms, track: the song's uri }.
-  function playWhole(uri, at) {
+  // `mix` shuffles it.
+  var mixed = false;
+  function shuffle(device, on) {
+    return api("PUT", "/me/player/shuffle?state=" + on + "&device_id=" + encodeURIComponent(device)).then(function () { mixed = on; return true; }, function () { return false; });
+  }
+  function playWhole(uri, at, mix) {
     clearTimeout(stopTimer);
     clipToken++;
     clipOn = false;
@@ -253,12 +269,17 @@
       if (at && at.position > 0) body.position_ms = Math.round(at.position);
       if (at && at.track && body.context_uri) body.offset = { uri: at.track };
       var ask = function () { return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(device), body); };
-      return ask().catch(function (e) {
-        if (e.status !== 404 && e.status !== 502) throw e;
-        return new Promise(function (go) { setTimeout(go, 1200); }).then(ask);
+      var want = !!mix;
+      return (want === mixed ? Promise.resolve(true) : shuffle(device, want)).then(function (set) {
+        return ask().catch(function (e) {
+          if (e.status !== 404 && e.status !== 502) throw e;
+          return new Promise(function (go) { setTimeout(go, 1200); }).then(ask);
+        // A player that has not played yet will not shuffle until it does.
+        }).then(function () { if (!set) shuffle(device, want); });
       });
     });
   }
+  function skip() { if (player && player.nextTrack) player.nextTrack().catch(function () {}); }
   // What this tab's player is doing right now, or null.
   function current() {
     if (!player || !player.getCurrentState) return Promise.resolve(null);
@@ -416,10 +437,10 @@
     resolve: resolve,
     search: search,
     songs: songs,
-    find: find,
+    find: find, art: art,
     playWhole: playWhole,
     current: current,
-    hush: hush, level: level,
+    hush: hush, level: level, skip: skip,
     playClip: playClip,
     pause: pause,
     on: function (fn) { listeners.push(fn); }

@@ -23,12 +23,29 @@
     return (by ? by + " · " : "") + (it.track ? "from “" + it.title + "” · " : "") + "added by " + it.from;
   }
 
+  // A cover, or nothing if there is not one or it will not load.
+  function cover(img, src) {
+    if (img.getAttribute("data-src") === (src || "")) return;
+    img.setAttribute("data-src", src || "");
+    img.classList.add("hidden");
+    img.onload = function () { img.classList.remove("hidden"); };
+    if (src) img.src = src; else img.removeAttribute("src");
+  }
+  function thumb(parent, src) {
+    var img = h(parent, "img", "jart");
+    img.alt = "";
+    cover(img, src);
+    return img;
+  }
+
   function panel(box, who) {
     box.classList.add("juke");
     box.textContent = "";
     var summary = h(box, "summary", "", "Jukebox");
     var body = h(box, "div", "jukebody");
     var now = h(body, "div", "jukenow");
+    var nowArt = thumb(now, "");
+    nowArt.classList.add("big");
     var nowText = h(now, "div", "jn");
     var title = h(nowText, "p", "t", "Nothing playing");
     var by = h(nowText, "p", "muted small", "");
@@ -107,6 +124,7 @@
       say("Tap one to add it.");
       found.items.forEach(function (it) {
         var li = h(results, "li");
+        thumb(li, it.art);
         var text = h(li, "div", "jl");
         h(text, "p", "t", it.title);
         h(text, "p", "muted small", it.list && !/^Playlist/.test(it.by) ? it.by + " · album" : it.by);
@@ -114,7 +132,7 @@
         add.type = "button";
         add.addEventListener("click", function () {
           add.disabled = true;
-          send({ op: "add", item: { uri: it.uri, title: it.title, by: it.by } }).then(function (d) {
+          send({ op: "add", item: { uri: it.uri, title: it.title, by: it.by, art: it.art } }).then(function (d) {
             if (d.ok) { add.textContent = "Added"; say("Added “" + it.title + "”."); } else add.disabled = false;
           });
         });
@@ -128,6 +146,7 @@
         if (!j) return;
         var it = j.now;
         drawSummary();
+        cover(nowArt, it ? it.art : "");
         title.textContent = it ? titleOf(it) : "Nothing playing";
         by.textContent = it ? byOf(it) : "Add a song and it plays on the telly, stopping for rounds with music of their own.";
         pause.textContent = j.paused ? "Play" : "Pause";
@@ -140,6 +159,7 @@
         nextHead.classList.toggle("hidden", !j.queue.length);
         j.queue.forEach(function (q) {
           var li = h(next, "li");
+          thumb(li, q.art);
           var text = h(li, "div", "jl");
           h(text, "p", "t", q.title);
           h(text, "p", "muted small", (q.by ? q.by + " · " : "") + q.from);
@@ -154,5 +174,5 @@
     };
   }
 
-  window.QMJuke = { panel: panel, titleOf: titleOf, byOf: byOf };
+  window.QMJuke = { panel: panel, cover: cover, thumb: thumb, titleOf: titleOf, byOf: byOf };
 }());

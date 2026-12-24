@@ -129,6 +129,12 @@
   .asktext.quote { font-style: italic; }
   .tomrow { display: flex; flex-direction: column; gap: 10px; width: 100%; }
   .tomrow .btn { width: 100%; }
+  .tomctl { margin-top: 18px; padding: 10px 16px; border: 2px solid var(--frame); border-radius: var(--r-big); background: rgba(42, 11, 48, .7); }
+  .tomctl summary { font-weight: 800; min-height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .tomctl .tomrow { margin-top: 10px; }
+  .tomctl .rounds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tomctl .rounds .btn { font-size: .95rem; line-height: 1.15; padding: 8px 10px; }
+  .tomctl .rounds .on { background: var(--mustard); color: var(--ink); }
   .x2 { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--plum); color: var(--cream); font: 800 .8rem var(--font-body); vertical-align: middle; }
   .doubleask { display: flex; flex-direction: column; gap: 14px; width: 100%; }
   .doubleask .btn { width: 100%; min-height: 68px; font-size: 1.25rem; }
@@ -207,6 +213,7 @@
 
   <details class="hidden" id="jukebox" style="margin-bottom:14px"></details>
   <main class="stage" id="stage"></main>
+  <details class="tomctl hidden" id="tomctl"></details>
 </div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
@@ -339,6 +346,7 @@
     var party = state.party ? state.party.kind : "";
     var partyAsk = party && !(party === "wager" && state.party.phase === "ask");
     if (state.stage !== "ready") stopCount();
+    drawTomControls();
     // Doubling this round: the mark stays by your score until the round ends.
     el("my-double").classList.toggle("hidden", !(state.you && state.you.doubled && (live || state.stage === "ready")));
     if (state.stage === "lobby") renderWaiting();
@@ -363,6 +371,41 @@
     if (counting) el("foot").textContent = state.progress && state.progress.total && state.progress.n >= state.progress.total ? "Scores coming up" : "Next one coming up";
     // The picture for this kind of round sits beside its name.
     if (live && state.round && el("foot").textContent) QMIcons.lead(el("foot"), QMIcons.forRound(kind, state.round.topic));
+  }
+  // Whoever started QuizzBot-Tom's game steers it: skip, choose, or end.
+  function drawTomControls() {
+    var box = el("tomctl"), boss = state.tom && state.tom.boss;
+    box.classList.toggle("hidden", !boss);
+    if (!boss) { box.dataset.was = ""; box.open = false; return; }
+    var on = ["double", "ready", "question", "reveal"].indexOf(state.stage) >= 0;
+    var was = JSON.stringify([boss, on, state.stage === "lobby", state.tom.pick]);
+    if (was === box.dataset.was) return;
+    box.dataset.was = was;
+    box.textContent = "";
+    box.appendChild(node("summary", "", on ? "Skip, choose a round or end" : "Choose a round or end the game"));
+    var row = node("div", "tomrow");
+    function press(where, text, cls, fn) {
+      var b = node("button", "btn" + cls, text);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      where.appendChild(b);
+    }
+    if (on) press(row, "Skip this round", "", function () { box.open = false; send({ action: "tomSkip" }); });
+    if (boss.length) {
+      row.appendChild(node("p", "sub", state.tom.pick ? "Next: " + state.tom.pick + ". Tap it again to undo." : on ? "What should come next?" : "Start with one of these:"));
+      var grid = node("div", "rounds");
+      boss.forEach(function (r) {
+        var picked = r.name === state.tom.pick;
+        press(grid, r.name, picked ? " on" : "", function () { if (!on) box.open = false; send({ action: "tomPick", round: picked ? "" : r.id }); });
+        QMIcons.lead(grid.lastChild, QMIcons.forRound(r.kind, r.topic));
+      });
+      row.appendChild(grid);
+    }
+    press(row, "End the game", "", function () {
+      if (!confirm("End the game now? Everyone’s points so far count.")) return;
+      send({ action: "tomEnd" }).then(function (r) { if (r.ok && r.d.closed) location.replace("/"); });
+    });
+    box.appendChild(row);
   }
   // Three, two, one before each question.
   var countTimer = null;
