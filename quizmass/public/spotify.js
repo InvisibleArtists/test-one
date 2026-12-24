@@ -105,36 +105,60 @@
     return sdkLoading;
   }
 
+  // Why Spotify last went quiet, in words for the host. Its player reports
+  // these on the side, not as an answer to being asked to play.
+  var trouble = "";
+  function drop() {
+    var old = player;
+    player = null; deviceId = null;
+    if (old) { try { old.disconnect(); } catch (e) {} }
+  }
   function startPlayer() {
     if (deviceId) return Promise.resolve(deviceId);
     return new Promise(function (resolve, reject) {
       readyWaiters.push({ resolve: resolve, reject: reject });
-      if (player) return;
+      if (player) return patience(player);
       loadSdk().then(function () {
-        player = new window.Spotify.Player({
+        if (player) return;
+        var mine = player = new window.Spotify.Player({
           name: "Quizzmass",
           volume: 0.85,
           getOAuthToken: function (cb) { accessToken().then(cb, function () { cb(""); }); }
         });
-        var fail = function (message) {
-          var waiting = readyWaiters; readyWaiters = [];
-          waiting.forEach(function (w) { w.reject(new Error(message)); });
-          emit("error", message);
-        };
-        player.addListener("ready", function (e) {
+        var on = function (what, fn) { mine.addListener(what, function (e) { if (player === mine) fn(e || {}); }); };
+        // A player that could not start is thrown away, so the next go makes a new one.
+        var fail = function (message) { drop(); failed(message); };
+        on("ready", function (e) {
           deviceId = e.device_id;
           var waiting = readyWaiters; readyWaiters = [];
           waiting.forEach(function (w) { w.resolve(deviceId); });
           emit("ready");
         });
-        player.addListener("not_ready", function () { deviceId = null; });
-        player.addListener("initialization_error", function (e) { fail("This browser cannot play Spotify: " + e.message); });
-        player.addListener("authentication_error", function () { fail("Spotify sign-in has lapsed. Connect it again."); });
-        player.addListener("account_error", function () { fail("Spotify needs a Premium account to play here."); });
-        player.addListener("player_state_changed", function (s) { emit("state", s); });
-        player.connect();
-      }, function (e) { fail(e.message); });
+        on("not_ready", function () { deviceId = null; });
+        on("initialization_error", function (e) { fail("This browser cannot play Spotify: " + e.message); });
+        on("authentication_error", function () { fail("Spotify sign-in has lapsed. Connect it again."); });
+        on("account_error", function () { fail("Spotify needs a Premium account to play here."); });
+        on("autoplay_failed", function () { trouble = "The browser blocked the sound. Click once on this page, then play it again."; });
+        on("playback_error", function (e) { trouble = "Spotify could not play it: " + (e.message || "no reason given") + "."; });
+        on("player_state_changed", function (s) { if (s && !s.paused) trouble = ""; emit("state", s); });
+        mine.connect();
+        patience(mine);
+      }, function (e) { failed(e.message); });
     });
+  }
+  function failed(message) {
+    var waiting = readyWaiters; readyWaiters = [];
+    waiting.forEach(function (w) { w.reject(new Error(message)); });
+    emit("error", message);
+  }
+  // A player that lost its connection (the laptop slept, the wifi blinked) may
+  // never come back by itself. Give it a moment, then let go of it.
+  function patience(who) {
+    setTimeout(function () {
+      if (player !== who || deviceId || !readyWaiters.length) return;
+      drop();
+      failed("Spotify’s player did not connect. Check the internet, then play it again.");
+    }, 12000);
   }
 
   // Find a song's track if the question did not come with one.
@@ -275,39 +299,53 @@
         if (what === "state" && s && !s.paused) begin();
       };
       listeners.push(onState);
-      setTimeout(function () { var i = listeners.indexOf(onState); if (i >= 0) listeners.splice(i, 1); }, 12000);
+      setTimeout(function () { var i = listeners.indexOf(onState); if (i >= 0) listeners.splice(i, 1); }, 30000);
+      var device = both[0];
+      trouble = "";
       var ask = function () {
-        return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(both[0]), {
+        return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(device), {
           uris: [both[1]],
           position_ms: Math.max(0, Math.round(((song.start || 0) + (offset || 0)) * 1000))
         });
       };
+      var over = function () { return started || mine !== clipToken; };
       // Is anything really coming out of the speaker?
       var sounding = function () {
         // No answer at all means this player is not the one playing.
-        if (!player || !player.getCurrentState) return Promise.resolve(true);
+        if (!player || !player.getCurrentState) return Promise.resolve(!player ? false : true);
         return player.getCurrentState().then(function (s) { return !!s && !s.paused; }, function () { return true; });
       };
-      // If Spotify has not said it is playing, look. Ask once more if it is
-      // silent, and say so plainly if it still is, so nobody sits listening
-      // to nothing.
-      setTimeout(function () {
-        if (started || mine !== clipToken) return;
-        sounding().then(function (yes) {
-          if (started || mine !== clipToken) return;
-          if (yes) return begin();
-          ask().catch(function () {});
-          setTimeout(function () {
-            if (started || mine !== clipToken) return;
-            sounding().then(function (again) {
-              if (started || mine !== clipToken) return;
-              if (again) return begin();
-              pause();
-              emit("error", "Spotify did not start. Click once anywhere on this screen, then play it again.");
-            });
-          }, 2500);
+      // Look after a while: if it is silent, do `next`.
+      var look = function (after, next) {
+        setTimeout(function () {
+          if (over()) return;
+          sounding().then(function (yes) { if (over()) return; if (yes) begin(); else next(); });
+        }, after);
+      };
+      var giveUp = function (why) {
+        if (over()) return;
+        pause();
+        emit("error", why || trouble || "Spotify took the song but played nothing. Close Spotify in any other tab, reload this page, then try again.");
+      };
+      // Silent? Ask again. Still silent? Spotify can say yes to a player it has
+      // lost touch with, so make a new one and play it there. Only then say so,
+      // with Spotify's own reason if it gave one.
+      look(2500, function () {
+        ask().catch(function () {});
+        look(2000, function () {
+          drop();
+          startPlayer().then(function (fresh) {
+            if (over()) return;
+            device = fresh;
+            if (player.activateElement) { try { player.activateElement(); } catch (e) {} }
+            var again = function () { return ask().catch(function (e) {
+              if (e.status !== 404 && e.status !== 502) throw e;
+              return new Promise(function (go) { setTimeout(go, 1200); }).then(function () { if (!over()) return ask(); });
+            }); };
+            return again().then(function () { look(4500, function () { giveUp(); }); });
+          }).catch(function (e) { giveUp(e.message); });
         });
-      }, 2500);
+      });
       // A brand new player can take a moment to be known to Spotify.
       return ask().catch(function (e) {
         if (mine !== clipToken || (e.status !== 404 && e.status !== 502)) throw e;
@@ -361,7 +399,7 @@
     disconnect: function () {
       pause();
       try { localStorage.removeItem(KEY); } catch (e) {}
-      if (player) { player.disconnect(); player = null; deviceId = null; }
+      drop();
     },
     me: function () { return api("GET", "/me"); },
     warmUp: function () { return startPlayer(); },

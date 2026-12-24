@@ -4411,6 +4411,9 @@
     me = who.you;
     return fetch("/api/config").then(function (r) { return r.json(); }).then(function (cfg) {
       QMSpotify.configure(cfg.spotifyClientId);
+      // Have the player standing by before the first click: a browser gives
+      // sound to what is on the page when it is clicked, not to what comes after.
+      if (QMSpotify.ready()) QMSpotify.warmUp().catch(function () {});
     }).catch(function () {}).then(function () {
       // "Write your quiz" always opens the editor, even on a screen that has a
       // game open: that game is picked up again when the editor is closed.
