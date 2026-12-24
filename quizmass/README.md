@@ -636,13 +636,30 @@ Uploaded videos are kept with your quiz like your photos, and only your own
 host screen can play them. They are not included in a backup file, so keep
 the originals.
 
+## One game each, and ending it
+
+Each host has one open game. Opening another offers the way back to it, or ends
+it first; a finished game does not count. *End game* is at the bottom right of
+the telly and on the host remote, and on the home page the host can press and
+hold their game. Points already scored go on the league table.
+
+On a computer the host's own game opens as the telly screen. The remote, which
+shows the answers, is for a phone.
+
+*Christmas Film Clips* (`data/clips.js`) plays official uploads in YouTube's own
+player. A clip can be taken down or blocked in a country at any time: change its
+video there.
+
+The jukebox plays through rounds with no sound of their own, more quietly.
+YouTube songs keep to the breaks, as their picture has to be on show.
+
 ## Photos, and "Whose hair is it anyway?"
 
 - **Photos.** Choose *Photos*, pick a photo from your phone or laptop, and
   give the answers. *Drop in a name* fills in any of you with a tap.
   Good for baby photos, holiday snaps and album covers.
 - **Whose hair is it anyway?** The same, but you tap the bit of the photo to zoom in on and
-  set how close. The telly shows only the close-up. **The first right answer
+  set how close, then drag the close-up to place it. The telly shows only the close-up. **The first right answer
   wins** all 1,000 points and ends the question on the spot; everyone gets one
   guess, so a wrong one puts you out. Then the picture pulls back to show the
   whole photo. It works for eyes, shoes, tattoos and pets just as well.

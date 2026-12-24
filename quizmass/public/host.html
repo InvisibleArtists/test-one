@@ -15,6 +15,9 @@
     padding: 20px clamp(16px, 3.4vw, 44px) 24px;
     display: flex; flex-direction: column; gap: clamp(12px, 2vh, 18px);
   }
+  .endgame { position: absolute; right: clamp(16px, 3.4vw, 44px); bottom: 8px; z-index: 5; }
+  body.ingame { position: relative; min-height: 100%; }
+  body.ingame .app { padding-bottom: 58px; }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .pinbadge { display: flex; align-items: center; gap: 12px; }
   /* Background music: on or off, a different tune, how loud, and what is playing. */
@@ -353,6 +356,8 @@
     font-family: var(--font-display); font-size: clamp(1.2rem, 2.4vw, 1.8rem); color: var(--mustard);
     transition: opacity .25s ease;
   }
+  /* YouTube writes the video's title across the top as it starts, which would give the answer away. */
+  .vtop { position: absolute; inset: 0 0 auto 0; height: max(64px, 15%); background: #2a0b30; }
   .vcover.gone { opacity: 0; pointer-events: none; }
   /* What happens next?: the picture holds where it stopped, with the question across the bottom. */
   .vcover.peek { inset: auto 0 0 0; padding: 10px 16px; background: rgba(42, 11, 48, .82); font-size: clamp(1.1rem, 2vw, 1.5rem); }
@@ -455,7 +460,10 @@
   .firstline.won { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.4rem, 3vw, 2.2rem); color: var(--bulb); }
   .pedit { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
   .pedit .pframe { width: min(100%, calc(240px * var(--ratio)), 420px); border-radius: 14px; box-shadow: 0 0 0 2px var(--line); }
-  .pedit .pframe.aim { cursor: crosshair; }
+  .pedit .pframe.aim { cursor: crosshair; touch-action: none; }
+  #p-zoomed { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #p-zoomed.held { cursor: grabbing; }
+  #p-zoomed img, #p-full img { pointer-events: none; }
   .pmark {
     position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
     border: 3px solid var(--bulb); box-shadow: 0 0 0 2px rgba(0, 0, 0, .7), inset 0 0 0 2px rgba(0, 0, 0, .7); pointer-events: none;
@@ -664,6 +672,13 @@
     </div>
     <p class="muted small" style="text-align:right;margin-top:8px">Nobody wants to host? <b style="color:var(--cream)">QuizzBot-Tom</b> picks the rounds, asks the questions and keeps the scores, so everyone can play.</p>
     <p class="notice hidden" id="setup-error"></p>
+    <div class="card stack hidden" id="open-game" role="alert" style="margin-top:12px">
+      <p id="open-game-what" style="font-weight:800;margin:0"></p>
+      <div class="row" style="gap:12px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="btn-game-back" type="button">Go back to it</button>
+        <button class="btn" id="btn-game-end" type="button">End it and open this one</button>
+      </div>
+    </div>
   </section>
 
   <!-- ============ EDITOR: the host's own questions ============ -->
@@ -865,7 +880,8 @@
               <div class="pframe" id="p-full"><img id="p-img" alt="The photo you chose"><span class="pmark hidden" id="p-mark"></span></div>
               <div class="pside hidden" id="p-zoomside">
                 <p class="eyebrow">What the telly shows</p>
-                <div class="pframe" id="p-zoomed"><img id="p-zimg" class="snap" alt="The close-up"></div>
+                <p class="muted small">Drag the photo to move it.</p>
+                <div class="pframe" id="p-zoomed" tabindex="0" role="group" aria-label="The close-up. Drag it, or use the arrow keys, to move the photo."><img id="p-zimg" class="snap" alt="The close-up"></div>
                 <label for="p-zoom">Zoom</label>
                 <input id="p-zoom" type="range" min="1.5" max="8" step="0.1" value="4">
               </div>
@@ -1045,6 +1061,7 @@
           <div class="vplayer" id="vplayer"></div>
           <div class="vplayer hidden" id="tplayer"></div>
           <div class="vplayer hidden" id="fplayer"></div>
+          <div class="vtop hidden" id="vtop" aria-hidden="true"></div>
           <div class="vcover" id="vcover">Press play</div>
         </div>
         <div class="vbtns">
@@ -1196,6 +1213,8 @@
   </section>
 </div>
 
+<div class="endgame hidden" id="endgame"><button class="btn-ghost small" id="btn-end-game" type="button">End game</button></div>
+
 <div class="nowplaying" id="music-now" role="status"></div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
 
@@ -1246,12 +1265,47 @@
     try { localStorage.setItem("quizmass-hostcfg", JSON.stringify(choices)); } catch (e) {}
   }
 
-  function startHosting(onError, tom) {
-    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers, music: choices.music !== false },
+  // The telly screen of a game this person already has open.
+  function openScreen(pin, onError) {
+    fetch("/api/screen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: pin }) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (!r.ok) { showSetup(); if (onError) onError(r.d.error || "That game has ended."); return; }
+        session = { pin: r.d.pin, token: r.d.token };
+        try { sessionStorage.setItem("quizmass-host", JSON.stringify(session)); } catch (e) {}
+        openGameChoice(null);
+        connect();
+      })
+      .catch(function () { showSetup(); if (onError) onError("Could not reach Quizzmass. Try again in a moment."); });
+  }
+  // One game at a time: go back to the open one, or end it and open this.
+  function openGameChoice(open, tom) {
+    el("open-game").classList.toggle("hidden", !open);
+    if (!open) return;
+    el("open-game-what").textContent = "You already have a game open: PIN " + open.pin + ", " + (open.players === 1 ? "1 player" : open.players + " players") + ".";
+    el("btn-game-back").onclick = function () {
+      if (open.phones) location.href = "/play?pin=" + open.pin; else openScreen(open.pin, fail);
+    };
+    el("btn-game-end").onclick = function () {
+      openGameChoice(null);
+      startHosting(function (message) { fail(message); }, tom, open.pin);
+    };
+    el("open-game").scrollIntoView({ block: "center" });
+  }
+  var leaving = null;   // the game "New game" was pressed on: opening another ends it
+  function startHosting(onError, tom, replace) {
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ title: choices.title, type: choices.type, pace: choices.pace, buzzers: choices.buzzers, replace: replace || leaving || undefined, music: choices.music !== false },
       tom ? { tom: true, spotify: QMSpotify.connected() } : {})) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
+        if (!r.ok && r.d.open) {
+          // This telly's game was ended from another screen: follow on to the new one.
+          if (!onError && !r.d.open.phones) return openScreen(r.d.open.pin);
+          if (onError) onError(""); else showSetup();
+          return openGameChoice(r.d.open, tom);
+        }
         if (!r.ok) { if (onError) onError(r.d.error || "Could not start the game."); else showSetup(); return; }
+        leaving = null;
         session = { pin: r.d.pin, token: r.d.token };
         try { sessionStorage.setItem("quizmass-host", JSON.stringify(session)); } catch (e) {}
         connect();
@@ -1270,6 +1324,16 @@
     source.addEventListener("state", function (ev) {
       el("conn").classList.add("hidden");
       try { render(JSON.parse(ev.data)); } catch (e) {}
+    });
+    // The host ended a game that had no scores to show.
+    source.addEventListener("closed", function () {
+      source.close();
+      try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
+      session = null; state = null;
+      el("pinbadge").classList.add("hidden");
+      el("hdr-host").classList.add("hidden");
+      jukeDrop();
+      showSetup();
     });
     // The host's phone asking this screen to press one of its own buttons.
     source.addEventListener("cue", function (ev) {
@@ -1487,7 +1551,16 @@
       quiet: function (on) { hushed = on; if (state) music(state); if (!on && setupInfo) drawSpotify(); }
     });
   }
+  function endButton(on) {
+    el("endgame").classList.toggle("hidden", !on);
+    // Beside End round when there is one, otherwise in the corner by itself.
+    var beside = on && state && { question: "btn-abandon", reveal: "btn-abandon", ready: "btn-ready-end", double: "btn-double-end" }[state.stage];
+    var home = beside ? el(beside).parentNode : el("endgame");
+    if (el("btn-end-game").parentNode !== home) home.appendChild(el("btn-end-game"));
+    document.body.classList.toggle("ingame", on && !beside);
+  }
   function music(st) {
+    endButton(st.stage !== "final");
     var on = !!(st.music && st.music.on);
     if (musicPin !== st.pin) { musicPin = st.pin; musicSkip = st.music ? st.music.skip : 0; }
     else if (st.music && st.music.skip !== musicSkip) { musicSkip = st.music.skip; QMMuzak.skip(); }
@@ -1502,7 +1575,15 @@
   /* ---------- the jukebox: the room's queue, played here ---------- */
   var BREAK = { lobby: 1, roundend: 1, final: 1 };
   var jk = { id: null, item: null, on: false, begun: false, seen: false, at: null, stuck: null, asked: {}, track: "", hello: "", yt: null };
-  function jukeSounding(st) { return !!(st.juke && st.juke.now && !st.juke.paused && BREAK[st.stage]); }
+  // It also plays through a round that makes no sound of its own, more
+  // quietly, and holds while somebody has buzzed. A YouTube song has to have
+  // its picture on show, so those keep to the breaks.
+  function jukeSounding(st) {
+    if (!(st.juke && st.juke.now && !st.juke.paused)) return false;
+    if (BREAK[st.stage] || (st.stage === "grid" && st.juke.now.kind === "spotify")) return true;
+    if (st.juke.now.kind !== "spotify" || !st.round || (st.buzz && st.buzz.buzzed && st.stage === "question")) return false;
+    return !st.round.sound || (st.round.sound === "spotify" && !QMSpotify.ready());
+  }
   function jukeSend(body) { body.action = "juke"; return act(body); }
   function jukeTube() {
     if (jk.yt) return jk.yt;
@@ -1597,6 +1678,7 @@
       if (now) { jk.id = now.id; jk.item = now; el("juke-hint").classList.remove("bad"); }
     }
     var may = jukeSounding(st);
+    QMSpotify.level(may && !BREAK[st.stage] ? 0.4 : 0.85);
     if (may && !jk.begun) jukeStart(now);
     else if (may && !jk.on) jukeCarryOn();
     else if (!may && jk.on) jukeHush();
@@ -2023,8 +2105,8 @@
       if (isTune) playSoon("btn-tune");
       else if (isLyric && QMSpotify.ready()) playSoon("btn-lplay");
       else if (isSong && QMSpotify.ready()) playSoon(el("cliprow").querySelector(backing || isLine ? "[data-more]" : '[data-ms="5000"]'));
-      // A sound-only clip is a song to name, so it starts like one.
-      else if (isVideo && q.video && q.video.hide) playSoon("btn-vplay");
+      // So does a video clip, seen or only heard.
+      else if (isVideo && q.video) playSoon("btn-vplay");
       // What happens next? shows its start as soon as the question is up.
       else if (isNext) playSoon("btn-vplay");
       // Beat the intro: the first second, with nobody pressing anything.
@@ -2484,6 +2566,7 @@
   var setupInfo = null;
 
   function showSetup() {
+    endButton(false);
     show("setup");
     stopClock();
     musicOff();
@@ -2926,7 +3009,7 @@
     el("p-mark").classList.toggle("hidden", !(hair || closeUp));
     el("p-full").classList.toggle("aim", hair || closeUp);
     el("photo-help").textContent = hair
-      ? "Choose a photo, then tap the hair and set the zoom. The telly shows only the close-up, and the first right answer wins. Then it pulls back to the whole photo."
+      ? "Choose a photo, then tap the hair, set the zoom, and drag the close-up until it is just right. The telly shows only the close-up, and the first right answer wins. Then it pulls back to the whole photo."
       : reveal ? "Choose a photo. On the telly it starts as a blur, or very close up, and slowly clears. First to buzz with the right answer wins, and the sooner they get it the more it is worth."
       : "Choose a photo. It shows on the telly only: phones never see it, and nobody else can open it.";
     el("name-chips").classList.toggle("hidden", !photo);
@@ -3009,13 +3092,46 @@
   Array.prototype.forEach.call(document.querySelectorAll('input[name="p-fx"]'), function (box) {
     box.addEventListener("change", function () { drawMode(); placeZoom(); });
   });
-  el("p-full").addEventListener("click", function (ev) {
-    var aiming = current().kind === "hair" || (current().kind === "reveal" && radioValue("p-fx") === "zoom");
-    if (!aiming || !photo) return;
+  function aiming() { return !!photo && (current().kind === "hair" || (current().kind === "reveal" && radioValue("p-fx") === "zoom")); }
+  function unit(n) { return Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000; }
+  // Follow a finger or the mouse from the moment it goes down on `frame`.
+  function dragging(frame, down, move) {
+    var from = null;
+    frame.addEventListener("pointerdown", function (ev) {
+      if (ev.button || !aiming()) return;
+      ev.preventDefault();
+      from = down(ev);
+      try { frame.setPointerCapture(ev.pointerId); } catch (e) {}
+      frame.classList.add("held");
+    });
+    frame.addEventListener("pointermove", function (ev) { if (from && aiming()) move(ev, from); });
+    ["pointerup", "pointercancel"].forEach(function (w) {
+      frame.addEventListener(w, function () { from = null; frame.classList.remove("held"); });
+    });
+  }
+  // On the whole photo: tap or slide the marker to the spot.
+  function aimAt(ev) {
     var box = el("p-full").getBoundingClientRect();
-    var unit = function (n) { return Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000; };
     photo.x = unit((ev.clientX - box.left) / box.width);
     photo.y = unit((ev.clientY - box.top) / box.height);
+    placeZoom();
+    return true;
+  }
+  dragging(el("p-full"), aimAt, aimAt);
+  // On the close-up: push the photo itself about, as on a map. The further in
+  // it is zoomed, the less of the photo each push covers.
+  dragging(el("p-zoomed"), function (ev) { return { px: ev.clientX, py: ev.clientY, x: photo.x, y: photo.y }; }, function (ev, from) {
+    var box = el("p-zoomed").getBoundingClientRect(), more = Math.max(0.5, photo.zoom - 1);
+    photo.x = unit(from.x - (ev.clientX - from.px) / (box.width * more));
+    photo.y = unit(from.y - (ev.clientY - from.py) / (box.height * more));
+    placeZoom();
+  });
+  el("p-zoomed").addEventListener("keydown", function (ev) {
+    var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+    if (!step || !aiming()) return;
+    ev.preventDefault();
+    photo.x = unit(photo.x + step[0] * 0.02);
+    photo.y = unit(photo.y + step[1] * 0.02);
     placeZoom();
   });
   el("p-zoom").addEventListener("input", function () {
@@ -4086,6 +4202,7 @@
         videoBusy = true;
         var q = state && state.question;
         el("vcover").classList.remove("peek");
+        el("vtop").classList.toggle("hidden", site !== "youtube" || !state || state.stage !== "question");
         if (q && q.video && q.video.hide && state.stage === "question") {
           el("vcover").textContent = "Listen… what song is this?";
           el("vcover").classList.remove("gone");
@@ -4419,7 +4536,8 @@
   el("btn-scores-new").addEventListener("click", newGame);
   el("btn-new-game").addEventListener("click", newGame);
   function newGame() {
-    if (state && state.playerCount && !confirm("Start a new game? Everyone will need the new PIN.")) return;
+    if (state && state.playerCount && !confirm("Start a new game? This one ends when you open the doors again, and everyone will need the new PIN.")) return;
+    leaving = session && session.pin;
     if (source) source.close();
     try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
     session = null; state = null;
@@ -4427,6 +4545,10 @@
     el("hdr-host").classList.add("hidden");
     showSetup();
   }
+  el("btn-end-game").addEventListener("click", function () {
+    if (!confirm("End the whole game now? Everyone’s points so far count.")) return;
+    act({ action: "endGame" });
+  });
   // Leaving is safe (the game carries on and the home page has the way back),
   // but a stray tap mid-question should not cost anyone an answer.
   document.addEventListener("click", function (ev) {
@@ -4450,6 +4572,12 @@
       if (/[?&]write\b/.test(location.search)) {
         try { history.replaceState(null, "", "/host"); } catch (e) {}
         showSetup(); openEditor();
+      }
+      // From the home page or the remote: show this game's telly screen here.
+      else if (/[?&]pin=\d{4}\b/.test(location.search)) {
+        var asked = /[?&]pin=(\d{4})/.exec(location.search)[1];
+        try { history.replaceState(null, "", "/host"); } catch (e) {}
+        if (session && session.pin === asked) connect(); else openScreen(asked, fail);
       }
       else if (session && session.pin && session.token) connect();
       else showSetup();

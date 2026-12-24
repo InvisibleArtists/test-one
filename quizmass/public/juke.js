@@ -129,7 +129,7 @@
         var it = j.now;
         drawSummary();
         title.textContent = it ? titleOf(it) : "Nothing playing";
-        by.textContent = it ? byOf(it) : "Add a song and it plays on the telly between rounds.";
+        by.textContent = it ? byOf(it) : "Add a song and it plays on the telly, stopping for rounds with music of their own.";
         pause.textContent = j.paused ? "Play" : "Pause";
         pause.disabled = skip.disabled = !it;
         input.placeholder = j.spotify ? "Search Spotify, or paste a YouTube link" : "Paste a YouTube link or playlist";

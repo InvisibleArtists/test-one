@@ -52,6 +52,8 @@ function request(method, urlPath, body, who, extraHeaders) {
   });
 }
 const get = (p, who) => request('GET', p, undefined, who);
+// Most tests open many games as the same person. The rule has a test of its own.
+app.HOSTING.onePer = false;
 const post = (p, body, who) => request('POST', p, body || {}, who);
 
 function cookieFrom(res) {
@@ -567,9 +569,9 @@ function fetchBytes(urlPath, who) {
   const setup = (await get('/api/setup', dan)).body;
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
   check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
-  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 7));
+  check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 8));
   check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 9));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 29));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 30));
   // Whose hair is it anyway? A built-in round, on the Christmas night only.
   const hairRound = QUIZ.rounds.find((r) => r.id === 'whose-hair-christmas');
   check('the Christmas hair round is in the full special and on no other night', () => {
@@ -674,7 +676,7 @@ function fetchBytes(urlPath, who) {
 
   const setup2 = (await get('/api/setup', dan)).body;
   check('a film round joins film night and the song clip joins music night', () => {
-    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 8);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 9);
     assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
     assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 9);
   });
@@ -727,7 +729,7 @@ function fetchBytes(urlPath, who) {
   });
   const autumnSetup = (await get('/api/setup', autumn)).body;
   check('a clip round joins film night, not music night', () => {
-    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 8);
+    assert.strictEqual(autumnSetup.types.find((t) => t.id === 'film').rounds, 9);
     assert.strictEqual(autumnSetup.types.find((t) => t.id === 'music').rounds, 11);
   });
   const clipGame = await post('/api/host', { type: 'own' }, autumn);
@@ -765,7 +767,7 @@ function fetchBytes(urlPath, who) {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 10);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 7);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 8);
   });
   check('setup lists the five names for the answer chips', () =>
     assert.deepStrictEqual(rachelSetup.names, ['Dan', 'Sonia', 'Autumn', 'Isla', 'Rachel']));
@@ -2963,6 +2965,120 @@ function fetchBytes(urlPath, who) {
   await wait(120);
   check('a host who turned it off last time starts the next game without it', () => assert.strictEqual(quietTelly.latest().music.on, false));
   quietTelly.close();
+  })();
+
+  // --- one open game for each host -----------------------------------------
+  await (async () => {
+    app.HOSTING.onePer = true;
+    for (const [pin, g] of app.games) if (g.host.name === 'Isla') app.games.delete(pin);
+    const first = await post('/api/host', { type: 'christmas' }, isla);
+    const second = await post('/api/host', { type: 'film' }, isla);
+    const wrong = await post('/api/host', { type: 'film', replace: '0000' }, isla);
+    const screen = await post('/api/screen', { pin: first.body.pin }, isla);
+    const nosy = await post('/api/screen', { pin: first.body.pin }, sonia);
+    const stillThere = app.games.has(first.body.pin);
+    const swapped = await post('/api/host', { type: 'film', replace: first.body.pin }, isla);
+    check('a host has one open game, and must end it to open another', () => {
+      assert.strictEqual(first.status, 200);
+      assert.strictEqual(second.status, 409);
+      assert.strictEqual(second.body.open.pin, first.body.pin);
+      assert.strictEqual(wrong.status, 409, 'a stale PIN ends nothing');
+      assert.ok(stillThere);
+      assert.strictEqual(swapped.status, 200);
+      assert.ok(!app.games.has(first.body.pin) && app.games.has(swapped.body.pin));
+    });
+    check('only the host can bring up the telly screen of their game', () => {
+      assert.strictEqual(screen.body.token, first.body.token);
+      assert.strictEqual(nosy.status, 403);
+      assert.ok(!nosy.body.token);
+    });
+    app.games.get(swapped.body.pin).stage = 'final';
+    const after = await post('/api/host', { type: 'film' }, isla);
+    const again = await post('/api/action', { pin: swapped.body.pin, token: swapped.body.token, action: 'resetScores' });
+    check('a finished game does not count, but cannot restart beside a new one', () => {
+      assert.strictEqual(after.status, 200);
+      assert.strictEqual(again.status, 409);
+    });
+    app.games.delete(swapped.body.pin); app.games.delete(after.body.pin);
+    app.HOSTING.onePer = false;
+  })();
+
+  await (async () => {
+    // Ended with nothing scored, a game just goes. With points, it goes to the final scores.
+    const empty = (await post('/api/host', { type: 'film' }, dan)).body;
+    const nosy = await post('/api/end', { pin: empty.pin }, sonia);
+    const gone = await post('/api/end', { pin: empty.pin }, dan);
+    const h = (await post('/api/host', { type: 'christmas' }, dan)).body;
+    const seat = (await post('/api/join', { pin: h.pin }, sonia)).body.token;
+    const byPlayer = await post('/api/action', { pin: h.pin, token: seat, action: 'endGame' });
+    const g = app.games.get(h.pin), telly = stream(h.pin, h.token);
+    const begin = (id) => post('/api/action', { pin: h.pin, token: h.token, action: 'startRound', round: g.rounds.findIndex((r) => r.id === id) });
+    await begin('first-lines');
+    for (let i = 0; i < 80 && g.stage !== 'question'; i++) await wait(25);
+    await wait(60);
+    const quiet = telly.latest().round.sound;
+    [...g.players.values()][0].score = 700;
+    const ended = await post('/api/action', { pin: h.pin, token: h.token, action: 'endGame' });
+    await wait(60);
+    check('the host can end a game from anywhere, and only the host', () => {
+      assert.strictEqual(nosy.status, 403);
+      assert.strictEqual(gone.status, 200);
+      assert.ok(!app.games.has(empty.pin));
+      assert.notStrictEqual(byPlayer.status, 200);
+      assert.strictEqual(ended.status, 200);
+      assert.strictEqual(g.stage, 'final');
+      assert.strictEqual(telly.latest().players[0].score, 700);
+    });
+    await post('/api/action', { pin: h.pin, token: h.token, action: 'resetScores' });
+    const sounds = {};
+    for (const id of ['christmas-film-clips', 'beat-the-intro-hits', 'music-at-the-movies']) {
+      await begin(id);
+      await wait(60);
+      sounds[id] = telly.latest().round.sound;
+      await post('/api/action', { pin: h.pin, token: h.token, action: 'menu' });
+    }
+    check('the telly knows which rounds the jukebox may play through', () => {
+      assert.strictEqual(quiet, '');
+      assert.deepStrictEqual(sounds, { 'christmas-film-clips': 'always', 'beat-the-intro-hits': 'always', 'music-at-the-movies': 'spotify' });
+    });
+    telly.close();
+    app.games.delete(h.pin);
+  })();
+
+  check('the YouTube film round is whole', () => {
+    const clips = app.QUIZ.rounds.find((r) => r.id === 'christmas-film-clips');
+    assert.strictEqual(clips.kind, 'video');
+    assert.strictEqual(new Set(clips.questions.map((q) => q.video.id)).size, clips.questions.length);
+    for (const q of clips.questions) {
+      assert.ok(/^[\w-]{11}$/.test(q.video.id) && q.video.end > q.video.start && q.video.end - q.video.start <= 20);
+      assert.strictEqual(new Set(q.a).size, 4);
+      assert.ok(q.a[q.c] && q.note);
+    }
+    for (const type of ['christmas', 'film']) assert.ok(app.roundsFor(type, 'nobody').some((r) => r.id === clips.id), type);
+    assert.ok(!app.roundsFor('music', 'nobody').some((r) => r.id === clips.id));
+  });
+
+  await (async () => {
+    const usual = Object.assign({}, app.PRETEND_PACE);
+    app.PRETEND_PACE.soonest = 60000; app.PRETEND_PACE.spread = 0;
+    const h = await post('/api/host', { type: 'film' }, dan), pin = h.body.pin, tok = h.body.token;
+    const seat = (await post('/api/join', { pin }, sonia)).body.token;
+    const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+    await act(tok, { action: 'pretend' });
+    const g = app.games.get(pin);
+    await act(tok, { action: 'startRound', round: g.rounds.findIndex((r) => r.id === 'christmas-film-clips') });
+    for (let i = 0; i < 80 && g.stage !== 'question'; i++) await wait(25);
+    await wait(100);
+    const before = g.answers.size, t0 = Date.now();
+    await act(seat, { action: 'answer', choice: 0 });
+    for (let i = 0; i < 80 && g.stage === 'question'; i++) await wait(25);
+    check('pretend players answer straight after the first real answer', () => {
+      assert.strictEqual(before, 0);
+      assert.strictEqual(g.stage, 'reveal');
+      assert.ok(Date.now() - t0 < 1500);
+    });
+    app.games.delete(pin);
+    Object.assign(app.PRETEND_PACE, usual);
   })();
 
   // --- pretend players, for trying a game out alone -------------------------

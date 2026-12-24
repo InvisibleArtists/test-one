@@ -15,6 +15,12 @@
     padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
     gap: 14px; max-width: 640px; margin: 0 auto;
   }
+  .widebar { display: none; }
+  @media (min-width: 900px) {
+    .widebar:not(.hidden) { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-radius: var(--r-big); background: var(--panel); border: 2px solid var(--mustard); }
+    .widebar p { margin: 0; flex: 1; }
+    .widebar .btn { flex: none; }
+  }
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .bar .wordmark h1 { font-size: 1.7rem; text-shadow: 2px 2px 0 var(--orange), 4px 4px 0 var(--rasp); }
   .pinchip { padding: 5px 12px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--frame); font-weight: 800; font-size: .82rem; letter-spacing: .06em; white-space: nowrap; }
@@ -100,8 +106,13 @@
     <button class="btn-ghost small" id="btn-music" type="button" aria-pressed="true">Music</button>
     <button class="btn-ghost small" id="btn-music-next" type="button">Next tune</button>
   </div>
+  <div class="widebar hidden" id="widebar">
+    <p><b>This is your private remote. It shows the answers.</b> The big screen for everyone is the telly screen.</p>
+    <a class="btn btn-primary" id="to-telly" href="/host">Open the telly screen</a>
+  </div>
   <main class="stack" id="main"><p class="muted">Finding your game&hellip;</p></main>
   <details class="hidden" id="jukebox" style="margin-top:14px"></details>
+  <button class="btn-ghost small hidden" id="btn-end-game" type="button" style="align-self:flex-end">End game</button>
   <p class="flash" id="flash" role="status"></p>
 </div>
 <div class="conn hidden" id="conn">Lost the connection. Trying again&hellip;</div>
@@ -148,6 +159,8 @@
       if (!g.ok) return say([node("h2", "", "This is not your game"), node("p", "muted", g.d.error || "Only the host has the remote."), home()]);
       session = g.d;
       el("pin").textContent = "PIN " + session.pin;
+      el("to-telly").href = "/host?pin=" + session.pin;
+      el("widebar").classList.remove("hidden");
       connect();
       keepAwake();
     });
@@ -203,10 +216,14 @@
     act({ action: "music", skip: true }).then(function (r) { if (r && r.ok) flash("A different tune is on its way."); });
   });
 
+  el("btn-end-game").addEventListener("click", function () {
+    if (confirm("End the whole game now? Everyone’s points so far count.")) act({ action: "endGame" });
+  });
   var jukePanel = QMJuke.panel(el("jukebox"), function () { return session || {}; });
   function render(next) {
     state = next;
-    jukePanel.draw(state.juke && { lobby: 1, roundend: 1, final: 1 }[state.stage] ? state.juke : null);
+    el("btn-end-game").classList.toggle("hidden", state.stage === "final");
+    jukePanel.draw(state.juke || null);
     if (state.music) {
       el("musicrow").classList.remove("hidden");
       el("btn-music").setAttribute("aria-pressed", state.music.on ? "true" : "false");

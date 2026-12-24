@@ -27,6 +27,7 @@ const TIMELINE_QUIZ = require('./data/timeline.js');
 const SOUNDTRACK = require('./data/soundtrack.js');
 const PARTY_QUIZ = require('./data/party.js');
 const HAIR_QUIZ = require('./data/hair.js');
+const CLIP_QUIZ = require('./data/clips.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 // A second helping, added to each subject as genres of its own.
 const MORE_SUGGESTIONS = require('./data/suggestions-more.js');
@@ -172,7 +173,7 @@ function shapeOf(round) {
 
 const QUIZ = {
   tunes: Object.assign({}, BASE_QUIZ.tunes, HOSTED_QUIZ.tunes),
-  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds, HAIR_QUIZ.rounds).map((r) => {
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds, HAIR_QUIZ.rounds, CLIP_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];
@@ -886,6 +887,7 @@ function youtubeLinkIn(text) {
 const JUKE = { queue: 40, shown: 8, asks: 6, found: 9, text: 80 };
 const SPOTIFY_PLAYABLE = /^spotify:(track|playlist|album):[A-Za-z0-9]{22}$/;
 
+const SOUND_ROUNDS = { song: 1, tune: 1, video: 1, whatnext: 1, intro: 1 };
 function newJuke() {
   return { now: null, queue: [], paused: false, n: 0, asks: [], spotify: false, found: new Map(), note: '' };
 }
@@ -1732,6 +1734,9 @@ function hostView(game) {
       firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind), cards: !!round.cards };
     if (!game.warm) {
       view.round.penalty = game.roundPenalty ? PENALTY.points : 0;
+      // Does this round make a sound of its own? If not, the jukebox may play.
+      view.round.sound = SOUND_ROUNDS[round.kind] || round.questions.some((q) => q.tune || q.video) ? 'always'
+        : round.questions.some((q) => q.song) ? 'spotify' : '';
       view.round.doubled = [...(game.doubled || [])].map((t) => game.players.get(t)).filter(Boolean).map((pl) => pl.name);
     }
     // The noughts and crosses quiz has no last question: it runs until someone wins.
@@ -2701,6 +2706,11 @@ const PRETEND_FAKES = ['A kind of hat', 'A small boat', 'A dance step', 'A garde
   'A sea bird', 'A village in Kent'];
 const PRETEND_RIGHT = 0.6;
 const PRETEND_PACE = { soonest: 2500, spread: 5000 };   // how long they take to answer, in milliseconds
+// On their own they are brisk. With real people playing they take a little
+// longer, and once somebody real has answered the rest follow straight away,
+// so nobody is ever left waiting for a pretend player.
+const PRETEND_ALONE = { soonest: 1000, spread: 1500 };
+const PRETEND_HURRY = { soonest: 250, spread: 600 };
 const pretendOf = (game) => [...game.players].filter((pair) => pair[1].pretend);
 
 const PRETEND_MORE = ['Pretend Alex', 'Pretend Max', 'Pretend Kit', 'Pretend Robin', 'Pretend Charlie', 'Pretend Billie',
@@ -2814,15 +2824,27 @@ function pretendThink(game) {
       return;
     }
     if (game.stage !== 'question') return;
-    const wait = PRETEND_PACE.soonest + Math.random() * PRETEND_PACE.spread + index * PRETEND_PACE.soonest / 6;
-    player.thinking = setTimeout(() => {
+    const pace = game.players.size > pretendOf(game).length || PRETEND_PACE.soonest < PRETEND_ALONE.soonest ? PRETEND_PACE : PRETEND_ALONE;
+    const wait = pace.soonest + Math.random() * pace.spread + index * pace.soonest / 6;
+    player.move = () => {
       player.thinking = null;
       if (games.get(game.pin) !== game || !game.players.has(playerToken) || momentOf(game) !== moment) return;
       const move = pretendMove(game, playerToken, index, playerToken === keen);
       if (move) playerAction(game, playerToken, move);
-    }, wait);
+    };
+    player.thinking = setTimeout(player.move, wait);
     if (player.thinking.unref) player.thinking.unref();
   });
+}
+// Somebody real has answered: any pretend player still thinking gets on with it.
+function pretendHurry(game) {
+  if (game.stage !== 'question') return;
+  for (const [, player] of pretendOf(game)) {
+    if (!player.thinking || !player.move) continue;
+    clearTimeout(player.thinking);
+    player.thinking = setTimeout(player.move, Math.min(PRETEND_HURRY.soonest + Math.random() * PRETEND_HURRY.spread, PRETEND_PACE.soonest + PRETEND_PACE.spread));
+    if (player.thinking.unref) player.thinking.unref();
+  }
 }
 
 /* ------------------------------------------------------------------ *
@@ -3606,6 +3628,19 @@ function hostAction(game, body) {
       if (game.stage !== 'double') return { error: 'Nobody is being asked about a double.' };
       doubleGo(game);
       return { ok: true };
+    // End the whole game, from anywhere in it. Points already scored count.
+    case 'endGame': {
+      if (game.stage === 'final') return { ok: true };
+      const round = currentRound(game);
+      if (round && !game.playedRounds.includes(round.id) && [...game.players.values()].some((p) => p.score > 0)) game.playedRounds.push(round.id);
+      if (!game.playedRounds.length) { closeGame(game, true); return { ok: true, closed: true }; }
+      hostAction(game, { action: 'menu' });
+      if (game.stage !== 'final') return hostAction(game, { action: 'finish' });
+      game.finished = true;
+      finishGame(game);
+      broadcast(game);
+      return { ok: true };
+    }
     case 'finish':
       if (!BREAKS.includes(game.stage)) return { error: 'Finish the round first.' };
       if (!game.playedRounds.length) return { error: 'Play a round first.' };
@@ -3817,6 +3852,7 @@ function hostAction(game, body) {
     }
     case 'resetScores':
     case 'tomAgain':
+      if (game.stage === 'final' && openGameOf(game.host.id, game)) return { error: alreadyOpen(openGameOf(game.host.id, game)).error };
       resetGame(game);
       broadcast(game);
       return { ok: true };
@@ -3847,6 +3883,7 @@ function playerAction(game, playerToken, body) {
     if (body.action === 'tomStart') return tomStart(game);
     if (body.action === 'tomAgain') {
       if (game.stage !== 'final') return { error: 'The game is still going.' };
+      if (openGameOf(game.host.id, game)) return { error: game.host.name + ' has another game open. Join that one, or end it first.' };
       resetGame(game);
     } else {
       if (game.stage !== 'lobby') return { error: 'Add them before the game starts.' };
@@ -4072,6 +4109,30 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+// One game at a time for each host. A finished one does not count.
+const HOSTING = { onePer: true };
+function openGameOf(personId, except) {
+  if (!HOSTING.onePer) return null;
+  return [...games.values()].find((g) => g.host.id === personId && g.stage !== 'final' && g !== except) || null;
+}
+function openGameView(g) {
+  return { pin: g.pin, players: g.players.size, type: typeName(g), phones: !!(g.tom && g.tom.phones) };
+}
+function alreadyOpen(g) {
+  return { error: 'You already have a game open, PIN ' + g.pin + '. Go back to it, or end it first.', open: openGameView(g) };
+}
+// The host has ended a game to open another. What was played still counts.
+// `gone`: ended for good, so the telly goes back to setting up a game.
+function closeGame(game, gone) {
+  clearTimer(game);
+  for (const player of game.players.values()) if (player.thinking) clearTimeout(player.thinking);
+  finishGame(game);
+  games.delete(game.pin);
+  for (const client of game.clients) {
+    if (gone) sseSend(client.res, 'closed', {});
+    try { client.res.end(); } catch (e) {}
+  }
+}
 function liveGames() {
   return [...games.values()]
     .filter((g) => g.stage !== 'final' || Date.now() - g.touchedAt < 30 * 60 * 1000)
@@ -4321,6 +4382,7 @@ async function route(req, res) {
     }
     if (game.players.has(body.token)) {
       const result = playerAction(game, body.token, body);
+      if (!result.error && ['answer', 'lie', 'stake', 'call'].includes(body.action)) pretendHurry(game);
       return sendJson(res, result.error ? 409 : 200, result);
     }
     return sendJson(res, 403, { error: 'Not in this game.' });
@@ -4664,6 +4726,10 @@ async function route(req, res) {
     if (pathname === '/api/host') {
       const chosen = body.tom === true ? tomConfig(me, body) : hostConfig(me, body);
       if (chosen.error) return sendJson(res, 400, { error: chosen.error });
+      // `replace` names the game to end, so a stale screen cannot end a newer one.
+      const open = openGameOf(me.id);
+      if (open && open.pin !== clean(body.replace, 8)) return sendJson(res, 409, alreadyOpen(open));
+      if (open) closeGame(open);
       if (!chosen.config.tom && chosen.config.host.title !== me.title) {
         const list = people();
         list.find((p) => p.id === me.id).title = chosen.config.host.title;
@@ -4679,6 +4745,23 @@ async function route(req, res) {
       if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
       if (game.host.id !== me.id) return sendJson(res, 403, { error: 'Only ' + game.host.name + ' has the remote for this game.' });
       return sendJson(res, 200, { pin: game.pin, token: game.remoteToken });
+    }
+
+    // The host's own computer asks for the telly screen of a game already open.
+    if (pathname === '/api/screen') {
+      const game = games.get(clean(body.pin, 8));
+      if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
+      if (game.host.id !== me.id) return sendJson(res, 403, { error: 'Only ' + game.host.name + ' can open the telly screen for this game.' });
+      return sendJson(res, 200, { pin: game.pin, token: game.hostToken });
+    }
+
+    // Held down on the home page: the host ends their game.
+    if (pathname === '/api/end') {
+      const game = games.get(clean(body.pin, 8));
+      if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
+      if (game.host.id !== me.id) return sendJson(res, 403, { error: 'Only ' + game.host.name + ' can end this game.' });
+      const result = hostAction(game, { action: 'endGame' });
+      return sendJson(res, result.error ? 409 : 200, result);
     }
 
     if (pathname === '/api/join') {
@@ -4809,4 +4892,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

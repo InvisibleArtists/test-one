@@ -122,7 +122,7 @@
         if (player) return;
         var mine = player = new window.Spotify.Player({
           name: "Quizzmass",
-          volume: 0.85,
+          volume: loud,
           getOAuthToken: function (cb) { accessToken().then(cb, function () { cb(""); }); }
         });
         var on = function (what, fn) { mine.addListener(what, function (e) { if (player === mine) fn(e || {}); }); };
@@ -263,6 +263,13 @@
   function current() {
     if (!player || !player.getCurrentState) return Promise.resolve(null);
     return player.getCurrentState().catch(function () { return null; });
+  }
+  // How loud: the jukebox drops back while a question is being asked.
+  var loud = 0.85;
+  function level(v) {
+    if (v === loud) return;
+    loud = v;
+    if (player && player.setVolume) player.setVolume(v).catch(function () {});
   }
   function hush() { if (player) player.pause().catch(function () {}); }
 
@@ -412,7 +419,7 @@
     find: find,
     playWhole: playWhole,
     current: current,
-    hush: hush,
+    hush: hush, level: level,
     playClip: playClip,
     pause: pause,
     on: function (fn) { listeners.push(fn); }

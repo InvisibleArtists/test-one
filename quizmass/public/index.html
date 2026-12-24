@@ -25,6 +25,8 @@
     padding: 14px 16px; border-radius: var(--r-big); background: var(--mustard); color: var(--ink);
     box-shadow: 0 5px 0 #a8730a; text-decoration: none;
   }
+  .game.holds { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform .6s ease, filter .6s ease; }
+  .game.holding { transform: scale(.96); filter: saturate(.6); }
   .game:hover { background: #ffe27a; color: var(--ink); }
   .game .t { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.15; display: block; }
   .game .m { font-weight: 700; font-size: .86rem; display: block; margin-top: 2px; }
@@ -503,9 +505,50 @@
       text.appendChild(node("span", "t", (g.host.title + " " + g.host.name).trim() + (g.tom ? (g.phones ? " · on phones" : " · on the telly") : "")));
       text.appendChild(node("span", "m", g.type + " · " + (g.players === 1 ? "1 playing" : g.players + " playing") + " · PIN " + g.pin));
       a.appendChild(text);
-      a.appendChild(node("span", "go", mine ? "Host remote" : "Join"));
+      // On a computer your own game opens as the telly screen, big enough to
+      // show the room. The remote shows the answers, so it is the second choice.
+      var big = mine && window.matchMedia("(min-width: 900px)").matches;
+      if (big) a.href = "/host?pin=" + g.pin;
+      a.appendChild(node("span", "go", big ? "Telly screen" : mine ? "Host remote" : "Join"));
       box.appendChild(a);
+      if (g.host.id === me.id) {
+        holdToEnd(a, g);
+        box.appendChild(node("p", "muted small", "Press and hold your game to end it."));
+      }
+      if (big) {
+        var small = node("a", "small", "Or open the host remote here. It shows the answers, so keep it off the telly.");
+        small.href = "/remote?pin=" + g.pin;
+        box.appendChild(small);
+      }
     });
+  }
+
+  // Press and hold your own game to end it. A tap still opens it.
+  function holdToEnd(a, g) {
+    var timer = null, held = false, x = 0, y = 0;
+    a.draggable = false;
+    a.classList.add("holds");
+    var stop = function () { clearTimeout(timer); timer = null; a.classList.remove("holding"); };
+    a.addEventListener("pointerdown", function (e) {
+      if (e.button) return;
+      held = false; x = e.clientX; y = e.clientY;
+      a.classList.add("holding");
+      timer = setTimeout(function () {
+        stop();
+        held = true;
+        setTimeout(function () { held = false; }, 1500);
+        if (!confirm("End this game (PIN " + g.pin + ")? Everyone’s points so far count.")) return;
+        QM.api("POST", "/api/end", { pin: g.pin }).then(function (r) {
+          notice(r.ok ? "" : r.d.error || "Could not end that game.");
+          QM.api("GET", "/api/games").then(function (l) { if (l.ok) drawGames(l.d.games); });
+        });
+      }, 700);
+    });
+    a.addEventListener("pointermove", function (e) { if (timer && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 14) stop(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (w) { a.addEventListener(w, stop); });
+    // The phone's own menu for a link would get in the way.
+    a.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    a.addEventListener("click", function (e) { if (held) { held = false; e.preventDefault(); } });
   }
 
   // QuizzBot-Tom: a game with no host and no telly, played on the phones.
@@ -514,13 +557,17 @@
     var tile = el("tom-tile");
     if (tile.dataset.busy) return;
     tile.dataset.busy = "1";
-    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tom: true, phones: true }) })
+    openTom();
+    function openTom(replace) {
+    fetch("/api/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tom: true, phones: true, replace: replace }) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (r) {
+        if (!r.ok && r.d.open && !replace && confirm("You already have a game open, PIN " + r.d.open.pin + ". End it and start this one?")) return openTom(r.d.open.pin);
         if (!r.ok) { delete tile.dataset.busy; notice(r.d.error || "Could not start a game."); return; }
         location.href = "/play?pin=" + r.d.pin;
       })
       .catch(function () { delete tile.dataset.busy; notice("Could not reach Quizzmass. Try again."); });
+    }
   });
 
   el("pin").addEventListener("input", function () { el("pin").value = el("pin").value.replace(/\D/g, "").slice(0, 4); });
