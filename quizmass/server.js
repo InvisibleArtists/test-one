@@ -893,11 +893,12 @@ const SPOTIFY_PLAYABLE = /^spotify:(track|playlist|album):[A-Za-z0-9]{22}$/;
 
 const SOUND_ROUNDS = { song: 1, tune: 1, video: 1, whatnext: 1, intro: 1 };
 function newJuke() {
-  return { now: null, queue: [], paused: false, n: 0, asks: [], spotify: false, found: new Map(), note: '' };
+  return { now: null, queue: [], paused: false, n: 0, asks: [], spotify: false, found: new Map(), note: '', bg: null, musac: false, tune: '', next: null, volume: null };
 }
 function jukeNext(game) {
   const juke = game.juke;
   juke.now = juke.queue.shift() || null;
+  juke.next = null;
   juke.paused = false;
 }
 // The cover of a song, album or playlist in the jukebox, or a clip's still.
@@ -962,12 +963,13 @@ function jukeAction(game, who, body) {
       broadcast(game);
       return { ok: true };
     }
+    // With no song queued, pause and skip work the background music instead.
     case 'skip':
-      if (!juke.now) return { error: 'Nothing is playing.' };
+      if (!juke.now) { game.music.skip += 1; game.music.on = true; break; }
       jukeNext(game);
       break;
     case 'pause':
-      if (!juke.now) return { error: 'Nothing is playing.' };
+      if (!juke.now) { game.music.on = body.on === undefined ? !game.music.on : !body.on; break; }
       juke.paused = body.on === undefined ? !juke.paused : !!body.on;
       break;
     case 'remove': {
@@ -983,7 +985,27 @@ function jukeAction(game, who, body) {
       juke.now = null;
       juke.paused = false;
       break;
+    case 'volume': {
+      const v = Number(body.v);
+      if (!Number.isFinite(v)) return { error: 'That is not a volume.' };
+      juke.volume = Math.max(0, Math.min(100, Math.round(v)));
+      break;
+    }
+    case 'musac':
+      juke.musac = body.on === undefined ? !juke.musac : !!body.on;
+      break;
     // ---- from the telly itself ------------------------------------------
+    // The host's own playlist, and the song it has reached; nothing if there is none.
+    case 'bg': {
+      if (!who.host) return { error: 'Only the telly says that.' };
+      const title = clean(body.title, 120);
+      juke.bg = title ? { title, by: clean(body.by, 120), art: ART_URL.test(body.art) ? body.art : '' } : null;
+      juke.tune = clean(body.tune, 80);
+      const up = body.next || {};
+      const upTitle = clean(up.title, 120);
+      juke.next = upTitle && (juke.now ? juke.now.id : '') === clean(body.now, 12) ? { title: upTitle, by: clean(up.by, 120), art: ART_URL.test(up.art) ? up.art : '' } : null;
+      break;
+    }
     case 'hello':
       if (!who.host) return { error: 'Only the telly says that.' };
       juke.spotify = body.spotify === true;
@@ -1025,7 +1047,16 @@ async function jukeLink(game, who, text) {
   if (!link) return { error: 'That does not look like a YouTube link. Copy it from YouTube’s Share button.' };
   const found = await youtubeImport(link.list || '', link.id ? [link.id] : []);
   if (!found.ok) return { error: (found.problems[0] || 'YouTube could not find that.').replace(/^One video was left out: /, '') };
-  return jukeAdd(game, who, found.items.map((it) => ({ kind: 'youtube', ref: it.id, title: it.title, by: it.channel })));
+  return jukeAdd(game, who, (link.list && !link.id ? shuffled(found.items) : found.items).map((it) => ({ kind: 'youtube', ref: it.id, title: it.title, by: it.channel })));
+}
+// What plays after this: the next song of a playlist, the next in the queue, or
+// back to whatever plays in the background.
+function jukeUpNext(juke) {
+  const list = juke.now && !/^spotify:track:/.test(juke.now.ref) && juke.now.kind === 'spotify';
+  if ((list || !juke.now) && juke.next) return juke.next;
+  const q = juke.queue[0];
+  if (q) return { title: q.title, by: q.by, art: artOf(q) };
+  return juke.now ? { title: juke.bg && !juke.musac ? 'Back to the playlist' : 'Back to Musac', by: '', art: '' } : null;
 }
 function jukeView(game, key) {
   const juke = game.juke;
@@ -1033,7 +1064,13 @@ function jukeView(game, key) {
   const show = (it) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, by: it.by, art: artOf(it), from: it.from, mine: it.key === key });
   const view = {
     now: juke.now ? Object.assign(show(juke.now), { track: juke.now.track || null }) : null,
-    paused: juke.paused,
+    paused: juke.now ? juke.paused : !game.music.on,
+    // What is on when nobody has queued anything: the host's playlist, or Musac.
+    back: juke.bg && !juke.musac ? juke.bg : { title: juke.tune || 'Musac', by: juke.tune ? 'Musac' : 'Quizzmass’s own tunes', art: '' },
+    next: jukeUpNext(juke),
+    volume: juke.volume,
+    list: !!juke.bg,
+    musac: juke.musac,
     queue: juke.queue.slice(0, JUKE.shown).map(show),
     more: Math.max(0, juke.queue.length - JUKE.shown),
     spotify: juke.spotify,

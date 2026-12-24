@@ -254,12 +254,21 @@
   }
   // Play a song, or a whole album or playlist, to the end. `at` picks a
   // playlist or song back up: { position: ms, track: the song's uri }.
-  // `mix` shuffles it.
+  // `mix` shuffles it, and starts it on any song: Spotify opens even a
+  // shuffled playlist on its first song, so that one is skipped, unheard.
   var mixed = false;
   function shuffle(device, on) {
     return api("PUT", "/me/player/shuffle?state=" + on + "&device_id=" + encodeURIComponent(device)).then(function () { mixed = on; return true; }, function () { return false; });
   }
+  var jumpTimer = null;
+  function jumpOff() {
+    if (!jumpTimer) return;
+    clearTimeout(jumpTimer);
+    jumpTimer = null;
+    if (player && player.setVolume) player.setVolume(loud).catch(function () {});
+  }
   function playWhole(uri, at, mix) {
+    jumpOff();
     clearTimeout(stopTimer);
     clipToken++;
     clipOn = false;
@@ -270,13 +279,26 @@
       if (at && at.track && body.context_uri) body.offset = { uri: at.track };
       var ask = function () { return api("PUT", "/me/player/play?device_id=" + encodeURIComponent(device), body); };
       var want = !!mix;
-      return (want === mixed ? Promise.resolve(true) : shuffle(device, want)).then(function (set) {
+      var jump = want && !(at && at.track) && !!body.context_uri;
+      var mine = clipToken;
+      function loudAgain() { if (jump && player && player.setVolume) player.setVolume(loud).catch(function () {}); }
+      if (jump && player && player.setVolume) player.setVolume(0).catch(function () {});
+      // Asked every time: the Spotify app may have changed it since.
+      return (want === mixed && !want ? Promise.resolve(true) : shuffle(device, want)).then(function (set) {
         return ask().catch(function (e) {
           if (e.status !== 404 && e.status !== 502) throw e;
           return new Promise(function (go) { setTimeout(go, 1200); }).then(ask);
         // A player that has not played yet will not shuffle until it does.
-        }).then(function () { if (!set) shuffle(device, want); });
-      });
+        }).then(function () { return set || shuffle(device, want); }).then(function () {
+          if (!jump) return;
+          if (mine !== clipToken) return loudAgain();
+          jumpTimer = setTimeout(function () {
+            jumpTimer = null;
+            var next = mine === clipToken && player && player.nextTrack ? player.nextTrack() : null;
+            Promise.resolve(next).catch(function () {}).then(function () { setTimeout(loudAgain, 350); });
+          }, 600);
+        });
+      }).catch(function (e) { loudAgain(); throw e; });
     });
   }
   function skip() { if (player && player.nextTrack) player.nextTrack().catch(function () {}); }
@@ -292,7 +314,7 @@
     loud = v;
     if (player && player.setVolume) player.setVolume(v).catch(function () {});
   }
-  function hush() { if (player) player.pause().catch(function () {}); }
+  function hush() { jumpOff(); if (player) player.pause().catch(function () {}); }
 
   // Stop a quiz clip. The jukebox's own song is left alone: screens call
   // this freely to make sure no clip is still running.

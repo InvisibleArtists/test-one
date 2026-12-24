@@ -7,8 +7,9 @@
  *
  *   QMSettings.open({ back: "/host", busy: fn, quiet: fn(on) })
  *
- * busy() gives a reason not to play a test just now, or "". quiet(true) hushes
- * the background music while the sheet is up; quiet(false) lets it back.
+ * busy() gives a reason not to play a test just now, or "". quiet(true) holds
+ * whatever is playing while a test clip sounds; quiet(false) lets it carry on.
+ * Opening and closing the sheet leaves the music alone.
  */
 (function () {
   "use strict";
@@ -63,7 +64,12 @@
       if (tube) tube.stop();
       testing = true;
       sp.say("Cueing up a test clip…");
-      QMSpotify.playClip(SONG, 4000).catch(function () {});
+      opts.quiet(true);
+      // A moment for the song that was on to note its place and stop.
+      setTimeout(function () {
+        if (!up || !testing) return;
+        QMSpotify.playClip(SONG, 4000).catch(function () { if (up) opts.quiet(false); });
+      }, 500);
     });
     var link = button("Connect Spotify", true, function () {
       if (QMSpotify.connected()) { QMSpotify.disconnect(); return spotify(); }
@@ -93,8 +99,8 @@
     hear = function (what, detail) {
       if (!testing) return;
       if (what === "playing") sp.say("Playing a test clip. Can you hear it?", "good");
-      if (what === "stopped") { testing = false; sp.say("The test clip played. If it was silent, check the volume on this computer and the telly.", "good"); }
-      if (what === "error") { testing = false; sp.say(detail, "bad"); }
+      if (what === "stopped") { testing = false; opts.quiet(false); sp.say("The test clip played. If it was silent, check the volume on this computer and the telly.", "good"); }
+      if (what === "error") { testing = false; opts.quiet(false); sp.say(detail, "bad"); }
     };
     if (!listening) { listening = true; QMSpotify.on(function (w, d) { if (hear) hear(w, d); }); }
 
@@ -143,6 +149,7 @@
     tube = QMYouTube.player(holder, function (what, detail) {
       if (!up) return;
       if (what === "playing") { clearTimeout(slow); played = true; yt.say("Playing a test clip. Can you hear it?", "good"); }
+      if (what === "stopped" || what === "error") opts.quiet(false);
       if (what === "stopped" && played) yt.say("The test clip played. If it was silent, check the volume on this computer and the telly.", "good");
       if (what === "error") { clearTimeout(slow); yt.say(detail, "bad"); }
     });
@@ -154,7 +161,8 @@
       played = false;
       yt.say("Cueing up a test clip…");
       clearTimeout(slow);
-      slow = setTimeout(function () { if (up && !played) yt.say(BLOCKED, "bad"); }, 12000);
+      slow = setTimeout(function () { if (up && !played) { opts.quiet(false); yt.say(BLOCKED, "bad"); } }, 12000);
+      opts.quiet(true);
       tube.play(CLIP);
     });
     yt.row.appendChild(ytest);
@@ -186,7 +194,6 @@
     card.appendChild(done);
     sheet.appendChild(card);
     document.body.appendChild(sheet);
-    opts.quiet(true);
     done.focus({ preventScroll: true });
     spotify();
   }

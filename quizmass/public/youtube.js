@@ -65,7 +65,7 @@
   }
 
   function player(container, onChange) {
-    var yt = null, ready = null, timer = null, token = 0, playing = false;
+    var yt = null, ready = null, timer = null, token = 0, playing = false, loud = 1;
     var tell = function (what, detail) { try { if (onChange) onChange(what, detail); } catch (e) {} };
 
     function make() {
@@ -136,13 +136,16 @@
         return make().then(function () {
           if (mine !== token) return;
           yt.loadVideoById({ videoId: id, startSeconds: 0 });
+          if (yt.unMute) yt.unMute();
+          if (yt.setVolume) yt.setVolume(Math.round(loud * 100));
           yt.unMute();
           yt.setVolume(100);
         }).catch(function (e) { tell("error", e.message); });
       },
       hold: function () { if (yt && yt.pauseVideo) { try { yt.pauseVideo(); } catch (e) {} } },
       carryOn: function () { if (yt && yt.playVideo) { try { yt.playVideo(); } catch (e) {} } },
-      isPlaying: function () { return playing; }
+      isPlaying: function () { return playing; },
+      volume: function (v) { if (v === loud) return; loud = v; if (yt && yt.setVolume) { try { yt.setVolume(Math.round(v * 100)); } catch (e) {} } }
     };
   }
 

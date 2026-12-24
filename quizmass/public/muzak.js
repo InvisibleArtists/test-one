@@ -298,6 +298,8 @@
     var last = order[place];
     place += 1;
     if (place >= order.length || place < 0) shuffle(last);
+    // The last of this order: line up another now, so there is always a next one to show.
+    if (place === order.length - 1) { var done = order, at = place; shuffle(order[at]); order = done.concat(order); place = at; }
     var index = order[place];
     hush();
     tune = null;
@@ -376,6 +378,7 @@
     },
     skip: function () { if (wanted && level > 0) load().then(advance); },
     title: function () { return tune ? tune.title : ""; },
+    nextTitle: function () { var e = list[order[place + 1]]; return (e && e.title) || ""; },
     state: function () {
       return {
         wanted: wanted, level: level, volume: volume, title: tune ? tune.title : "",

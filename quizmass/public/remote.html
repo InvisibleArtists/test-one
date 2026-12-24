@@ -77,7 +77,8 @@
   .roundbtn .t .ico { margin-right: .4em; color: var(--label); }
   .roundbtn .t { font-family: var(--font-display); font-size: 1.15rem; line-height: 1.15; }
   .roundbtn .m { font-size: .78rem; color: var(--muted); font-weight: 700; }
-  .roundbtn.played { opacity: .55; }
+  .roundbtn { position: relative; padding-right: 88px; }
+  .roundbtn .rstatus { position: absolute; right: 12px; top: 12px; }
   .ladder { display: flex; flex-direction: column; gap: 6px; }
   .rung { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; }
   .rung .pts { font-family: var(--font-display); color: var(--bulb); }
@@ -724,6 +725,7 @@
       });
       QMIcons.lead(b.appendChild(node("span", "t", r.name)), QMIcons.forRound(r.kind, r.topic));
       b.appendChild(node("span", "m", [r.cards ? "Card game" : STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s"), r.played ? "played" : ""].filter(Boolean).join(" · ")));
+      b.appendChild(QMIcons.status(r.played));
       pick.appendChild(b);
     });
     main.appendChild(pick);

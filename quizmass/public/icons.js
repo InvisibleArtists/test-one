@@ -6,6 +6,9 @@
 
   var F = ' fill="currentColor" stroke="none"';
   var ICONS = {
+    // ---- is a round done? A solid tick, or an empty ring still to fill
+    done: '<circle cx="12" cy="12" r="10"' + F + '/><path d="M7.2 12.4l3.3 3.3 6.4-7" stroke="#1a0620" stroke-width="2.6"/>',
+    todo: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.6 3.47"/>',
     // ---- how a round plays
     quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9.6a2.8 2.8 0 1 1 4.3 2.3c-.9.6-1.6 1.2-1.6 2.3"/><circle cx="12" cy="17.2" r="1"' + F + '/>',
     note: '<path d="M9 18V5.5l11-2.5v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
@@ -46,6 +49,8 @@
     robot: '<rect x="4.5" y="8" width="15" height="11" rx="2.5"/><path d="M12 8V4.5M9.5 16h5M2.5 12.5v3M21.5 12.5v3"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="12.5" r="1.2"/><circle cx="15" cy="12.5" r="1.2"/>',
     trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5.5H4.5c0 3 1.5 4.5 3.8 4.8M16 5.5h3.5c0 3-1.5 4.5-3.8 4.8M12 13v4M8.5 20h7M9.5 17h5"/>',
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    play: '<path d="M7 4.5l12 7.5-12 7.5z"' + F + '/>',
+    pause: '<rect x="6" y="5" width="4" height="14" rx="1"' + F + '/><rect x="14" y="5" width="4" height="14" rx="1"' + F + '/>',
     skip: '<path d="M5 5.5l9 6.5-9 6.5z"/><path d="M18.5 5.5v13"/>',
     lifebuoy: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/>',
     remote: '<rect x="7.5" y="2.5" width="9" height="19" rx="3"/><circle cx="12" cy="7.5" r="1.7"/><path d="M10.5 12.5h3M10.5 15.5h3"/>'
@@ -66,6 +71,14 @@
 
   function markup(name) {
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.quiz) + '</svg>';
+  }
+  // Whether a round has been played: the symbol and a word for it.
+  function status(played) {
+    var s = document.createElement("span");
+    s.className = "rstatus " + (played ? "isdone" : "istodo");
+    s.appendChild(make(played ? "done" : "todo"));
+    s.appendChild(document.createTextNode(played ? "Done" : "To do"));
+    return s;
   }
   function make(name, cls) {
     var holder = document.createElement("span");
@@ -101,7 +114,7 @@
     }
   }
 
-  var api = { ICONS: ICONS, KIND: KIND, TOPIC: TOPIC, GAME: GAME, forRound: forRound, markup: markup, make: make, lead: lead, label: label, fill: fill };
+  var api = { ICONS: ICONS, KIND: KIND, TOPIC: TOPIC, GAME: GAME, forRound: forRound, markup: markup, make: make, status: status, lead: lead, label: label, fill: fill };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else {
     window.QMIcons = api;

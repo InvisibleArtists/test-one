@@ -272,3 +272,26 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .juke .jukelist li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .juke .jukelist .jl { min-width: 0; flex: 1 1 auto; }
 .juke .savestate { min-height: 1.2em; }
+
+.jukepick { display: flex; margin: 10px 0; border: 2px solid var(--frame); border-radius: 999px; overflow: hidden; width: fit-content; }
+.jukepick.hidden { display: none; }
+.jukepick button { background: none; color: inherit; border: 0; padding: 8px 20px; min-height: 44px; font: inherit; font-weight: 800; cursor: pointer; }
+.jukepick button[aria-pressed="true"] { background: var(--mustard); color: #2a0a2e; text-shadow: none; }
+
+/* Is a round done, or still to do? */
+.rstatus { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font: 800 .78rem/1 var(--font-body, Nunito), sans-serif; letter-spacing: .02em; text-transform: none; vertical-align: middle; }
+.rstatus .ico { width: 20px; height: 20px; flex: none; }
+.rstatus.isdone { color: var(--teal); }
+.rstatus.istodo { color: var(--cream); opacity: .8; }
+.roundcard.played .t, .roundcard.played .d, .roundbtn.played .t, .roundbtn.played .m { opacity: .6; }
+
+/* The jukebox's player: what is next, and how loud. */
+.jukeafter { display: flex; align-items: center; gap: 10px; margin-top: 10px; min-width: 0; }
+.jukeafter.hidden { display: none; }
+.jukeafter .jl { min-width: 0; }
+.jukeafter .t { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jukeafter .nx { color: var(--label); font-size: .74rem; letter-spacing: .12em; text-transform: uppercase; margin-right: 4px; }
+.jukevol { display: flex; align-items: center; gap: 12px; margin: 10px 0; font-weight: 800; }
+.jukevol input { flex: 1; min-width: 0; min-height: 36px; accent-color: var(--mustard); }
+.jukemix .jukevol { flex: 1 1 200px; }
+.jukemix { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }

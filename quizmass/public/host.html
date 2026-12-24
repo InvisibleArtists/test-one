@@ -994,7 +994,7 @@
             <p class="eyebrow">Jukebox</p>
             <div class="row" style="gap:8px">
               <button class="btn-ghost small" id="juke-pause" type="button">Pause</button>
-              <button class="btn-ghost small" id="juke-skip" type="button">Skip</button>
+              <button class="btn-ghost small" id="juke-skip" type="button">Next</button>
             </div>
           </div>
           <div class="jukeplaying">
@@ -1003,10 +1003,12 @@
             <div style="min-width:0;flex:1">
               <p class="t" id="juke-title">Nothing playing</p>
               <p class="muted small" id="juke-by"></p>
-              <p class="muted small" id="juke-next"></p>
               <div class="jukequeue" id="juke-queue"></div>
             </div>
           </div>
+          <div class="jukeafter hidden" id="juke-after"></div>
+          <p class="muted small" id="juke-next"></p>
+          <div class="jukemix"><label class="jukevol" id="juke-vol"></label><div class="jukepick hidden" id="juke-pick"></div></div>
           <p class="muted small" id="juke-hint"></p>
         </div>
       </div>
@@ -1554,7 +1556,6 @@
     QMSettings.open({
       back: "/host?settings",
       busy: function () {
-        if (state && jukeSounding(state)) return "The jukebox is playing. Pause it first, then test.";
         return state && !BREAK[state.stage] ? "A round is on. Test between rounds." : "";
       },
       background: { get: function () { return bgm; }, set: setBackground },
@@ -1574,7 +1575,12 @@
     ["btn-abandon", "btn-ready-end", "btn-double-end"].forEach(function (id) { el(id).textContent = st.tom ? "Skip round" : "End round"; });
     var on = !!(st.music && st.music.on);
     if (musicPin !== st.pin) { musicPin = st.pin; musicSkip = st.music ? st.music.skip : 0; }
-    else if (st.music && st.music.skip !== musicSkip) { musicSkip = st.music.skip; if (background(st) && jk.item && jk.item.bg) QMSpotify.skip(); else QMMuzak.skip(); }
+    var nextTune = false;
+    if (st.music && st.music.skip !== musicSkip) { musicSkip = st.music.skip; 
+      // A playlist that is paused comes back on another song instead.
+      if (!background(st)) nextTune = true;
+      else if (jk.on) { jk.seen = false; QMSpotify.skip(); } else jk.at = null;
+    }
     el("musicbox").classList.remove("hidden");
     el("musicbox").classList.toggle("off", !on);
     el("btn-music").setAttribute("aria-pressed", on ? "true" : "false");
@@ -1582,6 +1588,7 @@
     if (st.stage !== clip.stage) { clip.stage = st.stage; if (st.stage === "reveal") clipChanged(); }
     // The jukebox has the floor whenever it is playing.
     QMMuzak.set(on && !hushed && !jukeSounding(st) && !background(st), musicLevel(st));
+    if (nextTune) QMMuzak.skip();   // once it is wanted again, if it had been paused
   }
   /* ---------- the jukebox: the room's queue, played here ---------- */
   var BREAK = { lobby: 1, roundend: 1, final: 1 };
@@ -1591,7 +1598,7 @@
   // its picture on show, so those keep to the breaks.
   function jukeSounding(st) {
     var now = nowOn(st);
-    if (!now || (!now.bg && st.juke.paused)) return false;
+    if (!now || st.juke.paused || hushed) return false;
     if (BREAK[st.stage] || (st.stage === "grid" && now.kind === "spotify")) return true;
     if (now.kind !== "spotify" || !st.round || (st.buzz && st.buzz.buzzed && st.stage === "question")) return false;
     return !st.round.sound || (st.round.sound === "spotify" && !QMSpotify.ready());
@@ -1607,7 +1614,7 @@
     if (state) { music(state); jukebox(state); }
   }
   function background(st) {
-    if (!bgm || bgBad || hushed || !st.juke || st.juke.now || !(st.music && st.music.on) || !QMSpotify.ready()) return null;
+    if (!bgm || bgBad || !st.juke || st.juke.now || st.juke.musac || !QMSpotify.ready()) return null;
     return { id: "bg:" + bgm.uri, bg: true, kind: "spotify", ref: bgm.uri, title: bgm.title };
   }
   function nowOn(st) { return (st.juke && st.juke.now) || background(st); }
@@ -1621,6 +1628,34 @@
     if (!item.bg) return jukeSend({ op: "ended", id: item.id });
     jk.begun = false; jk.seen = false; jk.at = null;
     if (state) jukebox(state);
+  }
+  var jukePick = QMJuke.musacSwitch(el("juke-pick"), function (on) { jukeSend({ op: "musac", on: on }); });
+  var jukeAfter = QMJuke.nextRow(el("juke-after"));
+  var jukeVol = QMJuke.volumeRow(el("juke-vol"), function (v) { setVolume(v); });
+  QMIcons.lead(el("juke-skip"), "skip");
+  // The volume belongs to the game, so a phone can turn the telly down.
+  var volHeld = 0, volSend = null;
+  function useVolume(v) {
+    choices.volume = v;
+    QMMuzak.volume(v / 100);
+    if (Date.now() - volHeld > 900) el("music-vol").value = String(v);
+    rememberChoices();
+  }
+  function setVolume(v) {
+    useVolume(v);
+    jk.volume = v; jk.volAt = Date.now();
+    clearTimeout(volSend);
+    volSend = setTimeout(function () { if (state && state.juke) jukeSend({ op: "volume", v: v }); }, 120);
+    if (state) jukebox(state);
+  }
+  function hearVolume(v) {
+    if (v == null) {
+      if (jk.volPin !== state.pin) { jk.volPin = state.pin; jukeSend({ op: "volume", v: Math.round(QMMuzak.volume() * 100) }); }
+      return;
+    }
+    if (v === jk.volume || Date.now() - (jk.volAt || 0) < 900) return;
+    jk.volume = v;
+    useVolume(v);
   }
   function jukeSend(body) { body.action = "juke"; return act(body); }
   function jukeTube() {
@@ -1652,7 +1687,7 @@
     jukeWatch(item);
     el("juke-frame").classList.toggle("hidden", item.kind !== "youtube");
     if (item.kind === "youtube") return jukeTube().playAll(item.ref);
-    QMSpotify.playWhole(item.ref, jk.at, item.bg).catch(function (e) { if (jk.id === item.id) jukeFailed(item, e.message); });
+    QMSpotify.playWhole(item.ref, jk.at, item.bg || /:playlist:/.test(item.ref)).catch(function (e) { if (jk.id === item.id) jukeFailed(item, e.message); });
   }
   function jukeHush() {
     jk.on = false;
@@ -1671,12 +1706,12 @@
     // from where it was, rather than just pressing play.
     jukeWatch(jk.item);
     jk.seen = false;
-    QMSpotify.playWhole(jk.item.ref, jk.at, jk.item.bg).catch(function () {});
+    QMSpotify.playWhole(jk.item.ref, jk.at, jk.item.bg || /:playlist:/.test(jk.item.ref)).catch(function () {});
   }
   function jukeDrop() {
     if (jk.item && jk.begun) { if (jk.item.kind === "youtube") jukeTube().stop(); else QMSpotify.hush(); }
     clearTimeout(jk.stuck);
-    jk.id = null; jk.item = null; jk.on = false; jk.begun = false; jk.seen = false; jk.at = null; jk.track = "";
+    jk.id = null; jk.item = null; jk.on = false; jk.begun = false; jk.seen = false; jk.at = null; jk.track = ""; jk.bgNow = null; jk.upNext = null;
     el("juke-frame").classList.add("hidden");
   }
   // Has the Spotify song finished, and which song has a playlist reached?
@@ -1687,7 +1722,15 @@
       if (!s || jk.id !== id || !jk.on) return;
       var t = s.track_window && s.track_window.current_track;
       if (!s.paused && s.position > 0) { jk.seen = true; jukeUnstick(); }
-      if (jk.seen && s.paused && s.position === 0) { jk.on = false; jukeOver(jk.item); return; }
+      // Seen stopped twice running: between two songs of a playlist it stops for a moment too.
+      jk.still = jk.seen && s.paused && s.position === 0 ? (jk.still || 0) + 1 : 0;
+      if (jk.still > 1) { jk.still = 0; jk.on = false; jukeOver(jk.item); return; }
+      // The song a playlist will play after this one.
+      var n = !/^spotify:track:/.test(jk.item.ref) && s.track_window && (s.track_window.next_tracks || [])[0];
+      if ((n ? n.name : "") !== (jk.upNext ? jk.upNext.title : "")) {
+        jk.upNext = n ? { title: n.name, by: (n.artists || []).map(function (a) { return a.name; }).join(", "), art: QMSpotify.art(n.album && n.album.images) } : null;
+        if (state) jukebox(state);
+      }
       if (t && !/^spotify:track:/.test(jk.item.ref) && jk.track !== t.uri) {
         jk.track = t.uri;
         var art = QMSpotify.art(t.album && t.album.images);
@@ -1718,24 +1761,43 @@
     }
     var may = jukeSounding(st);
     // Your own playlist follows the music slider, and drops back in a round.
-    QMSpotify.level(may && on.bg ? QMMuzak.volume() * (BREAK[st.stage] ? 1 : 0.6) : may && !BREAK[st.stage] ? 0.4 : 0.85);
+    hearVolume(j.volume);
+    var vol = QMMuzak.volume(), song = Math.min(1, vol * 1.7);
+    QMSpotify.level(may && on.bg ? vol * (BREAK[st.stage] ? 1 : 0.6) : may ? song * (BREAK[st.stage] ? 1 : 0.47) : 0.85);
+    if (jk.yt) jk.yt.volume(Math.min(1, vol * 2));
     if (may && !jk.begun) jukeStart(on);
     else if (may && !jk.on) jukeCarryOn();
     else if (!may && jk.on) jukeHush();
-    var bg = !now && on && on.bg ? jk.bgNow || { title: on.title } : null;
-    el("juke-title").textContent = now ? QMJuke.titleOf(now) + (j.paused ? " (paused)" : "") : bg ? bg.title : "Nothing playing";
-    el("juke-by").textContent = now ? QMJuke.byOf(now) : bg ? (bg.by ? bg.by + " · " : "") + "your background playlist" : "";
+    var bg = now ? null : on && on.bg ? jk.bgNow || { title: on.title } : j.back;
+    // Tell the phones about the host's playlist, and which song it is on.
+    var mine = bgm && !bgBad && ready ? (on && on.bg && jk.bgNow) || { title: bgm.title } : { title: "" };
+    var tune = !now && !(on && on.bg) ? QMMuzak.title() : "";
+    var next = tune ? { title: QMMuzak.nextTitle() } : jk.upNext || {};
+    var said = [st.pin, mine.title, mine.by, mine.art, tune, next.title, now && now.id].join("|");
+    if (jk.said !== said && !hushed) { jk.said = said; jukeSend({ op: "bg", title: mine.title, by: mine.by, art: mine.art, tune: tune, next: next, now: now ? now.id : "" }); }
+    // Playlist or Musac is remembered here for the next game.
+    try {
+      if (jk.musacPin !== st.pin) {
+        jk.musacPin = st.pin;
+        if (localStorage.getItem("quizmass-musac") === "1" && !j.musac) jukeSend({ op: "musac", on: true });
+      } else localStorage.setItem("quizmass-musac", j.musac ? "1" : "0");
+    } catch (e) {}
+    jukePick(j);
+    el("juke-title").textContent = now ? QMJuke.titleOf(now) + (j.paused ? " (paused)" : "") : bg.title + (j.paused ? " (paused)" : "");
+    el("juke-by").textContent = now ? QMJuke.byOf(now) : on && on.bg ? (bg.by ? bg.by + " · " : "") + "your background playlist" : bg.by || "";
     // A YouTube song shows its own picture while it plays.
-    QMJuke.cover(el("juke-art"), now ? (now.kind === "youtube" ? "" : now.art) : bg ? bg.art : "");
+    QMJuke.cover(el("juke-art"), now ? (now.kind === "youtube" ? "" : now.art) : bg.art);
     var qk = j.queue.slice(0, 5).map(function (q) { return q.art; }).join("|");
     if (el("juke-queue").dataset.was !== qk) {
       el("juke-queue").dataset.was = qk;
       el("juke-queue").textContent = "";
       j.queue.slice(0, 5).forEach(function (q) { if (q.art) QMJuke.thumb(el("juke-queue"), q.art); });
     }
-    el("juke-next").textContent = j.queue.length ? "Up next: " + j.queue.slice(0, 3).map(function (q) { return q.title; }).join(" · ") + (j.queue.length + j.more > 3 ? " and " + (j.queue.length + j.more - 3) + " more" : "") : "";
-    el("juke-pause").textContent = j.paused ? "Play" : "Pause";
-    el("juke-pause").disabled = el("juke-skip").disabled = !now;
+    var rest = j.queue.filter(function (q) { return !j.next || q.title !== j.next.title; });
+    el("juke-next").textContent = rest.length ? (j.next ? "After that: " : "Up next: ") + rest.slice(0, 3).map(function (q) { return q.title; }).join(" · ") + (rest.length + j.more > 3 ? " and " + (rest.length + j.more - 3) + " more" : "") : "";
+    QMJuke.playButton(el("juke-pause"), j.paused);
+    jukeAfter(j.next);
+    jukeVol(j.volume);
     if (!el("juke-hint").classList.contains("bad")) {
       el("juke-hint").textContent = j.note || (now ? "" : "Add songs from your phone: open the game and tap Jukebox. " +
         (ready ? "Search Spotify or paste a YouTube link." : "Paste a YouTube link or playlist."));
@@ -1774,6 +1836,7 @@
     if (now.failed) nowPlaying(now.failed);
     else if (now.blocked) nowPlaying("Click anywhere to start the music", true);
     else nowPlaying(now.playing ? "♪ " + now.title : "");
+    if (state && state.juke && !state.juke.now) jukebox(state);
   });
   el("btn-music").addEventListener("click", function () {
     if (!state || !state.music) return;
@@ -1783,10 +1846,8 @@
   });
   el("btn-music-next").addEventListener("click", function () { act({ action: "music", skip: true }); });
   el("music-vol").addEventListener("input", function () {
-    choices.volume = Number(el("music-vol").value);
-    QMMuzak.volume(choices.volume / 100);
-    if (state) jukebox(state);
-    rememberChoices();
+    volHeld = Date.now();
+    setVolume(Number(el("music-vol").value));
   });
 
   /* ---------- game-show noises: made from what changed ---------- */
@@ -1955,7 +2016,8 @@
       var card = document.createElement("button");
       card.className = "roundcard"; card.type = "button";
       add(card, "span", "ricon", "").appendChild(QMIcons.make(QMIcons.forRound(r.kind, r.topic)));
-      add(card, "span", "n", "Round " + (r.index + 1));
+      if (r.played) card.classList.add("played");
+      add(card, "span", "n", "Round " + (r.index + 1)).appendChild(QMIcons.status(r.played));
       add(card, "span", "t", r.name);
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
@@ -1973,14 +2035,10 @@
         ? r.questions + (r.questions === 1 ? " board" : " boards")
         : r.kind === "timeline" ? r.questions + (r.questions === 1 ? " card" : " cards")
         : r.questions + (r.questions === 1 ? " question" : " questions"));
-      if (r.played) {
-        var done = document.createElement("span");
-        done.className = "pill done"; done.textContent = "Played";
-        meta.appendChild(done);
-      }
       card.appendChild(meta);
       card.addEventListener("click", function () {
         if (!state.playerCount && !confirm("Nobody has joined yet. Start anyway?")) return;
+        if (r.played && !confirm("That round has been played. Play it again?")) return;
         act({ action: "startRound", round: r.index });
       });
       grid.appendChild(card);
@@ -3820,7 +3878,8 @@
   }
   function songRound(kind, name, items, toQuestion) {
     var seen = {}, list = [];
-    items.forEach(function (it) {
+    // A long playlist gives a different twenty each time.
+    mixed(items).forEach(function (it) {
       var key = it.answer.toLowerCase();
       if (!seen[key] && list.length < 20) { seen[key] = true; list.push(it); }
     });

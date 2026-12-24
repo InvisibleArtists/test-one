@@ -489,6 +489,12 @@ playlist and it plays, shuffled, instead of the built-in tunes. It stops for
 rounds with sound of their own and for the jukebox. It is remembered in that
 browser, which needs Spotify connected (Premium).
 
+Playlists always play shuffled, starting on any song. When nobody has queued a
+song, *Pause* and *Next* in the jukebox work the background music, and
+*Playlist | Musac* swaps between your playlist and Quizzmass's own tunes.
+The jukebox shows the next song, and its volume is one volume, shared by the
+telly and every phone. Opening Settings leaves the music playing.
+
 ## The jukebox
 
 In the lobby and between rounds, the telly's players card has a **Jukebox**:
@@ -910,6 +916,7 @@ public/play.html     the phone buzzer
 public/remote.html   the host's own phone: answers and buttons
 public/ttt.js        noughts and crosses boards
 public/sfx.js        the telly's ding, strike and buzz noises
+public/welcome.js    the opening logo and its sound (add ?intro to see it again)
 public/muzak.js      the background music player: reads the MIDI files and plays them
 public/music/        the background tunes, as MIDI files, and tracks.json listing them
 tools/make-music.js  writes the background tunes

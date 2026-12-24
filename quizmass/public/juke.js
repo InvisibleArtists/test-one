@@ -38,6 +38,57 @@
     return img;
   }
 
+  // Play or Pause, with its symbol.
+  function playButton(b, paused) {
+    var text = paused ? "Play" : "Pause";
+    if (b.dataset.says === text) return;
+    b.dataset.says = text;
+    b.textContent = text;
+    QMIcons.lead(b, paused ? "play" : "pause");
+  }
+  // The song about to play.
+  function nextRow(box) {
+    var art = thumb(box, ""), text = h(box, "div", "jl");
+    var line = h(text, "p", "t"), by = h(text, "p", "muted small");
+    return function (n) {
+      box.classList.toggle("hidden", !n);
+      if (!n) return;
+      cover(art, n.art);
+      line.textContent = "";
+      h(line, "span", "nx", "Next");
+      line.appendChild(document.createTextNode(" " + n.title));
+      by.textContent = n.by || "";
+    };
+  }
+  // One volume, shared by the telly and every phone. While a finger is on the
+  // slider, what the others say is ignored, so it does not jump about.
+  function volumeRow(box, change) {
+    h(box, "span", "", "Volume");
+    var s = h(box, "input"), held = 0, timer = null;
+    s.type = "range"; s.min = 0; s.max = 100; s.step = 5;
+    s.setAttribute("aria-label", "Jukebox volume");
+    s.addEventListener("input", function () {
+      held = Date.now();
+      if (!timer) timer = setTimeout(function () { timer = null; change(Number(s.value)); }, 150);
+    });
+    return function (v) { if (v != null && Date.now() - held > 900) s.value = v; };
+  }
+  // Between songs: the host's own playlist, or Quizzmass's Musac.
+  function musacSwitch(box, choose) {
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Background music");
+    var btns = [["Playlist", false], ["Musac", true]].map(function (o) {
+      var b = h(box, "button", "", o[0]);
+      b.type = "button";
+      b.addEventListener("click", function () { choose(o[1]); });
+      return b;
+    });
+    return function (j) {
+      box.classList.toggle("hidden", !j.list);
+      btns.forEach(function (b, i) { b.setAttribute("aria-pressed", String(j.musac === !!i)); });
+    };
+  }
+
   function panel(box, who) {
     box.classList.add("juke");
     box.textContent = "";
@@ -51,8 +102,11 @@
     var by = h(nowText, "p", "muted small", "");
     var btns = h(now, "div", "jukebtns");
     var pause = h(btns, "button", "btn", "Pause");
-    var skip = h(btns, "button", "btn", "Skip");
+    var skip = h(btns, "button", "btn", "Next");
     pause.type = skip.type = "button";
+    var after = nextRow(h(body, "div", "jukeafter"));
+    var loud = volumeRow(h(body, "label", "jukevol"), function (v) { send({ op: "volume", v: v }); });
+    var pick = musacSwitch(h(body, "div", "jukepick"), function (on) { send({ op: "musac", on: on }); });
     var form = h(body, "form", "jukeform");
     var input = h(form, "input");
     input.type = "text"; input.maxLength = 300; input.autocomplete = "off"; input.enterKeyHint = "search";
@@ -146,11 +200,14 @@
         if (!j) return;
         var it = j.now;
         drawSummary();
-        cover(nowArt, it ? it.art : "");
-        title.textContent = it ? titleOf(it) : "Nothing playing";
-        by.textContent = it ? byOf(it) : "Add a song and it plays on the telly, stopping for rounds with music of their own.";
-        pause.textContent = j.paused ? "Play" : "Pause";
-        pause.disabled = skip.disabled = !it;
+        cover(nowArt, it ? it.art : j.back.art);
+        title.textContent = it ? titleOf(it) : j.back.title + (j.paused ? " (paused)" : "");
+        by.textContent = it ? byOf(it) : (j.back.by ? j.back.by + " · " : "") + "background music. Add a song and it plays next.";
+        pick(j);
+        after(j.next);
+        loud(j.volume);
+        playButton(pause, j.paused);
+        QMIcons.lead(skip, "skip");
         input.placeholder = j.spotify ? "Search Spotify, or paste a YouTube link" : "Paste a YouTube link or playlist";
         if (j.note && j.note !== noted) say(j.note, true);
         noted = j.note || "";
@@ -174,5 +231,5 @@
     };
   }
 
-  window.QMJuke = { panel: panel, cover: cover, thumb: thumb, titleOf: titleOf, byOf: byOf };
+  window.QMJuke = { musacSwitch: musacSwitch, playButton: playButton, nextRow: nextRow, volumeRow: volumeRow, panel: panel, cover: cover, thumb: thumb, titleOf: titleOf, byOf: byOf };
 }());

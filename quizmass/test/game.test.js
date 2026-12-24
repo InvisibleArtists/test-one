@@ -4459,8 +4459,36 @@ function fetchBytes(urlPath, who) {
     await act(iTok, { op: 'skip' });
     await wait(40);
     check('skipping the last song leaves nothing playing', () => assert.strictEqual(telly.latest().juke.now, null));
-    const nothing = await act(iTok, { op: 'skip' });
-    check('there is nothing to skip then', () => assert.strictEqual(nothing.status, 409));
+    const skips = telly.latest().music.skip;
+    await act(iTok, { op: 'skip' });
+    await wait(40);
+    check('with nothing queued, skip moves the background music on', () => assert.strictEqual(telly.latest().music.skip, skips + 1));
+    await act(iTok, { op: 'pause', on: true });
+    await wait(40);
+    check('and pause stops it', () => { assert.strictEqual(telly.latest().music.on, false); assert.strictEqual(sp.latest().juke.paused, true); });
+    await act(iTok, { op: 'pause', on: false });
+    const cheeky = await act(iTok, { op: 'bg', title: 'Mine' });
+    await act(hTok, { op: 'bg', title: 'Family Christmas', art: 'https://evil.example/x.png' });
+    await wait(40);
+    check('only the telly says what its playlist is, and phones see it', () => {
+      assert.strictEqual(cheeky.status, 409);
+      const j = sp.latest().juke;
+      assert.deepStrictEqual([j.back.title, j.back.art, j.list, j.paused], ['Family Christmas', '', true, false]);
+    });
+    await act(iTok, { op: 'musac', on: true });
+    await wait(40);
+    check('the jukebox switches to Musac', () => assert.ok(sp.latest().juke.musac && sp.latest().juke.back.title === 'Musac'));
+    await act(iTok, { op: 'musac', on: false });
+    await act(iTok, { op: 'volume', v: 130 });
+    const daft = await act(iTok, { op: 'volume', v: 'loud' });
+    await act(hTok, { op: 'bg', title: 'Family Christmas', next: { title: 'Driving Home for Christmas', by: 'Chris Rea' } });
+    await wait(40);
+    check('one volume for everyone, and the next song is shown', () => {
+      assert.strictEqual(daft.status, 409);
+      const j = sp.latest().juke;
+      assert.strictEqual(j.volume, 100);
+      assert.deepStrictEqual(j.next, { title: 'Driving Home for Christmas', by: 'Chris Rea', art: '' });
+    });
 
     // YouTube links are looked up first. YouTube is stood in for here.
     const notALink = await act(sTok, { op: 'link', text: 'https://example.com/watch?v=dQw4w9WgXcQ' });
@@ -4487,11 +4515,11 @@ function fetchBytes(urlPath, who) {
     });
     check('a YouTube playlist queues every clip in it', () => {
       assert.strictEqual(many.body.added, 2);
-      assert.deepStrictEqual(telly.latest().juke.queue.map((q) => q.ref), ['CCCCCCCCCC1', 'CCCCCCCCCC2']);
+      assert.deepStrictEqual(telly.latest().juke.queue.map((q) => q.ref).sort(), ['CCCCCCCCCC1', 'CCCCCCCCCC2']);
     });
     await act(hTok, { op: 'remove', id: telly.latest().juke.queue[0].id });
     await wait(40);
-    check('the host can take anything off', () => assert.deepStrictEqual(telly.latest().juke.queue.map((q) => q.ref), ['CCCCCCCCCC2']));
+    check('the host can take anything off', () => assert.strictEqual(telly.latest().juke.queue.length, 1));
 
     // In a round the phones have other things to do; the queue is kept.
     await post('/api/action', { pin, token: hTok, action: 'startRound', round: 0 });
