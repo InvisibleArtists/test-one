@@ -200,6 +200,10 @@ the same buttons as a fallback, but not the answers.
   turns. Each turn goes to the next person on that team, who taps a square on
   their phone (anyone on the team may take it). After fifteen seconds a good
   square is placed for them, and the host can place it sooner.
+- **Join in or change sides any time.** The telly shows the QR code and PIN
+  beside the board. The host clicks a name, on the telly or the remote, to move
+  that person to the other side, and *Someone else's turn* passes the go to a
+  teammate.
 - **Three marks each.** A fourth mark removes that team's oldest, shown
   faded, so the board never fills and the game runs until someone has three
   in a row.

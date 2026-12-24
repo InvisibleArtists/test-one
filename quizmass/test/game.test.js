@@ -3386,6 +3386,33 @@ function fetchBytes(urlPath, who) {
       assert.ok(won.rounds.every((r) => !r.played), 'it is not one of the game’s rounds');
       assert.ok(won.players.every((p) => p.score === 0), 'no quiz points');
     });
+    // The host moves people about: whoever is choosing changes sides, a teammate has the go.
+    app.GRID.pickMs = usualPick;
+    await act(hTok, { action: 'warmup' });
+    await until(() => telly.latest().grid && telly.latest().grid.pick);
+    const upNow = telly.latest(), chooser = upNow.players.find((p) => p.name === upNow.grid.pick.name);
+    const mate = upNow.players.find((p) => p.id !== chooser.id);
+    await act(hTok, { action: 'team', id: mate.id });
+    await wait(40);
+    const together = telly.latest().grid;
+    const passed = await act(hTok, { action: 'gridPass' });
+    await wait(40);
+    const afterPass = telly.latest().grid.pick;
+    const byPlayer = await act(sSeat, { action: 'gridPass' });
+    await act(hTok, { action: 'team', id: telly.latest().players.find((p) => p.name === afterPass.name).id });
+    await wait(40);
+    const afterMove = telly.latest().grid;
+    check('the host can swap sides and pass the turn during noughts and crosses', () => {
+      assert.strictEqual(together[together.pick.side].players.length, 2);
+      assert.strictEqual(passed.status, 200);
+      assert.notStrictEqual(afterPass.name, together.pick.name, 'a teammate has the go');
+      assert.strictEqual(afterPass.side, together.pick.side);
+      assert.notStrictEqual(byPlayer.status, 200, 'only the host');
+      assert.strictEqual(afterMove.pick.side, afterPass.side);
+      assert.notStrictEqual(afterMove.pick.name, afterPass.name, 'someone who has changed sides is no longer choosing');
+    });
+    await act(hTok, { action: 'menu' });
+    app.GRID.pickMs = 120;
     // Nobody does anything: the timer plays for them.
     await act(hTok, { action: 'warmup' });
     await until(() => telly.latest().stage === 'grid' && telly.latest().grid.pick);

@@ -272,6 +272,7 @@
       var g = state.grid;
       main.appendChild(gridPanel(g.pick ? g.pick.team + "’s turn: " + g.pick.name : (g.turn ? g.turn.team + " next" : "")));
       if (g.pick) main.appendChild(doing({ action: "next", place: true }, "btn-primary big", "Place it for them"));
+      if (g.pick && g[g.pick.side].players.length > 1) main.appendChild(doing({ action: "gridPass" }, "btn big", "Someone else’s turn"));
       main.appendChild(doing({ action: "menu" }, "btn big", "Back to the rounds"));
     } else if (state.grid && state.stage === "roundend") {
       stopWorth();
@@ -302,7 +303,12 @@
     QMTtt.draw(board, g, null);
     board.style.width = "min(100%, 200px)";
     box.appendChild(board);
-    box.appendChild(node("p", "muted small", "Noughts: " + g.o.name + " (" + (g.o.players.join(", ") || "nobody yet") + "). Crosses: " + g.x.name + " (" + (g.x.players.join(", ") || "nobody yet") + ")."));
+    ["o", "x"].forEach(function (side) {
+      box.appendChild(node("p", "muted small", (side === "o" ? "Noughts: " : "Crosses: ") + g[side].name + (g[side].players.length ? "" : ", nobody yet")));
+      var names = box.appendChild(node("div", "grid2"));
+      g[side].people.forEach(function (p) { names.appendChild(doing({ action: "team", id: p.id }, "", p.name)); });
+    });
+    if (state.players.length) box.appendChild(node("p", "muted small", "Tap a name to move that person to the other side."));
     return box;
   }
   function nextLabel(word) {

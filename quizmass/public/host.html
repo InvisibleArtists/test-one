@@ -416,7 +416,14 @@
   .warmrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
   .warmrow .btn { min-height: 48px; }
   #view-grid { align-items: center; justify-content: center; text-align: center; }
-  #view-grid .ttt { width: min(38vh, 400px); }
+  #view-grid .ttt { width: min(37vh, 400px); }
+  .gridplay { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 4vw, 56px); flex-wrap: wrap; }
+  .gridjoin { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .gridpin { font-family: var(--font-display); font-size: clamp(1.8rem, 3.4vw, 2.8rem); line-height: 1; }
+  .gswaps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .gswaps button { min-height: 36px; padding: 4px 14px; font-size: .95rem; }
+  #view-grid { gap: 10px !important; justify-content: flex-start; }
+  #view-grid .gsay { min-height: 0; padding: 8px 20px; }
   .gridwon { font-family: var(--font-display); font-size: clamp(2.4rem, 7vw, 4.6rem); line-height: 1.05; color: var(--bulb); text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); }
   @media (max-width: 760px) { .qwrap { flex-direction: column; } .gridside { width: 100%; } .gridside .ttt { width: min(100%, 300px); } }
   /* ---- the party rounds ---- */
@@ -1094,12 +1101,19 @@
     <p class="eyebrow">Noughts and crosses</p>
     <p class="gridwon" id="grid-won">&nbsp;</p>
     <div class="gteams" id="grid-live-teams" style="width:min(92vw,640px)"></div>
-    <div id="grid-final"></div>
+    <div class="gridplay">
+      <div id="grid-final"></div>
+      <div class="gridjoin">
+        <img class="joinqr" id="grid-qr" alt="Scan this to join the game">
+        <p class="tnum gridpin" id="grid-pin"></p>
+      </div>
+    </div>
     <p class="gsay pick" id="grid-live-say" aria-live="polite" style="font-size:clamp(1.3rem,2.6vw,2rem)"></p>
     <div class="nextbar hidden" id="grid-live-bar" aria-hidden="true" style="width:min(92vw,640px)"><i></i></div>
-    <p class="muted" id="grid-tally" style="font-weight:700"></p>
+    <p class="muted small"><b id="grid-tally"></b><span id="grid-swap"> Host: click a name to move that person to the other side.</span></p>
     <div class="row">
       <button class="btn btn-primary" id="btn-grid-again" type="button">Play again</button>
+      <button class="btn" id="btn-grid-pass" type="button">Someone else’s turn</button>
       <button class="btn" id="btn-grid-back" type="button">Back to the rounds</button>
     </div>
   </section>
@@ -1705,14 +1719,22 @@
   function QM_possessive(name) { return name + (/s$/i.test(name) ? "’" : "’s"); }
 
   /* ---------- the noughts and crosses quiz: Holly against Ivy ---------- */
-  function drawGridTeams(box, g) {
+  function drawGridTeams(box, g, swaps) {
     box.textContent = "";
     ["o", "x"].forEach(function (side) {
       var team = add(box, "div", "gteam " + side + (g.pick && g.pick.side === side ? " turn" : ""), "");
       var head = add(team, "b", "", "");
       head.appendChild(QMTtt.mark(side));
       add(head, "span", "", g[side].name + (g[side].wins ? " · " + g[side].wins : "")).style.cssText = "display:inline;font-size:inherit;color:inherit";
-      add(team, "span", "", g[side].players.length ? g[side].players.join(", ") : "Nobody yet");
+      if (!swaps || !g[side].players.length) { add(team, "span", "", g[side].players.length ? g[side].players.join(", ") : "Nobody yet"); return; }
+      // The host taps a name to move that person to the other side.
+      var names = add(team, "div", "gswaps", "");
+      g[side].people.forEach(function (p) {
+        var b = add(names, "button", "btn-ghost small", p.name);
+        b.type = "button";
+        b.title = "Move " + p.name + " to the other side";
+        b.addEventListener("click", function () { act({ action: "team", id: p.id }); });
+      });
     });
   }
   function drawGridSide(revealed) {
@@ -1738,7 +1760,14 @@
     // Live: the teams take turns, no questions. Won: who won, and go again.
     el("grid-won").textContent = live ? "" : g.winnerName + " win!";
     el("grid-won").classList.toggle("hidden", live);
-    drawGridTeams(el("grid-live-teams"), g);
+    drawGridTeams(el("grid-live-teams"), g, true);
+    if (el("grid-qr").dataset.pin !== state.pin) {
+      el("grid-qr").dataset.pin = state.pin;
+      el("grid-qr").src = "/api/game/" + state.pin + "/qr";
+    }
+    el("grid-pin").textContent = state.pin;
+    el("grid-swap").classList.toggle("hidden", !state.players.length);
+    el("btn-grid-pass").classList.toggle("hidden", !live || !g.turn || g[g.turn.side].players.length < 2);
     var board = el("grid-final");
     board.className = "";
     QMTtt.draw(board, g, null);
@@ -1746,7 +1775,7 @@
     el("grid-live-say").classList.toggle("hidden", !live);
     QMNext.paint(el("grid-live-bar"), live && g.pick ? { in: g.pick.in, ms: g.pick.ms } : null);
     el("btn-grid-again").classList.toggle("hidden", live);
-    el("grid-tally").textContent = "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins;
+    el("grid-tally").textContent = "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins + ".";
   }
 
   function renderLobby() {
@@ -3974,6 +4003,7 @@
   el("btn-scores-next").addEventListener("click", function () { act({ action: "menu" }); });
   el("btn-warmup").addEventListener("click", function () { act({ action: "warmup" }); });
   el("btn-grid-again").addEventListener("click", function () { act({ action: "warmup" }); });
+  el("btn-grid-pass").addEventListener("click", function () { act({ action: "gridPass" }); });
   el("btn-grid-back").addEventListener("click", function () { act({ action: "menu" }); });
 
   function pianoTune() {

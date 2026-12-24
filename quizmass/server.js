@@ -2861,12 +2861,14 @@ function startGrid(game) {
   broadcast(game);
 }
 // The team whose turn it is: the next person on it has a few seconds to choose.
-function gridTurn(game) {
+// `not` is somebody it should not land on, when the host passes the turn on.
+function gridTurn(game, not) {
   clearTimer(game);
   const warm = game.warm;
   if (!warm || warm.winner || game.stage !== 'grid') return;
   const team = warm.turn;
   const members = [...game.players].filter(([, p]) => (p.team === 'b' ? 'b' : 'a') === team);
+  if (not && members.length > 1 && members[warm.next[team] % members.length][0] === not) warm.next[team] += 1;
   const turn = members.length ? members[warm.next[team] % members.length] : null;
   warm.next[team] += 1;
   const token = turn ? turn[0] : null;
@@ -2944,6 +2946,12 @@ function gridView(game, playerToken) {
     winner: warm.winner ? GRID_SIDE[warm.winner] : null, winnerName: warm.winner ? TEAM_NAMES[warm.winner] : null,
     o: side('a'), x: side('b'), pick: null
   };
+  // The host moves people from side to side, so the host's screens get ids.
+  if (!playerToken) {
+    for (const team of ['a', 'b']) {
+      view[GRID_SIDE[team]].people = [...game.players.values()].filter((p) => (p.team === 'b' ? 'b' : 'a') === team).map((p) => ({ id: p.id, name: p.name }));
+    }
+  }
   if (game.stage === 'grid') view.turn = { side: GRID_SIDE[warm.turn], team: TEAM_NAMES[warm.turn] };
   if (warm.pick && game.stage === 'grid') {
     const viewer = playerToken ? game.players.get(playerToken) : null;
@@ -3683,14 +3691,23 @@ function hostAction(game, body) {
       const player = [...game.players.values()].find((p) => p.id === body.id);
       if (!player) return { error: 'No such player.' };
       player.team = player.team === 'a' ? 'b' : 'a';
+      // Moved while it was their go at noughts and crosses: a teammate has it.
+      if (game.stage === 'grid' && game.warm.pick && (game.players.get(game.warm.pick.token) || {}).id === player.id) gridTurn(game);
       broadcast(game);
       return { ok: true };
     }
+    // Noughts and crosses: somebody else on the same team takes this turn.
+    case 'gridPass':
+      if (game.stage !== 'grid' || !game.warm || !game.warm.pick) return { error: 'Nobody is choosing a square just now.' };
+      gridTurn(game, game.warm.pick.token);
+      broadcast(game);
+      return { ok: true };
     case 'shuffleTeams': {
       const list = [...game.players.values()];
       for (let i = list.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
       const first = crypto.randomInt(2);
       list.forEach((p, i) => { p.team = (i + first) % 2 ? 'b' : 'a'; });
+      if (game.stage === 'grid' && game.warm.pick) gridTurn(game);
       broadcast(game);
       return { ok: true };
     }
