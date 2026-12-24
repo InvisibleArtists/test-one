@@ -265,6 +265,14 @@
         main.insertBefore(hold, main.firstChild);
         QMNext.paint(bar, state.next);
       }
+    } else if (state.grid && state.stage === "grid") {
+      // Noughts and crosses on the telly: the teams take turns, no questions.
+      stopWorth();
+      el("where").textContent = state.round.name;
+      var g = state.grid;
+      main.appendChild(gridPanel(g.pick ? g.pick.team + "’s turn: " + g.pick.name : (g.turn ? g.turn.team + " next" : "")));
+      if (g.pick) main.appendChild(doing({ action: "next", place: true }, "btn-primary big", "Place it for them"));
+      main.appendChild(doing({ action: "menu" }, "btn big", "Back to the rounds"));
     } else if (state.grid && state.stage === "roundend") {
       stopWorth();
       el("where").textContent = state.round.name;
@@ -677,8 +685,8 @@
     main.appendChild(trial);
     var warm = node("div", "panel");
     warm.appendChild(node("p", "eyebrow", "While you wait"));
-    warm.appendChild(node("p", "muted small", "The Noughts and Crosses Quiz: Holly against Ivy. The first right answer takes a square, and three in a row wins. It scores no points."));
-    warm.appendChild(doing({ action: "warmup" }, "btn", "Play the Noughts and Crosses Quiz"));
+    warm.appendChild(node("p", "muted small", "Noughts and crosses on the telly: Holly against Ivy, taking turns on your phones. Three in a row wins. It scores no points."));
+    warm.appendChild(doing({ action: "warmup" }, "btn", "Play noughts and crosses"));
     main.appendChild(warm);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));

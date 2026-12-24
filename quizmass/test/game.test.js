@@ -3302,12 +3302,10 @@ function fetchBytes(urlPath, who) {
     host.close();
   }
 
-  // --- the noughts and crosses quiz, for while everyone waits ---------------
+  // --- noughts and crosses on the telly, for while everyone waits ----------
   await (async () => {
-    const usualNext = app.AUTO_NEXT.ms, usualPick = app.GRID.pickMs, usualAfter = app.GRID.afterMs;
-    app.AUTO_NEXT.ms = 150;
-    app.GRID.afterMs = 60;
-    const loggedBefore = app.askedLog().length;
+    const usualPick = app.GRID.pickMs, usualAfter = app.GRID.afterMs;
+    app.GRID.afterMs = 40;
     const g = await post('/api/host', { type: 'general' }, dan);
     const pin = g.body.pin, hTok = g.body.token;
     const rTok = (await post('/api/remote', { pin }, dan)).body.token;
@@ -3318,150 +3316,97 @@ function fetchBytes(urlPath, who) {
     const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
     await wait(80);
     const started = await act(hTok, { action: 'warmup' });
-    await until(() => telly.latest().stage === 'question');
+    await until(() => telly.latest().stage === 'grid' && telly.latest().grid.pick);
     const first = telly.latest();
-    check('the noughts and crosses quiz starts from the lobby with an empty board and a quick question', () => {
+    const sSide = sPhone.latest().grid.mine, iSide = iPhone.latest().grid.mine;
+    const seatOf = (side) => (side === sSide ? sSeat : iSeat);
+    const phoneOf = (side) => (side === sSide ? sPhone : iPhone);
+    check('noughts and crosses starts from the lobby: an empty board, no questions, one team to go', () => {
       assert.strictEqual(started.status, 200);
+      assert.strictEqual(first.stage, 'grid');
       assert.strictEqual(first.round.kind, 'grid');
-      assert.strictEqual(first.round.firstWins, true);
+      assert.strictEqual(first.question, undefined, 'no question at all');
       assert.deepStrictEqual(first.grid.cells, Array(9).fill(null));
-      assert.strictEqual(first.question.options.length, 4);
       assert.strictEqual(first.grid.o.name, 'Holly');
       assert.strictEqual(first.grid.x.name, 'Ivy');
       assert.deepStrictEqual(first.grid.o.players.concat(first.grid.x.players).sort(), ['Isla', 'Sonia']);
-      assert.notStrictEqual(sPhone.latest().grid.mine, iPhone.latest().grid.mine);
-      assert.strictEqual(sPhone.latest().question, undefined, 'the phone is still only buttons');
+      assert.notStrictEqual(sSide, iSide);
+      assert.ok(first.grid.pick.side === 'o' || first.grid.pick.side === 'x');
+      assert.strictEqual(phoneOf(first.grid.pick.side).latest().grid.pick.you, true);
+      assert.strictEqual(phoneOf(first.grid.pick.side === 'o' ? 'x' : 'o').latest().grid.pick.mayTake, false);
     });
-    const sSide = sPhone.latest().grid.mine, iSide = iPhone.latest().grid.mine;
-    // Answer right, then take a square.
-    const take = async (seat, cell) => {
-      await until(() => telly.latest().stage === 'question' && remote.latest().secret);
-      await act(seat, { action: 'answer', choice: remote.latest().secret.answer });
-      await until(() => telly.latest().stage === 'reveal' && telly.latest().grid.pick);
-      return cell == null ? null : act(seat, { action: 'grid', cell });
+    // Whoever's turn it is takes a square; the other team may not.
+    const turnSide = () => telly.latest().grid.pick && telly.latest().grid.pick.side;
+    const play = async (cell) => {
+      await until(() => telly.latest().stage === 'grid' && telly.latest().grid.pick);
+      const side = turnSide(), before = telly.latest().grid.cells.filter(Boolean).length;
+      const r = await act(seatOf(side), { action: 'grid', cell });
+      await until(() => telly.latest().stage !== 'grid' || (turnSide() && turnSide() !== side) || telly.latest().grid.winner);
+      return { side, r, before };
     };
-    await take(sSeat, null);
-    const picking = { telly: telly.latest(), sonia: sPhone.latest(), isla: iPhone.latest() };
-    const notYours = await act(iSeat, { action: 'grid', cell: 4 });
-    const took = await act(sSeat, { action: 'grid', cell: 0 });
-    const again = await act(sSeat, { action: 'grid', cell: 1 });
-    await wait(30);
-    const placed = telly.latest();
-    check('the first right answer wins a square for their team, and no quiz points', () => {
-      assert.strictEqual(picking.telly.grid.pick.name, 'Sonia');
-      assert.strictEqual(picking.telly.grid.pick.side, sSide);
-      assert.strictEqual(picking.sonia.grid.pick.you, true);
-      assert.strictEqual(picking.isla.grid.pick.you, false);
-      assert.strictEqual(picking.sonia.you.last.points, 0);
-      assert.strictEqual(picking.sonia.you.score, 0);
-      assert.strictEqual(picking.telly.next, null, 'the game waits for the square');
-      assert.strictEqual(notYours.status, 409);
-      assert.strictEqual(took.status, 200);
-      assert.strictEqual(again.status, 409, 'one square for one answer');
-      assert.strictEqual(placed.grid.cells[0], sSide);
-      assert.strictEqual(placed.grid.cells.filter(Boolean).length, 1);
+    const goer = turnSide(), other = goer === 'o' ? 'x' : 'o';
+    const wrongTeam = await act(seatOf(other), { action: 'grid', cell: 4 });
+    const m1 = await play(0);
+    const again = await act(seatOf(goer), { action: 'grid', cell: 1 });
+    check('the teams take turns, and only the team whose turn it is may take a square', () => {
+      assert.strictEqual(wrongTeam.status, 409);
+      assert.strictEqual(m1.r.status, 200);
+      assert.strictEqual(telly.latest().grid.cells[0], goer);
+      assert.strictEqual(turnSide(), other, 'then it is the other team');
+      assert.strictEqual(again.status, 409, 'one square a turn');
+      assert.ok(telly.latest().players.every((p) => p.score === 0), 'no quiz points');
     });
-    await until(() => telly.latest().stage === 'question' && telly.latest().progress.n === 2);
-    check('then the next question comes up by itself', () => assert.strictEqual(telly.latest().progress.n, 2));
-    // Nobody right: no square, and on it goes.
-    const wrong = (remote.latest().secret.answer + 1) % 4;
-    await act(sSeat, { action: 'answer', choice: wrong });
-    await act(iSeat, { action: 'answer', choice: wrong });
-    await until(() => telly.latest().stage === 'reveal');
-    const nobody = telly.latest();
-    await until(() => telly.latest().stage === 'question' && telly.latest().progress.n === 3);
-    check('when nobody is right nobody takes a square', () => {
-      assert.strictEqual(nobody.grid.pick, null);
-      assert.strictEqual(nobody.grid.cells.filter(Boolean).length, 1);
-      assert.strictEqual(telly.latest().progress.n, 3);
-    });
-    await take(iSeat, 4);
-    await take(sSeat, 1);
-    await take(sSeat, 5);
-    await until(() => telly.latest().stage === 'question');
+    // goer: 0. Fill: other 4, goer 1, other 3, goer 8 (goer has 0,1,8), other 6, goer 7 -> goer's 0 goes.
+    await play(4); await play(1); await play(3); await play(8);
     const three = telly.latest().grid;
-    await take(sSeat, 8);
-    await wait(30);
+    await play(6);
+    await play(7);
     const four = telly.latest().grid;
     check('a team only ever has three marks: a fourth takes the oldest away', () => {
-      assert.strictEqual(three.cells.filter((c) => c === sSide).length, 3);
-      assert.strictEqual(three.fading[sSide], 0, 'the one that goes next is shown fading');
-      assert.strictEqual(three.winner, null);
+      assert.strictEqual(three.cells.filter((c) => c === goer).length, 3);
+      assert.strictEqual(three.fading[goer], 0, 'the one that goes next is shown fading');
       assert.strictEqual(four.cells[0], null);
-      assert.deepStrictEqual([1, 5, 8].map((c) => four.cells[c]), [sSide, sSide, sSide]);
-      assert.strictEqual(four.cells[4], iSide);
+      assert.deepStrictEqual([1, 8, 7].map((c) => four.cells[c]), [goer, goer, goer]);
       assert.strictEqual(four.winner, null, 'so the board never fills');
     });
-    // Too slow to choose: the square is placed for you. The host can also place it.
+    // other has 4, 3, 6 and it is their turn: 5 would win (3,4,5). Too slow: it is placed for them.
     app.GRID.pickMs = 120;
-    await take(iSeat, null);
-    const before = telly.latest().grid.cells.filter((c) => c === iSide).length;
-    await until(() => telly.latest().grid.cells.filter((c) => c === iSide).length > before, 1500);
-    const autoPlaced = telly.latest().grid;
-    app.GRID.pickMs = usualPick;
-    check('a square nobody takes in time is placed for them, blocking a line if there is one to block', () => {
-      assert.strictEqual(autoPlaced.cells.filter((c) => c === iSide).length, 2);
-      assert.strictEqual(autoPlaced.cells[2], iSide, 'Sonia had 5 and 8 with 1 about to go: 2 was her winning square');
-    });
-    await take(iSeat, null);
-    const byHost = await act(hTok, { action: 'next' });
-    await wait(30);
-    check('the host can place it for them', () => {
-      assert.strictEqual(byHost.status, 200);
-      assert.strictEqual(telly.latest().grid.cells.filter((c) => c === iSide).length, 3);
-    });
-    // Three in a row ends it.
-    const free = () => telly.latest().grid.cells.map((c, i) => (c ? null : i)).filter((i) => i != null);
-    const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
-    // (The square the host placed may already have won it for Isla.)
-    let won = telly.latest().grid.winner ? telly.latest() : null;
-    for (let turn = 0; turn < 12 && !won; turn++) {
-      await until(() => telly.latest().stage === 'question' && remote.latest().secret);
-      const mine = telly.latest().grid.cells.map((c, i) => (c === sSide ? i : null)).filter((i) => i != null);
-      const fade = telly.latest().grid.fading[sSide];
-      const kept = mine.filter((c) => c !== fade || mine.length < 3);
-      const wins = free().find((cell) => lines.some((l) => l.every((c) => kept.concat(cell).includes(c))));
-      await take(sSeat, wins != null ? wins : free()[0]);
-      await wait(40);
-      if (telly.latest().grid.winner) won = telly.latest();
-    }
-    check('three in a row wins it, and it is not one of the game’s rounds', () => {
-      assert.ok(won, 'somebody won');
+    await until(() => turnSide() === other);
+    await act(hTok, { action: 'next' });   // the host places it at once, as if time ran out
+    await until(() => telly.latest().grid.winner);
+    const won = telly.latest();
+    check('a square nobody takes in time is placed for them, winning if it can; three in a row wins', () => {
       assert.strictEqual(won.stage, 'roundend');
-      const w = won.grid.winner;
-      assert.ok(w === 'o' || w === 'x');
-      assert.strictEqual(won.grid.winnerName, w === 'o' ? 'Holly' : 'Ivy');
+      assert.strictEqual(won.grid.winner, other);
+      assert.strictEqual(won.grid.winnerName, other === 'o' ? 'Holly' : 'Ivy');
       assert.strictEqual(won.grid.line.length, 3);
-      assert.ok(won.grid.line.every((c) => won.grid.cells[c] === w));
-      assert.strictEqual(won.grid[w].wins, 1);
-      assert.strictEqual(won.grid[w === 'o' ? 'x' : 'o'].wins, 0);
-      assert.ok(won.rounds.every((r) => !r.played));
+      assert.ok(won.grid.line.every((c) => won.grid.cells[c] === other));
+      assert.strictEqual(won.grid[other].wins, 1);
+      assert.strictEqual(won.grid[goer].wins, 0);
+      assert.ok(won.rounds.every((r) => !r.played), 'it is not one of the game’s rounds');
       assert.ok(won.players.every((p) => p.score === 0), 'no quiz points');
-      assert.strictEqual(app.askedLog().length, loggedBefore, 'and its questions stay out of the log');
     });
+    // Nobody does anything: the timer plays for them.
     await act(hTok, { action: 'warmup' });
-    await until(() => telly.latest().stage === 'question');
+    await until(() => telly.latest().stage === 'grid' && telly.latest().grid.pick);
     const rematch = telly.latest();
-    const midRound = await act(hTok, { action: 'warmup' });
+    await until(() => telly.latest().grid.cells.filter(Boolean).length >= 2, 2000);
+    const played = telly.latest().grid.cells.filter(Boolean).length;
+    app.GRID.pickMs = usualPick;
+    const midGame = await act(hTok, { action: 'warmup' });
     await act(hTok, { action: 'menu' });
     await wait(40);
-    check('play again starts a clean board and keeps the tally; back to the rounds puts it away', () => {
+    check('play again starts a clean board, the losers go first, the timer keeps it moving, and back to the rounds puts it away', () => {
       assert.deepStrictEqual(rematch.grid.cells, Array(9).fill(null));
       assert.strictEqual(rematch.grid.o.wins + rematch.grid.x.wins, 1);
-      assert.strictEqual(midRound.status, 409);
+      assert.strictEqual(rematch.grid.pick.side, goer, 'the team that lost goes first');
+      assert.ok(played >= 2);
+      assert.strictEqual(midGame.status, 409);
       assert.strictEqual(telly.latest().stage, 'lobby');
       assert.strictEqual(telly.latest().grid, undefined);
       assert.strictEqual(telly.latest().round, undefined);
     });
-    check('there are plenty of warm-up questions, each with one right answer and three wrong', () => {
-      assert.ok(app.GRID_BANK.length >= 50);
-      for (const item of app.GRID_BANK) {
-        assert.ok(item.q && item.right && item.wrong.length === 3, item.q);
-        assert.strictEqual(new Set([item.right].concat(item.wrong)).size, 4, item.q);
-      }
-      assert.strictEqual(new Set(app.GRID_BANK.map((x) => x.q)).size, app.GRID_BANK.length);
-    });
-    app.AUTO_NEXT.ms = usualNext; app.GRID.afterMs = usualAfter;
+    app.GRID.afterMs = usualAfter;
     [telly, remote, sPhone, iPhone].forEach((x) => x.close());
   })();
 

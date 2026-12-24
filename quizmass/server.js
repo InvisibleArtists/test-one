@@ -2826,38 +2826,54 @@ function pretendThink(game) {
 }
 
 /* ------------------------------------------------------------------ *
- *  The noughts and crosses quiz, for while everyone waits.
+ *  Noughts and crosses on the telly, for while everyone waits.
  *
- *  Holly are noughts and Ivy are crosses. A quick question goes up; the
- *  first right answer takes a square for their team. A team only ever
- *  has three marks: a fourth removes its oldest, so the board never
- *  fills and the game runs until someone has three in a row. It scores
- *  no quiz points and is not one of the game's rounds.
+ *  Holly are noughts and Ivy are crosses. No questions: the two teams
+ *  take turns, and each turn goes to the next person on that team, who
+ *  taps a square on their phone. A team only ever has three marks: a
+ *  fourth removes its oldest, so the board never fills and the game runs
+ *  until someone has three in a row. It scores no quiz points and is not
+ *  one of the game's rounds.
  * ------------------------------------------------------------------ */
 
-const GRID_BANK = require('./data/grid.js').questions;
-const GRID = { pickMs: 12000, pretendMs: 1500, afterMs: 2500 };
+const GRID = { pickMs: 15000, pretendMs: 1500, afterMs: 900 };
 const GRID_SIDE = { a: 'o', b: 'x' };
 
-function gridQuestions() {
-  return shuffled(GRID_BANK).map((item) => {
-    const options = shuffled([item.right].concat(item.wrong));
-    return { q: item.q, a: options, c: options.indexOf(item.right) };
-  });
-}
 function startGrid(game) {
   clearTimer(game);
   game.roundIndex = null;
+  // Whoever lost the last board goes first; the very first board, at random.
+  const last = game.gridLast;
   game.warm = {
     round: {
-      id: 'noughts-and-crosses', name: 'Noughts and Crosses Quiz', kind: 'grid', topic: 'mixed',
-      blurb: 'First right answer takes a square. Three in a row wins.', questions: gridQuestions()
+      id: 'noughts-and-crosses', name: 'Noughts and Crosses', kind: 'grid', topic: 'mixed',
+      blurb: 'Holly against Ivy. Take turns. Three in a row wins.', questions: []
     },
-    marks: { a: [], b: [] }, winner: null, line: null, pick: null, last: null, count: 0
+    marks: { a: [], b: [] }, winner: null, line: null, pick: null, last: null, count: 0,
+    turn: last ? (last === 'a' ? 'b' : 'a') : (crypto.randomInt(2) ? 'a' : 'b'),
+    next: (game.warm && game.warm.next) || { a: 0, b: 0 }
   };
   game.questionIndex = 0;
+  game.waiting = false;
   game.ttt.boards = game.ttt.boards.filter((b) => !b.winner);
-  getReady(game);
+  game.stage = 'grid';
+  gridTurn(game);
+  broadcast(game);
+}
+// The team whose turn it is: the next person on it has a few seconds to choose.
+function gridTurn(game) {
+  clearTimer(game);
+  const warm = game.warm;
+  if (!warm || warm.winner || game.stage !== 'grid') return;
+  const team = warm.turn;
+  const members = [...game.players].filter(([, p]) => (p.team === 'b' ? 'b' : 'a') === team);
+  const turn = members.length ? members[warm.next[team] % members.length] : null;
+  warm.next[team] += 1;
+  const token = turn ? turn[0] : null;
+  const ms = turn && turn[1].pretend ? GRID.pretendMs : GRID.pickMs;
+  warm.pick = { token, team, until: Date.now() + ms, ms };
+  game.timer = setTimeout(() => { game.timer = null; gridPlace(game, null); }, ms);
+  if (game.timer.unref) game.timer.unref();
 }
 function gridCells(warm) {
   const cells = Array(9).fill(null);
@@ -2888,7 +2904,7 @@ function gridBest(warm, team) {
 }
 function gridPlace(game, cell) {
   const warm = game.warm;
-  if (!warm || !warm.pick || game.stage !== 'reveal') return { error: 'There is no square to take.' };
+  if (!warm || !warm.pick || game.stage !== 'grid') return { error: 'There is no square to take.' };
   const team = warm.pick.team;
   if (cell == null) cell = gridBest(warm, team);
   if (!Number.isInteger(cell) || cell < 0 || cell > 8) return { error: 'That is not a square.' };
@@ -2900,13 +2916,18 @@ function gridPlace(game, cell) {
   warm.pick = null;
   warm.last = cell;
   const line = TTT_LINES.find((l) => l.every((c) => marks.includes(c)));
+  warm.count += 1;
   if (line) {
     warm.winner = team;
     warm.line = line;
     game.gridWins[team] += 1;
+    game.gridLast = team;
     game.stage = 'roundend';
   } else {
-    autoNext(game, GRID.afterMs);
+    // A breath to see the mark land, then the other team's turn.
+    warm.turn = team === 'a' ? 'b' : 'a';
+    game.timer = setTimeout(() => { game.timer = null; gridTurn(game); broadcast(game); }, GRID.afterMs);
+    if (game.timer.unref) game.timer.unref();
   }
   broadcast(game);
   return { ok: true };
@@ -2923,10 +2944,14 @@ function gridView(game, playerToken) {
     winner: warm.winner ? GRID_SIDE[warm.winner] : null, winnerName: warm.winner ? TEAM_NAMES[warm.winner] : null,
     o: side('a'), x: side('b'), pick: null
   };
-  if (warm.pick && game.stage === 'reveal') {
+  if (game.stage === 'grid') view.turn = { side: GRID_SIDE[warm.turn], team: TEAM_NAMES[warm.turn] };
+  if (warm.pick && game.stage === 'grid') {
+    const viewer = playerToken ? game.players.get(playerToken) : null;
     view.pick = {
-      name: nameOf(game, warm.pick.token) || 'Someone', side: GRID_SIDE[warm.pick.team], team: TEAM_NAMES[warm.pick.team],
-      in: Math.max(0, warm.pick.until - Date.now()), ms: warm.pick.ms, you: warm.pick.token === playerToken
+      name: nameOf(game, warm.pick.token) || TEAM_NAMES[warm.pick.team],
+      // Anyone on the team may take it: the named one is a nudge, not a rule.
+      mayTake: !!viewer && (viewer.team === 'b' ? 'b' : 'a') === warm.pick.team, side: GRID_SIDE[warm.pick.team], team: TEAM_NAMES[warm.pick.team],
+      in: Math.max(0, warm.pick.until - Date.now()), ms: warm.pick.ms, you: !!playerToken && warm.pick.token === playerToken
     };
   }
   const me = playerToken ? game.players.get(playerToken) : null;
@@ -3539,12 +3564,7 @@ function revealAnswer(game) {
 function nextQuestion(game) {
   const round = currentRound(game);
   if (!round) return;
-  if (round.kind === 'grid') {
-    // It only ends with three in a row. Out of questions: shuffle and go round again.
-    if (game.warm.winner) return;
-    game.warm.pick = null;
-    if (game.questionIndex + 1 >= round.questions.length) { round.questions = gridQuestions(); game.questionIndex = -1; }
-  }
+  if (round.kind === 'grid') return;   // noughts and crosses has no questions
   // A card game is over as soon as somebody has enough cards.
   const won = !!(round.cards && game.cg && game.cg.winners);
   if (won || game.questionIndex + 1 >= round.questions.length) {
@@ -3708,6 +3728,7 @@ function hostAction(game, body) {
       if (game.stage === 'double') doubleGo(game);
       else if (game.stage === 'ready') askQuestion(game);
       else if (game.stage === 'question') revealAnswer(game);
+      else if (game.stage === 'grid') { if (game.warm && game.warm.pick) return gridPlace(game, null); }
       else if (game.stage === 'reveal') {
         // A square nobody has taken yet is placed for them.
         if (game.warm && game.warm.pick) return gridPlace(game, null);
@@ -3793,7 +3814,8 @@ function playerAction(game, playerToken, body) {
   if (body.action === 'ttt') return tttAction(game, playerToken, body);
   if (body.action === 'grid') {
     const warm = game.warm;
-    if (!warm || !warm.pick || warm.pick.token !== playerToken) return { error: 'It is not your square to take.' };
+    const me = game.players.get(playerToken);
+    if (!warm || !warm.pick || !me || (me.team === 'b' ? 'b' : 'a') !== warm.pick.team) return { error: 'It is not your team’s turn.' };
     return gridPlace(game, Number(body.cell));
   }
   if (body.action === 'double') return playerDouble(game, playerToken, body);
@@ -4770,4 +4792,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, GRID_BANK, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

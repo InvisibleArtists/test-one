@@ -416,7 +416,7 @@
   .warmrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
   .warmrow .btn { min-height: 48px; }
   #view-grid { align-items: center; justify-content: center; text-align: center; }
-  #view-grid .ttt { width: min(46vh, 440px); }
+  #view-grid .ttt { width: min(38vh, 400px); }
   .gridwon { font-family: var(--font-display); font-size: clamp(2.4rem, 7vw, 4.6rem); line-height: 1.05; color: var(--bulb); text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp); }
   @media (max-width: 760px) { .qwrap { flex-direction: column; } .gridside { width: 100%; } .gridside .ttt { width: min(100%, 300px); } }
   /* ---- the party rounds ---- */
@@ -982,8 +982,8 @@
       <button class="btn btn-primary" id="btn-tom-start" type="button">Everyone’s in: start</button>
     </div>
     <div class="warmrow">
-      <button class="btn" id="btn-warmup" type="button">Play the Noughts and Crosses Quiz while you wait</button>
-      <span class="muted small">Holly against Ivy. The first right answer takes a square, and three in a row wins. It scores no points.</span>
+      <button class="btn" id="btn-warmup" type="button">Play noughts and crosses while you wait</button>
+      <span class="muted small">Holly against Ivy, taking turns on your phones. Three in a row wins. It scores no points.</span>
     </div>
     <p class="lobbytip"><span class="eyebrow"><span data-icon="bulb"></span> Tip</span><span data-tips="telly"></span></p>
     <div>
@@ -1090,9 +1090,12 @@
 
   <!-- ============ THE NOUGHTS AND CROSSES QUIZ IS WON ============ -->
   <section id="view-grid" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
-    <p class="eyebrow">Noughts and Crosses Quiz</p>
+    <p class="eyebrow">Noughts and crosses</p>
     <p class="gridwon" id="grid-won">&nbsp;</p>
+    <div class="gteams" id="grid-live-teams" style="width:min(92vw,640px)"></div>
     <div id="grid-final"></div>
+    <p class="gsay pick" id="grid-live-say" aria-live="polite" style="font-size:clamp(1.3rem,2.6vw,2rem)"></p>
+    <div class="nextbar hidden" id="grid-live-bar" aria-hidden="true" style="width:min(92vw,640px)"><i></i></div>
     <p class="muted" id="grid-tally" style="font-weight:700"></p>
     <div class="row">
       <button class="btn btn-primary" id="btn-grid-again" type="button">Play again</button>
@@ -1315,7 +1318,8 @@
     el("hdr-pin").textContent = state.pin;
     el("hdr-players").textContent = state.playerCount;
     el("btn-menu").classList.toggle("hidden", state.stage === "lobby");
-    el("btn-home").classList.toggle("hidden", state.stage !== "lobby");
+    // Home is there whenever nothing is mid-question: the lobby, between rounds, the final scores.
+    el("btn-home").classList.toggle("hidden", ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) >= 0);
     el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
 
     var before = heard;
@@ -1328,7 +1332,7 @@
     else if (state.stage === "ready") renderReady();
     else if (state.stage === "double") renderDouble();
     else if (state.stage !== "question" && state.stage !== "reveal") {
-      if (state.grid && state.stage === "roundend") renderGridEnd(); else renderScores();
+      if (state.grid && (state.stage === "roundend" || state.stage === "grid")) renderGridEnd(); else renderScores();
     }
     else if (state.round.kind === "survey") renderSurvey();
     else renderPlay();
@@ -1696,11 +1700,18 @@
     show("grid");
     stopClock();
     lastQuestionKey = "";
-    var g = state.grid;
-    el("grid-won").textContent = g.winnerName + " win!";
+    var g = state.grid, live = state.stage === "grid";
+    // Live: the teams take turns, no questions. Won: who won, and go again.
+    el("grid-won").textContent = live ? "" : g.winnerName + " win!";
+    el("grid-won").classList.toggle("hidden", live);
+    drawGridTeams(el("grid-live-teams"), g);
     var board = el("grid-final");
     board.className = "";
     QMTtt.draw(board, g, null);
+    el("grid-live-say").textContent = !live ? "" : g.pick ? g.pick.name + ", take a square for " + g.pick.team + "!" : g.turn ? g.turn.team + " next…" : "";
+    el("grid-live-say").classList.toggle("hidden", !live);
+    QMNext.paint(el("grid-live-bar"), live && g.pick ? { in: g.pick.in, ms: g.pick.ms } : null);
+    el("btn-grid-again").classList.toggle("hidden", live);
     el("grid-tally").textContent = "Boards won tonight: " + g.o.name + " " + g.o.wins + " · " + g.x.name + " " + g.x.wins;
   }
 

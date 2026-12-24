@@ -338,6 +338,7 @@
     else if (state.stage === "double") renderDouble();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
     else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else if (state.grid) renderGridResult(); else renderReveal(); }
+    else if (state.grid && state.stage === "grid") renderGridTurn();
     else if (state.grid && state.stage === "roundend") renderGridEnd();
     else renderBreak();
     // Points lost to a wrong answer, and points doubled, are said in so many words.
@@ -1074,6 +1075,22 @@
     }
     s.appendChild(node("p", "sub", gridSide()));
     el("foot").textContent = state.round.name;
+  }
+  // Plain noughts and crosses: the teams take turns, no questions.
+  function renderGridTurn() {
+    var s = clearStage(), g = state.grid, pick = g.pick;
+    if (pick && pick.mayTake) {
+      s.appendChild(node("p", "headline", pick.you ? "Your turn!" : "Your team’s turn"));
+      s.appendChild(node("p", "sub", (pick.you ? "Tap a square for " : pick.name + " is choosing, or tap one for ") + pick.team + ". A faded mark is the one you lose next."));
+      gridBoard(s, function (cell) { send({ action: "grid", cell: cell }); });
+      QMNext.paint(s.appendChild(QMNext.make()), { in: pick.in, ms: pick.ms });
+    } else {
+      s.appendChild(node("p", "headline", pick ? pick.team + "’s turn" : "Noughts and crosses"));
+      s.appendChild(node("p", "sub", pick ? pick.name + " is choosing a square." : ""));
+      gridBoard(s, null);
+    }
+    s.appendChild(node("p", "sub", gridSide()));
+    el("foot").textContent = "Three in a row wins";
   }
   function renderGridEnd() {
     var s = clearStage(), g = state.grid;

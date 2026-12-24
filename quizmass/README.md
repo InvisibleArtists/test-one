@@ -192,20 +192,19 @@ the answer so you can judge what was shouted, and it has the buttons for who
 buzzed, right, wrong, each answer on the board and the strikes. The telly has
 the same buttons as a fallback, but not the answers.
 
-## The Noughts and Crosses Quiz, for while you wait
+## Noughts and crosses on the telly, for while you wait
 
 - **Start it from the lobby**, on the telly or the host remote, while people
   are still arriving. *Back to the rounds* puts it away.
-- **Holly are noughts and Ivy are crosses.** A quick question goes up, and the
-  first right answer takes a square for their team. One guess each.
-- **The winner picks the square** on their own phone, with twelve seconds to
-  do it. After that it is placed for them, and the host can place it sooner.
+- **Holly are noughts and Ivy are crosses.** No questions: the teams take
+  turns. Each turn goes to the next person on that team, who taps a square on
+  their phone (anyone on the team may take it). After fifteen seconds a good
+  square is placed for them, and the host can place it sooner.
 - **Three marks each.** A fourth mark removes that team's oldest, shown
   faded, so the board never fills and the game runs until someone has three
   in a row.
-- **It scores no points** and is not one of the game's rounds. Its sixty
-  questions are its own, so it never gives away one from a real round. Boards
-  won are counted for the evening.
+- **It scores no points** and is not one of the game's rounds. Boards won are
+  counted for the evening, and the team that lost the last board goes first.
 
 ## Nothing twice in an hour
 
