@@ -1047,6 +1047,43 @@ async function youtubeImport(list, ids) {
   return { ok: items.length > 0, items, problems: [...new Set(problems)].slice(0, 4) };
 }
 
+// Song links, for somebody with no Spotify connected. Spotify's own oEmbed
+// gives a song's title to anyone, with no key, but not who sings it.
+const SPOTIFY_TRACK = /^[A-Za-z0-9]{22}$/;
+const spotifyTitles = new Map();   // id -> title
+async function spotifyTitle(id) {
+  if (spotifyTitles.has(id)) return { title: spotifyTitles.get(id) };
+  try {
+    const r = await fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent('https://open.spotify.com/track/' + id),
+      { signal: AbortSignal.timeout(8000) });
+    if (r.status === 400 || r.status === 404) return { gone: true };
+    const title = r.ok ? clean((await r.json()).title, 120) : '';
+    if (!title) return { busy: true };
+    if (spotifyTitles.size > 2000) spotifyTitles.clear();
+    spotifyTitles.set(id, title);
+    return { title };
+  } catch (e) {
+    return { busy: true };
+  }
+}
+async function spotifySongs(ids) {
+  const items = [], problems = [];
+  let gone = 0, busy = 0;
+  // A few at a time, so as not to pester Spotify.
+  for (let i = 0; i < ids.length; i += 5) {
+    const some = ids.slice(i, i + 5);
+    (await Promise.all(some.map(spotifyTitle))).forEach((got, n) => {
+      if (got.title) items.push({ uri: 'spotify:track:' + some[n], title: got.title, artist: '' });
+      else if (got.gone) gone++;
+      else busy++;
+    });
+  }
+  const many = (n) => n + (n === 1 ? ' song' : ' songs');
+  if (gone) problems.push('Spotify does not know ' + many(gone) + ' in that list.');
+  if (busy) problems.push('Spotify did not answer for ' + many(busy) + '. Try again in a moment.');
+  return { ok: items.length > 0, items, problems };
+}
+
 /* ------------------------------------------------------------------ *
  *  Secret Santa: drawn once, among all of you
  * ------------------------------------------------------------------ */
@@ -4612,6 +4649,13 @@ async function route(req, res) {
     if (!list && !ids.length) return sendJson(res, 400, { ok: false, error: 'Paste a YouTube link first.' });
     if (list && !YOUTUBE_LIST.test(list)) return sendJson(res, 400, { ok: false, error: 'That does not look like a YouTube playlist link.' });
     return sendJson(res, 200, await youtubeImport(list, ids));
+  }
+
+  // ---- The titles behind Spotify song links ------------------------------
+  if (method === 'GET' && pathname === '/api/spotify/songs') {
+    const ids = [...new Set((url.searchParams.get('ids') || '').split(',').filter((id) => SPOTIFY_TRACK.test(id)))].slice(0, 25);
+    if (!ids.length) return sendJson(res, 400, { ok: false, error: 'Paste some Spotify song links first.' });
+    return sendJson(res, 200, await spotifySongs(ids));
   }
 
   // ---- Is this YouTube video there, and may it play on other sites? -----

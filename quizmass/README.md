@@ -718,7 +718,10 @@ without you typing a question.
     feed only lists a playlist's first fifteen videos. Each clip plays from
     0:30 to 0:50 as **sound only**: the picture stays covered until the answer
     is shown. The wrong answers are the other clips' titles.
-  - *Spotify*: links to songs, an album, or a playlist. These are read through
+  - *Spotify songs*: anyone can paste these, with nothing connected. In the
+    Spotify app on a computer, select songs in any playlist, copy, and paste.
+    Titles come from Spotify's public oEmbed, which does not name the singer.
+  - *A whole Spotify album or playlist*. These are read through
     the Spotify connection of the browser you are in, so do it on the laptop
     that is connected. Spotify only gives out the contents of playlists made
     by the connected account.

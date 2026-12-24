@@ -4272,6 +4272,32 @@ function fetchBytes(urlPath, who) {
     const oddList = await get('/api/youtube/list?list=' + encodeURIComponent('../../etc'), dan);
     check('a playlist id that is not one is refused', () => assert.strictEqual(oddList.status, 400));
 
+    // Spotify song links, with Spotify stood in for.
+    {
+      const real = global.fetch, seen = [];
+      const A = 'A'.repeat(22), B = 'B'.repeat(22), C = 'C'.repeat(22);
+      global.fetch = async (url) => {
+        seen.push(String(url));
+        if (String(url).includes(B)) return { ok: false, status: 404, json: async () => ({}) };
+        if (String(url).includes(C)) return { ok: false, status: 429, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ title: 'Last Christmas' }) };
+      };
+      const found = await get('/api/spotify/songs?ids=' + [A, A, B, C, '../x'].join(','), sonia);
+      const count = seen.length;
+      await get('/api/spotify/songs?ids=' + A, isla);
+      const none = await get('/api/spotify/songs?ids=nope', sonia);
+      const nobody = await get('/api/spotify/songs?ids=' + A);
+      global.fetch = real;
+      check('anyone signed in can look up song links, with no Spotify connected', () => {
+        assert.deepStrictEqual(found.body.items, [{ uri: 'spotify:track:' + A, title: 'Last Christmas', artist: '' }]);
+        assert.strictEqual(found.body.problems.length, 2);
+        assert.strictEqual(count, 3);
+        assert.strictEqual(seen.length, 3, 'a title is only asked for once');
+        assert.ok(seen.every((u) => u.startsWith('https://open.spotify.com/oembed?url=')));
+        assert.deepStrictEqual([none.status, nobody.status], [400, 401]);
+      });
+    }
+
     // YouTube itself is stood in for here.
     const realFetch = global.fetch;
     const asked = [];

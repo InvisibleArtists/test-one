@@ -710,8 +710,8 @@
               <button class="btn" id="make-quiz" type="button">Create a whole quiz</button>
             </div>
             <p class="eyebrow" style="margin-top:6px">Or from your own songs</p>
-            <p class="muted small">Paste YouTube or Spotify links, one on each line: clips, songs or a whole playlist. Or type songs as “Title - Artist”.</p>
-            <textarea id="make-links" rows="4" maxlength="6000" placeholder="https://www.youtube.com/playlist?list=…&#10;https://open.spotify.com/playlist/…&#10;Last Christmas - Wham!" autocomplete="off" spellcheck="false"></textarea>
+            <p class="muted small">Paste YouTube links or a YouTube playlist, or Spotify songs: in the Spotify app on a computer, select the songs, copy, and paste them here. Or type songs as “Title - Artist”. A round takes up to 20.</p>
+            <textarea id="make-links" rows="4" maxlength="20000" placeholder="https://www.youtube.com/playlist?list=…&#10;https://open.spotify.com/track/…&#10;Last Christmas - Wham!" autocomplete="off" spellcheck="false"></textarea>
             <button class="btn" id="make-songs" type="button">Make a “What song is this?” round</button>
             <p class="savestate" id="make-state" role="status"></p>
           </div>
@@ -3684,7 +3684,7 @@
   // What was pasted: YouTube clips and a playlist, Spotify links, typed songs.
   function readPasted(text) {
     var out = { list: null, ids: [], spotify: [], typed: [], odd: 0 };
-    text.split(/\n/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).forEach(function (line) {
+    text.split(/\n|\s+(?=https?:\/\/)/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).forEach(function (line) {
       var sp = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|track|album)[\/:]([A-Za-z0-9]{22})/.exec(line);
       if (sp) return out.spotify.push({ kind: sp[1], id: sp[2] });
       if (/youtu\.?be/i.test(line)) {
@@ -3734,13 +3734,16 @@
     if (!pasted.list && !pasted.ids.length && !pasted.spotify.length && !pasted.typed.length) {
       return makeSay(pasted.odd ? "Those do not look like YouTube or Spotify links." : "Paste some links first, or type songs as “Title - Artist”.", true);
     }
-    if (pasted.spotify.length && !QMSpotify.connected()) {
-      return makeSay("Spotify links can only be read on the laptop that is connected to Spotify. Do this there, or type the songs as “Title - Artist”.", true);
-    }
+    // Song links work for anyone. A playlist or an album needs Spotify connected.
+    var linked = QMSpotify.connected();
+    var direct = linked ? [] : pasted.spotify.filter(function (l) { return l.kind === "track"; }).map(function (l) { return l.id; });
+    var whole = !linked && direct.length < pasted.spotify.length;
+    var COPY = "Spotify only gives Quizzmass its songs one by one. In the Spotify app on a computer, open the playlist, click a song, select them all (Ctrl or Cmd + A), copy (Ctrl or Cmd + C), and paste here.";
+    if (whole && !direct.length && !pasted.list && !pasted.ids.length && !pasted.typed.length) return makeSay(COPY, true);
     var btn = el("make-songs");
     btn.disabled = true;
     makeSay("Looking those up…");
-    var notes = [];
+    var notes = whole ? ["The playlist or album link was left out. " + COPY] : [];
     var clips = !pasted.list && !pasted.ids.length ? Promise.resolve([])
       : fetch("/api/youtube/list?list=" + encodeURIComponent(pasted.list || "") + "&ids=" + encodeURIComponent(pasted.ids.join(",")))
           .then(function (r) { return r.json(); })
@@ -3749,7 +3752,11 @@
             if (d.error) notes.push(d.error);
             return d.items || [];
           }, function () { notes.push("Could not reach YouTube just now."); return []; });
-    var songs = pasted.spotify.slice(0, 20).reduce(function (chain, link) {
+    var songs = direct.length ? fetch("/api/spotify/songs?ids=" + direct.slice(0, 25).join(","))
+      .then(function (r) { return r.json(); })
+      .then(function (d) { (d.problems || []).forEach(function (p) { notes.push(p); }); if (d.error) notes.push(d.error); return d.items || []; },
+        function () { notes.push("Could not reach Spotify just now."); return []; })
+      : (linked ? pasted.spotify : []).slice(0, 20).reduce(function (chain, link) {
       return chain.then(function (all) {
         return QMSpotify.songs(link.kind, link.id).then(function (found) { return all.concat(found); },
           function (e) { if (notes.indexOf(e.message) < 0) notes.push(e.message); return all; });
