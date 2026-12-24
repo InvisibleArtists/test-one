@@ -162,6 +162,7 @@
     </div>
 
     <a class="tipslink" href="/tips"><span class="t"><span data-icon="bulb"></span> How to play</span><span class="d">Tips and tricks for writing, hosting and playing.</span></a>
+    <a class="tipslink" href="/host?settings"><span class="t"><span data-icon="note"></span> Settings</span><span class="d">Connect Spotify, check YouTube and test the sound. Open it on the telly.</span></a>
     <a class="tipslink hidden" href="/log" id="log-link"><span class="t"><span data-icon="hourglass"></span> Question log</span><span class="d">What has been asked, and what is resting for the hour.</span></a>
 
     <div class="foot">
@@ -493,7 +494,8 @@
       box.appendChild(node("p", "muted", "No games on right now. When somebody opens the doors, the game appears here."));
     }
     live.forEach(function (g) {
-      var mine = g.host.id === me.id;
+      // Tom hosts a phones-only game, so whoever opened it is a player in it.
+      var mine = g.host.id === me.id && !(g.tom && g.phones);
       // Your own game opens the host remote: the answers and the buttons.
       var a = node("a", "game");
       a.href = mine ? "/remote?pin=" + g.pin : "/play?pin=" + g.pin;

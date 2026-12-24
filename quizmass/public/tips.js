@@ -91,12 +91,12 @@
       ["The jukebox", "In the lobby and between rounds, tap Jukebox on your phone to queue songs for the telly. Everyone shares one queue."],
       ["Adding a song", "Search Spotify if the telly is connected to it, or paste a YouTube link or playlist. YouTube clips show their video on the telly."],
       ["Pause and skip", "Anyone can pause or skip from their phone. You can remove your own songs; the host can remove any."],
-      ["Connect once", "On the telly’s laptop, tap Host a quiz, then Connect Spotify. It stays connected in that browser."],
+      ["Connect once", "On the telly’s laptop, tap Settings on the home page or the host screen, then Connect Spotify. It stays connected in that browser."],
       ["It starts by itself", "Song clips, Name That Tune and the film songs play as soon as the question comes up. The buttons are for hearing them again."],
       ["No Spotify?", "Name That Tune falls back to the telly’s own piano. The other music rounds need Spotify."],
-      ["Test the sound", "On the set-up screen, Test the sound plays four seconds of a song through Spotify."],
+      ["Test the sound", "In Settings, Test the sound plays a few seconds from Spotify or YouTube, so you know both work."],
       ["Test one clip", "Play a single song before the family sits down."],
-      ["Background music", "The telly plays its own easy-listening tunes in the lobby and between rounds, turned down during questions."],
+      ["Background music", "The telly plays its own easy-listening tunes in the lobby and all through the rounds, turned down for questions and silent when there is a song or video to hear."],
       ["It knows when to stop", "It goes quiet by itself for song clips, tunes, lyrics and videos."],
       ["Turn it off or skip", "Use Music, Next tune and the volume slider at the top of the telly, or the music buttons on the host remote."],
       ["Free to play", "The tunes were written for Quizzmass and belong to nobody, so there is nothing to pay or sign up for."]
@@ -114,7 +114,7 @@
     { id: "help", icon: "lifebuoy", title: "If something goes wrong", lead: "Most things are fixed by opening the page again.", tips: [
       ["The site takes ages to open", "It was asleep. Give it a minute and it wakes up."],
       ["My phone is stuck", "Close the page and open quizzmass.com again. You keep your place and your score."],
-      ["The telly is silent", "Click once on the telly’s page, then play the clip again. For song clips, check Spotify is connected."],
+      ["The telly is silent", "Click once on the telly’s page, then play the clip again. If it is still quiet, open Settings and test Spotify and YouTube."],
       ["The game has vanished", "The site restarted. The host opens the doors again and everyone rejoins. Quizzes and the Secret Santa draw are safe."],
       ["The wrong person is signed in", "At the bottom of the home page, tap Sign out of this device, then sign in as yourself."]
     ] }

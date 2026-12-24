@@ -443,9 +443,10 @@ twenty minutes in all, in a shuffled order that never plays the same one
 twice running. Three are festive, with sleigh bells.
 
 - **When it plays:** full in the lobby, between rounds and on the final
-  scores; turned down while a question is up; silent for song clips, Name
-  That Tune, next lyric, video clips and beat the intro, and for a timeline
-  card that Spotify is playing. It carries on from where it stopped.
+  scores; turned down but still playing all through a round. It stops for a
+  song, a video or somebody who has buzzed. In a round of songs or videos it
+  plays between them (the answer and the count-in), never while the question
+  is up. It carries on from where it stopped.
 - **Controls:** *Music on/off*, *Next tune* and a volume slider at the top of
   the telly, and *Music* and *Next tune* on the host remote. On or off and the
   volume are remembered on that laptop for the next game.
@@ -878,6 +879,7 @@ public/santa.html    Secret Santa
 public/people.html   everyone's sign-in codes (organiser only)
 public/pair.html     signing the telly in from a phone
 public/spotify.js    Spotify sign-in and the clip player
+public/settings.js     the Settings sheet: connect Spotify, check YouTube, test the sound
 public/youtube.js    the YouTube clip player
 public/tiktok.js     the TikTok clip player
 test/game.test.js    end-to-end tests

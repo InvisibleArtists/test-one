@@ -136,6 +136,7 @@ input.pin {
 label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; color: var(--label); font-weight: 800; }
 
 .wordmark { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.logolink { display: block; text-decoration: none; color: inherit; }
 .wordmark h1 {
   font-size: clamp(2rem, 5vw, 3.2rem); line-height: .95;
   text-shadow: 3px 3px 0 var(--orange), 6px 6px 0 var(--rasp);
@@ -234,6 +235,14 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 .sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgba(30, 6, 36, .78); overflow: auto; }
 .sheetcard { display: flex; flex-direction: column; gap: 12px; width: min(100%, 420px); text-align: center; }
 .sheetcard h2 { font-size: 1.6rem; }
+.setcard { width: min(100%, 560px); margin: auto; }
+.setpart { display: flex; flex-direction: column; gap: 10px; text-align: left; border-top: 2px dashed rgba(255, 255, 255, .25); padding-top: 14px; }
+.setpart h3 { font-size: 1.25rem; }
+.setstatus { font-weight: 800; padding-left: 20px; position: relative; }
+.setstatus::before { content: ""; position: absolute; left: 0; top: .45em; width: 11px; height: 11px; border-radius: 50%; background: #b9a3bd; }
+.setstatus.good::before { background: #1ed760; box-shadow: 0 0 8px #1ed760; }
+.setstatus.bad::before { background: #ff9a3c; box-shadow: 0 0 8px #ff9a3c; }
+.setpart .vframe.setframe { width: min(100%, 260px); height: auto; aspect-ratio: 16 / 9; margin: 0; }
 .sheetqr { width: min(280px, 72vw); aspect-ratio: 1; margin: 0 auto; border-radius: 18px; background: var(--cream); padding: 8px; display: block; }
 /* A phone has no use for a code to open itself. */
 @media (max-width: 700px) and (pointer: coarse) { .phonebtn { display: none !important; } }

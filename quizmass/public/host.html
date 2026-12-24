@@ -578,7 +578,7 @@
 <body class="telly">
 <div class="app">
   <header class="topbar">
-    <div class="wordmark"><h1>Quizzmass</h1><span class="tag">Christmas Special</span></div>
+    <div class="wordmark"><a class="logolink" href="/" aria-label="Quizzmass home"><h1>Quizzmass</h1></a><span class="tag">Christmas Special</span></div>
     <div class="row" style="align-items:center;gap:18px">
       <span class="hostchip hidden" id="hdr-host"></span>
       <div class="pinbadge hidden" id="pinbadge">
@@ -592,6 +592,7 @@
       </div>
       <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
       <button class="btn-ghost small phonebtn" id="btn-phone" type="button" onclick="QM.phone(&quot;/&quot;)">On my phone</button>
+      <button class="btn-ghost small" id="btn-settings" type="button">Settings</button>
       <button class="btn-ghost small" id="btn-full" type="button">Full screen</button>
       <a class="btn-ghost small" id="btn-home" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
     </div>
@@ -1170,6 +1171,7 @@
       <div class="row">
         <button class="btn hidden" id="btn-scores-finish" type="button">Finish the game</button>
         <button class="btn hidden" id="btn-scores-again" type="button">New game, same players</button>
+        <button class="btn hidden" id="btn-scores-new" type="button">Set up a different game</button>
         <button class="btn btn-primary" id="btn-scores-next" type="button">Pick the next round</button>
       </div>
     </div>
@@ -1190,6 +1192,7 @@
 <script src="/bulbs.js"></script>
 <script src="/spotify.js"></script>
 <script src="/youtube.js"></script>
+<script src="/settings.js"></script>
 <script src="/juke.js"></script>
 <script src="/tiktok.js"></script>
 <script src="/videofile.js"></script>
@@ -1317,9 +1320,10 @@
     }
     el("hdr-pin").textContent = state.pin;
     el("hdr-players").textContent = state.playerCount;
-    el("btn-menu").classList.toggle("hidden", state.stage === "lobby");
+    el("btn-menu").classList.toggle("hidden", state.stage === "lobby" || !!state.finished);
     // Home is there whenever nothing is mid-question: the lobby, between rounds, the final scores.
     el("btn-home").classList.toggle("hidden", ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) >= 0);
+    el("btn-settings").classList.toggle("hidden", el("btn-home").classList.contains("hidden"));
     el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
 
     var before = heard;
@@ -1428,17 +1432,46 @@
   }());
 
   /* ---------- background music ---------- */
-  // Full in the lobby and between rounds, turned down while a question is up,
-  // and silent whenever the round has something of its own to listen to.
+  // Full in the lobby and between rounds, and turned down but still there all
+  // through a round. It stops for anything people have to hear: a song, a video
+  // or whoever has buzzed. A round of songs has it between the songs only, so
+  // nobody has to name one tune over another.
   var OWN_SOUND = { song: 1, tune: 1, lyric: 1, video: 1, intro: 1 };
   var musicPin = "", musicSkip = 0;
   function musicLevel(st) {
-    if (st.stage === "ready") return OWN_SOUND[st.round.kind] ? 0 : 0.4;
+    if (st.stage === "ready") return 0.6;
     if (st.stage !== "question" && st.stage !== "reveal") return 1;
+    if (clip.song || clip.tune || videoBusy) return 0;
     var q = st.question || {};
-    if (OWN_SOUND[st.round.kind] || q.tune || q.video) return 0;
-    if (q.song && QMSpotify.ready()) return 0;
-    return st.stage === "question" ? 0.4 : 0.65;
+    var own = OWN_SOUND[st.round.kind] || q.tune || q.video || (q.song && QMSpotify.ready());
+    if (st.stage === "question") return own || (st.buzz && st.buzz.buzzed) ? 0 : 0.6;
+    // The answer to a song often plays on: wait a moment to see if it does.
+    return own && Date.now() - clip.quiet < 1000 ? 0 : 0.7;
+  }
+  var clip = { song: false, tune: false, quiet: 0, stage: "", timer: null };
+  function clipChanged(which, on) {
+    if (which) clip[which] = on;
+    clip.quiet = Date.now();
+    clearTimeout(clip.timer);
+    clip.timer = setTimeout(function () { if (state) music(state); }, 1100);
+    if (state && which) music(state);
+  }
+  QMSpotify.on(function (what) {
+    if (what === "loading" || what === "playing") clipChanged("song", true);
+    if ((what === "stopped" || what === "error") && clip.song) clipChanged("song", false);
+  });
+  // Settings hushes the background music while the sound is being tested.
+  var hushed = false;
+  el("btn-settings").addEventListener("click", openSettings);
+  function openSettings() {
+    QMSettings.open({
+      back: "/host?settings",
+      busy: function () {
+        if (state && jukeSounding(state)) return "The jukebox is playing. Pause it first, then test.";
+        return state && !BREAK[state.stage] ? "A round is on. Test between rounds." : "";
+      },
+      quiet: function (on) { hushed = on; if (state) music(state); if (!on && setupInfo) drawSpotify(); }
+    });
   }
   function music(st) {
     var on = !!(st.music && st.music.on);
@@ -1448,8 +1481,9 @@
     el("musicbox").classList.toggle("off", !on);
     el("btn-music").setAttribute("aria-pressed", on ? "true" : "false");
     el("btn-music").title = on ? "Background music is on. Click to turn it off." : "Background music is off. Click to turn it on.";
+    if (st.stage !== clip.stage) { clip.stage = st.stage; if (st.stage === "reveal") clipChanged(); }
     // The jukebox has the floor whenever it is playing.
-    QMMuzak.set(on && !jukeSounding(st), musicLevel(st));
+    QMMuzak.set(on && !hushed && !jukeSounding(st), musicLevel(st));
   }
   /* ---------- the jukebox: the room's queue, played here ---------- */
   var BREAK = { lobby: 1, roundend: 1, final: 1 };
@@ -2371,6 +2405,7 @@
     el("btn-scores-next").classList.toggle("hidden", !!state.finished);
     el("btn-scores-finish").classList.toggle("hidden", final || !state.canFinish);
     el("btn-scores-again").classList.toggle("hidden", !final);
+    el("btn-scores-new").classList.toggle("hidden", !final);
     var won = state.roundWon, wonLine = el("scores-won");
     wonLine.classList.toggle("hidden", final || !won || !won.names.length);
     if (won && won.names.length) {
@@ -3988,6 +4023,7 @@
     }, 350);
   }
   Tunes.onChange(function (playing) {
+    if (playing !== clip.tune) clipChanged("tune", playing);
     el("btn-tune").classList.toggle("playing", playing);
     if (!state || !state.round || state.round.kind !== "intro") return;
     el("intro-steps").classList.toggle("playing", playing);
@@ -4010,6 +4046,11 @@
     var maker = site === "tiktok" ? QMTikTok : site === "file" ? QMFile : QMYouTube;
     tellies[site] = maker.player(el({ youtube: "vplayer", tiktok: "tplayer", file: "fplayer" }[site]), function (what, detail) {
       if (what === "shape") { fitFrame(detail); return; }
+      if (what === "loading" || what === "playing" || what === "stopped" || what === "error") {
+        videoBusy = what === "loading" || what === "playing";
+        clipChanged(null);
+        if (state) music(state);
+      }
       if (what === "loading") { videoBusy = true; videoHint("Loading…"); }
       if (what === "playing") {
         videoBusy = true;
@@ -4345,7 +4386,9 @@
     .then(function (data) { tunes = data || {}; })
     .catch(function () {});
 
-  el("btn-new-game").addEventListener("click", function () {
+  el("btn-scores-new").addEventListener("click", newGame);
+  el("btn-new-game").addEventListener("click", newGame);
+  function newGame() {
     if (state && state.playerCount && !confirm("Start a new game? Everyone will need the new PIN.")) return;
     if (source) source.close();
     try { sessionStorage.removeItem("quizmass-host"); } catch (e) {}
@@ -4353,7 +4396,15 @@
     el("pinbadge").classList.add("hidden");
     el("hdr-host").classList.add("hidden");
     showSetup();
+  }
+  // Leaving is safe (the game carries on and the home page has the way back),
+  // but a stray tap mid-question should not cost anyone an answer.
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest('a[href="/"]');
+    if (!a || !state || ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) < 0) return;
+    if (!confirm("Leave this screen? The game carries on, and you can come back to it.")) ev.preventDefault();
   });
+
 
   fetch("/api/me").then(function (r) { return r.json(); }).then(function (who) {
     if (!who.signedIn) { location.replace("/"); return; }
@@ -4369,6 +4420,11 @@
       }
       else if (session && session.pin && session.token) connect();
       else showSetup();
+      // "Settings" on the home page, and the way back from connecting Spotify.
+      if (/[?&]settings\b/.test(location.search)) {
+        try { history.replaceState(null, "", "/host"); } catch (e) {}
+        openSettings();
+      }
     });
   }).catch(function () { fail("Could not reach Quizzmass. Try again in a moment."); show("setup"); });
 }());

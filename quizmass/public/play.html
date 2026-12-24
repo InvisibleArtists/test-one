@@ -193,8 +193,8 @@
 <body class="taponly">
 <div class="app">
   <div class="bar">
-    <div class="wordmark"><h1>Quizzmass</h1></div>
-    <span class="pinchip tnum" id="my-pin">&nbsp;</span>
+    <div class="wordmark"><a class="logolink" href="/" aria-label="Quizzmass home"><h1>Quizzmass</h1></a></div>
+    <span class="row" style="align-items:center;gap:10px;flex-wrap:nowrap"><span class="pinchip tnum" id="my-pin">&nbsp;</span><a class="btn-ghost small" id="btn-home" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a></span>
   </div>
   <header class="me">
     <span class="av" id="my-initial" aria-hidden="true">&nbsp;</span>
@@ -252,6 +252,14 @@
   setName(session.name || "You");
   el("my-pin").textContent = "PIN " + session.pin;
   Bulbs.mount(el("timer"), 20);
+
+  // Leaving is safe (the game carries on and the home page has the way back),
+  // but a stray tap mid-question should not cost anyone an answer.
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest('a[href="/"]');
+    if (!a || !state || ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) < 0) return;
+    if (!confirm("Leave this screen? The game carries on, and you can come back to it.")) ev.preventDefault();
+  });
 
   /* ---------- live state ---------- */
   var source = new EventSource("/api/events?pin=" + encodeURIComponent(session.pin) + "&token=" + encodeURIComponent(session.token));
