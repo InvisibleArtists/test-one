@@ -1132,6 +1132,9 @@ const spotifyTitle = (id) => spotifyAbout('track', id);
  *  answer, and are not sent before it: a picture can give it away.
  * ------------------------------------------------------------------ */
 const PICS = require('./data/pics.js');
+// The rest: more free photos, then film posters loaded from Wikipedia.
+for (const [key, more] of Object.entries(require('./data/pics-more.js').by)) PICS.by[key] = Object.assign({}, more, PICS.by[key]);
+for (const [key, src] of Object.entries(require('./data/posters.js'))) PICS.by[key] = Object.assign({ answer: { src, credit: 'Poster or cover from Wikipedia' } }, PICS.by[key]);
 const NO_PICS = ['survey', 'likely', 'charades', 'hair', 'photo', 'reveal', 'video', 'whatnext', 'santa', 'grid'];
 const songKey = (song) => song.title + '|' + (song.artist || '');
 const plainAnswer = (text) => String(text).toLowerCase().replace(/[“”]/g, '').replace(/'/g, '’').replace(/^(the|a|an) /, '').trim();

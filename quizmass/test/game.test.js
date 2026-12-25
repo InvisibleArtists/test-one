@@ -4278,6 +4278,17 @@ function fetchBytes(urlPath, who) {
     const every = [];
     pool.topics.forEach((t) => t.genres.forEach((g) => g.questions.forEach((q) => every.push(q))));
     check('there are well over two hundred suggested questions', () => assert.ok(every.length >= 230, String(every.length)));
+    check('every ready-made picture is there, credited, and posters wait for the answer', () => {
+      const pics = require('../data/pics.js').by, posters = require('../data/posters.js');
+      const shown = Object.values(pics).flatMap((p) => [p.answer, p.ask]).filter(Boolean);
+      assert.ok(shown.length > 500, String(shown.length));
+      for (const p of shown) {
+        assert.ok(p.credit, p.src);
+        if (p.src.startsWith('/')) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', p.src)), p.src);
+        else assert.match(p.src, /^https:\/\/(upload|thumb)\.wikimedia\.org\//);
+      }
+      for (const [key, src] of Object.entries(posters)) assert.ok(!(pics[key].ask && pics[key].ask.src === src), key);
+    });
     check('every subject has at least five genres to draw on', () => assert.ok(pool.topics.every((t) => t.genres.length >= 5)));
     check('no suggested question is there twice', () => assert.strictEqual(new Set(every.map((q) => q.q)).size, every.length));
     check('every suggestion has four different answers and one right one', () =>

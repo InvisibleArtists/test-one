@@ -479,7 +479,9 @@ Most ready-made questions show a picture: an album cover with a song, a photo
 of the person, place or thing with the answer, and sometimes one with the
 question itself when it gives nothing away. Photos are free ones from Wikimedia
 Commons, kept in `public/pics/` and shown with their credit; covers come from
-Spotify. `data/pics.js` says which goes where. A question you write yourself
+Spotify. `data/pics.js` and `data/pics-more.js` say which goes where. Film
+posters are not free to copy, so they are loaded from Wikipedia by the address in
+`data/posters.js`: empty that list before offering the quiz more widely. A question you write yourself
 gets one too when its answer is a name in that list.
 
 ## Background music from Spotify
