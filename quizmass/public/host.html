@@ -735,6 +735,7 @@
               <button class="btn btn-primary" id="make-round" type="button">Create a round</button>
               <button class="btn" id="make-quiz" type="button">Create a whole quiz</button>
             </div>
+            <button class="btn hidden" id="make-more" type="button">Add more to this round</button>
             <p class="eyebrow" style="margin-top:6px">Or from your own songs</p>
             <p class="muted small">Paste YouTube links or a YouTube playlist, or Spotify songs: in the Spotify app on a computer, select the songs, copy, and paste them here. Or type songs as “Title - Artist”. A round takes up to 20.</p>
             <textarea id="make-links" rows="4" maxlength="20000" placeholder="https://www.youtube.com/playlist?list=…&#10;https://open.spotify.com/track/…&#10;Last Christmas - Wham!" autocomplete="off" spellcheck="false"></textarea>
@@ -3138,6 +3139,7 @@
 
   function drawEditor() {
     el("kind-note").classList.add("hidden");
+    if (pool && !el("make").classList.contains("hidden")) setTimeout(drawMake, 0);
     var list = el("my-rounds");
     list.textContent = "";
     bank.rounds.forEach(function (r, i) {
@@ -3928,7 +3930,7 @@
 
   /* ---------- Create it for me ---------- */
   var mk = { topic: "all", size: 8 };
-  var MAKE_SIZES = [{ id: 6, name: "6 questions" }, { id: 8, name: "8 questions" }, { id: 10, name: "10 questions" }];
+  var MAKE_SIZES = [{ id: 6, name: "6 questions" }, { id: 8, name: "8 questions" }, { id: 10, name: "10 questions" }, { id: 25, name: "25 questions" }];
   var SONG_DECOYS = ["Dancing Queen", "Bohemian Rhapsody", "Wonderwall", "Hey Jude", "Billie Jean", "Imagine",
     "Like a Prayer", "Mr. Brightside", "Rolling in the Deep", "Sweet Caroline", "Livin’ on a Prayer", "Viva la Vida",
     "Angels", "Common People", "Karma Chameleon", "Africa"];
@@ -3952,7 +3954,11 @@
     // The round is made in the style ticked under "How it plays"; only some styles have subjects.
     var kind = makeKind();
     el("make-round").textContent = kind === "quiz" ? "Create a round" : "Create a “" + KINDS[kind] + "” round";
-    el("make-topics").classList.toggle("hidden", !FROM_POOL[kind]);
+    // A round with questions in it can be topped up, in its own style.
+    var open = bank.rounds[openRound], more = open && open.questions.length && !OWN_PHOTOS[open.kind] && open.questions.length < 60;
+    el("make-more").classList.toggle("hidden", !more);
+    if (more) el("make-more").textContent = "Add " + Math.min(mk.size, 60 - open.questions.length) + " more to “" + (open.name || "this round") + "”";
+    el("make-topics").classList.toggle("hidden", !FROM_POOL[kind] && !(more && FROM_POOL[open.kind]));
   }
   el("btn-make").addEventListener("click", function () {
     getPool().then(function () {
@@ -4069,6 +4075,29 @@
     makeSay(made.length === 1 ? "Made “" + made[0].name + "” with " + count + " questions. Change anything you like."
       : "Made " + made.length + " rounds with " + count + " questions. Change anything you like.");
   }
+  // More for the round that is open, in the style it already plays in.
+  el("make-more").addEventListener("click", function () {
+    var round = bank.rounds[openRound];
+    if (!round) return;
+    var kind = round.kind, room = Math.min(mk.size, 60 - round.questions.length);
+    function done(list) {
+      list = list.slice(0, room);
+      if (!list.length) return makeSay(FROM_POOL[kind] ? "You already have every question I know on that. Pick another subject." : "You already have everything I know for “" + KINDS[kind] + "”.", true);
+      round.questions = round.questions.concat(list);
+      drawEditor(); resetForm(); drawMake();
+      save();
+      makeSay("Added " + list.length + " more to “" + (round.name || "this round") + "”. It now has " + round.questions.length + ".");
+    }
+    if (FROM_POOL[kind]) {
+      var got = madeQuestions(mk.topic, room, {});
+      return done(kind === "buzz" ? got.map(function (q) { var b = { q: q.q, a: [q.a[q.c]], c: 0 }; if (q.note) b.note = q.note; return b; }) : got);
+    }
+    fetch("/api/make?kind=" + encodeURIComponent(kind)).then(function (r) { return r.json(); }).then(function (d) {
+      var have = {};
+      bank.rounds.forEach(function (r) { r.questions.forEach(function (q) { have[sameAs(q)] = true; }); });
+      done((d.questions || []).filter(function (q) { return !have[sameAs(q)]; }));
+    }).catch(function () { makeSay("Could not fetch that just now. Try again.", true); });
+  });
   el("make-round").addEventListener("click", function () {
     var kind = makeKind();
     if (FROM_POOL[kind]) makeRounds([mk.topic], kind); else makeStyled(kind);
