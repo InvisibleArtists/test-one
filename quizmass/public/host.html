@@ -728,7 +728,7 @@
               <p class="eyebrow">Create it for me</p>
               <button class="btn-ghost small" id="make-close" type="button">Close</button>
             </div>
-            <p class="muted small">Pick a subject and Quizzmass writes the round. You can change anything afterwards.</p>
+            <p class="muted small">Quizzmass writes the round in the style ticked under “How it plays”. Questions, Buzzers and Double or nothing take a subject too. You can change anything afterwards.</p>
             <div class="chips" id="make-topics" role="radiogroup" aria-label="Subject"></div>
             <div class="chips" id="make-size" role="radiogroup" aria-label="How many questions"></div>
             <div class="row">
@@ -3838,6 +3838,7 @@
   el("chk-cards").addEventListener("change", cardsChanged);
   el("cards-target").addEventListener("change", cardsChanged);
   Array.prototype.forEach.call(document.querySelectorAll('input[name="round-kind"]'), function (box) {
+    box.addEventListener("change", function () { mk.kind = box.value; setTimeout(function () { if (pool && !el("make").classList.contains("hidden")) drawMake(); }, 0); });
     QMIcons.lead(box.nextElementSibling, QMIcons.KIND[box.value]);
     box.addEventListener("change", function () {
       // Each way of playing keeps different things with a question (a clip,
@@ -3903,6 +3904,10 @@
     if (!pool) return;
     chipRow(el("make-topics"), [{ id: "all", name: "A bit of everything" }].concat(pool.topics), mk.topic, function (id) { mk.topic = id; drawMake(); });
     chipRow(el("make-size"), MAKE_SIZES, mk.size, function (id) { mk.size = id; drawMake(); });
+    // The round is made in the style ticked under "How it plays"; only some styles have subjects.
+    var kind = makeKind();
+    el("make-round").textContent = kind === "quiz" ? "Create a round" : "Create a “" + KINDS[kind] + "” round";
+    el("make-topics").classList.toggle("hidden", !FROM_POOL[kind]);
   }
   el("btn-make").addEventListener("click", function () {
     getPool().then(function () {
@@ -3954,7 +3959,43 @@
       return made;
     });
   }
-  function makeRounds(topicIds) {
+  // The style ticked under "How it plays": a made round is built in that.
+  function makeKind() {
+    // The last style tapped counts, even where a round with questions in it kept its own.
+    if (mk.kind) return mk.kind;
+    var box = document.querySelector('input[name="round-kind"]:checked');
+    return box ? box.value : "quiz";
+  }
+  var FROM_POOL = { quiz: 1, buzz: 1, wager: 1 }, OWN_PHOTOS = { photo: 1, hair: 1, reveal: 1 };
+  function sameAs(q) { return q.q + "|" + (q.a || []).join("|"); }
+  // A round in a style that has its own ready-made material: song clips,
+  // would you rather, top answers and the rest.
+  function makeStyled(kind) {
+    if (OWN_PHOTOS[kind]) return makeSay("“" + KINDS[kind] + "” needs your own photos, so I cannot make that one for you. Add the photos below, or pick another style under “How it plays”.", true);
+    if (!roomFor(1)) return;
+    fetch("/api/make?kind=" + encodeURIComponent(kind)).then(function (r) { return r.json(); }).then(function (d) {
+      var have = {};
+      bank.rounds.forEach(function (r) { r.questions.forEach(function (q) { have[sameAs(q)] = true; }); });
+      var questions = (d.questions || []).filter(function (q) { return !have[sameAs(q)]; }).slice(0, mk.size);
+      if (!questions.length) {
+        if (!bank.rounds.length) bank.rounds.push(newRound());
+        drawEditor(); resetForm();
+        return makeSay("You already have everything I know for “" + KINDS[kind] + "”. Pick another style.", true);
+      }
+      var round = newRound();
+      round.kind = kind;
+      round.name = freshName(possessive(me.name) + " " + KINDS[kind]);
+      round.questions = questions;
+      bank.rounds.push(round);
+      openRound = bank.rounds.indexOf(round);
+      mk.kind = null;
+      drawEditor(); resetForm(); drawMake();
+      save();
+      makeSay("Made “" + round.name + "” with " + questions.length + (questions.length === 1 ? " item" : " items") + ", played as " + KINDS[kind] + ". Change anything you like.");
+    }).catch(function () { makeSay("Could not fetch that just now. Try again.", true); });
+  }
+  function makeRounds(topicIds, kind) {
+    kind = kind || "quiz";
     if (!roomFor(topicIds.length)) return;
     var used = {}, made = [];
     topicIds.forEach(function (id) {
@@ -3963,8 +4004,10 @@
       var topic = pool.topics.filter(function (t) { return t.id === id; })[0];
       var round = newRound();
       round.topic = topic ? topic.id : "mixed";
-      round.name = freshName(possessive(me.name) + " " + (topic ? topic.name + " Round" : "Mixed Bag"));
-      round.questions = questions;
+      round.kind = kind;
+      round.name = freshName(possessive(me.name) + " " + (topic ? topic.name : "Mixed") + (kind === "buzz" ? " Buzzers" : kind === "wager" ? " Double or Nothing" : topic ? " Round" : " Bag"));
+      // Buzzer questions are shouted out, so they keep only the right answer.
+      round.questions = kind === "buzz" ? questions.map(function (q) { var b = { q: q.q, a: [q.a[q.c]], c: 0 }; if (q.note) b.note = q.note; return b; }) : questions;
       bank.rounds.push(round);
       made.push(round);
     });
@@ -3974,13 +4017,17 @@
       return makeSay("You already have every question I know on that. Pick another subject.", true);
     }
     openRound = bank.rounds.indexOf(made[0]);
-    drawEditor(); resetForm();
+    mk.kind = null;
+    drawEditor(); resetForm(); drawMake();
     save();
     var count = made.reduce(function (n, r) { return n + r.questions.length; }, 0);
     makeSay(made.length === 1 ? "Made “" + made[0].name + "” with " + count + " questions. Change anything you like."
       : "Made " + made.length + " rounds with " + count + " questions. Change anything you like.");
   }
-  el("make-round").addEventListener("click", function () { makeRounds([mk.topic]); });
+  el("make-round").addEventListener("click", function () {
+    var kind = makeKind();
+    if (FROM_POOL[kind]) makeRounds([mk.topic], kind); else makeStyled(kind);
+  });
   el("make-quiz").addEventListener("click", function () {
     // Three rounds on three subjects: the one picked, and two others.
     var others = mixed(pool.topics.map(function (t) { return t.id; }).filter(function (id) { return id !== mk.topic; }));

@@ -3786,6 +3786,15 @@ function fetchBytes(urlPath, who) {
   app.HEADSUP.showMs = usual;
   })();
 
+  // --- create it for me, in the style picked -----------------------------------
+  for (const kind of app.STYLES.filter((k) => !['quiz', 'buzz', 'photo', 'hair', 'reveal'].includes(k))) {
+    const made = (await get('/api/make?kind=' + kind, dan)).body.questions;
+    const kept = app.tidyBank({ rounds: [{ name: 'Made', kind, topic: 'mixed', questions: made.slice(0, 8) }] });
+    check('a made “' + kind + '” round is one the editor can save', () => { assert.ok(made.length >= 5); assert.ok(!kept.error, kept.error); assert.strictEqual(kept.bank.rounds[0].kind, kind); });
+  }
+  const noPhotos = (await get('/api/make?kind=hair', dan)).body.questions;
+  check('photo styles are not made for you', () => assert.strictEqual(noPhotos.length, 0));
+
   // --- streaks ----------------------------------------------------------------
   await (async () => {
   check('a streak is twelve, celebrated three seconds in, for five', () => assert.deepStrictEqual(app.STREAK, { at: 12, delayMs: 3000, ms: 5000 }));

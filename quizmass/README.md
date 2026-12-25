@@ -741,6 +741,16 @@ lights it back up. No phone is ever sent the name. Each turn has its own
 pile of names, so nobody gets one that has been up already. It is not a
 style in the quiz editor. `HEADSUP` in `server.js` holds the numbers.
 
+## Create it for me, in any style
+
+*Create a round* builds the round in the style ticked under "How it plays".
+Questions, Buzzers and Double or nothing are written from the suggestion
+pool and take a subject. The other styles copy from the ready-made rounds of
+that style (`GET /api/make?kind=`, `madeFor` in `server.js`), leaving out
+anything already in your rounds. Photos, Whose hair and Slow reveal need the
+host's own pictures, so those are not made. *Create a whole quiz* is still
+three rounds of plain questions.
+
 ## Desktop and phone sizes
 
 Every page but the telly is built for a phone. At 900px wide and up

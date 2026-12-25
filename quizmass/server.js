@@ -2235,6 +2235,14 @@ function cardsView(game, playerToken) {
 function plain(text) {
   return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
+// Photo styles are left out: those need the host's own pictures.
+const MAKE_OWN_PHOTOS = ['photo', 'hair', 'reveal'];
+function madeFor(kind) {
+  if (!STYLES.includes(kind) || MAKE_OWN_PHOTOS.includes(kind)) return [];
+  const all = [].concat(...QUIZ.rounds.filter((r) => r.kind === kind && !r.cards).map((r) => r.questions));
+  return shuffled(JSON.parse(JSON.stringify(all))).map((q) => { delete q.pic; return q; });
+}
+
 function shuffled(list) {
   const out = list.slice();
   for (let i = out.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
@@ -5232,6 +5240,12 @@ async function route(req, res) {
   // ---- Ready-made questions to say yes or no to --------------------------
   if (method === 'GET' && pathname === '/api/suggest') return sendJson(res, 200, SUGGESTIONS);
 
+  // ---- "Create it for me", in a style other than plain questions: the
+  // ready-made material of that style, mixed up, for the editor to copy from.
+  if (method === 'GET' && pathname === '/api/make') {
+    return sendJson(res, 200, { questions: madeFor(url.searchParams.get('kind')) });
+  }
+
   // ---- A TikTok link: which video is it? ---------------------------------
   if (method === 'GET' && pathname === '/api/tiktok') {
     return sendJson(res, 200, await checkTikTok(url.searchParams.get('url') || ''));
@@ -5542,4 +5556,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { HEADSUP, NICHE, STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { madeFor, STYLES, HEADSUP, NICHE, STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
