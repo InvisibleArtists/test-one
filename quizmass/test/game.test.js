@@ -573,8 +573,8 @@ function fetchBytes(urlPath, who) {
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
   check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 8));
-  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 10));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 31));
+  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 11));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 32));
   // Whose hair is it anyway? A built-in round, on the Christmas night only.
   const hairRound = QUIZ.rounds.find((r) => r.id === 'whose-hair-christmas');
   check('the Christmas hair round is in the full special and on no other night', () => {
@@ -681,7 +681,7 @@ function fetchBytes(urlPath, who) {
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 9);
     assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 10);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 11);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
 
@@ -768,7 +768,7 @@ function fetchBytes(urlPath, who) {
   const rachelSetup = (await get('/api/setup', rachelAgain)).body;
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 11);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 12);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 8);
   });
@@ -3694,6 +3694,13 @@ function fetchBytes(urlPath, who) {
   for (const s of [telly, phone]) s.close();
   app.READY.ms = 0; app.READY.rulesMs = 0;
   })();
+
+  check('What Do You Meme? is a what-happens-next round of YouTube clips with four answers each', () => {
+    const r = app.QUIZ.rounds.find((x) => x.id === 'what-do-you-meme');
+    assert.strictEqual(r.name, 'What Do You Meme?'); assert.strictEqual(r.kind, 'whatnext'); assert.ok(r.questions.length >= 10);
+    for (const q of r.questions) { assert.ok(/^[A-Za-z0-9_-]{11}$/.test(q.video.id)); assert.ok(q.video.end > q.video.start && q.video.end <= 10); assert.strictEqual(q.a.length, 4); assert.ok(q.c >= 0 && q.c < 4); }
+    assert.strictEqual(new Set(r.questions.map((q) => q.video.id)).size, r.questions.length);
+  });
 
   // --- streaks ----------------------------------------------------------------
   await (async () => {

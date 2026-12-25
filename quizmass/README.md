@@ -712,6 +712,15 @@ remote, to mark it *Played* or *To do* (`markRound`). A round marked played
 counts as played for the last-place pick and for QuizzBot-Tom. *All asked
 today* still shows on a round with no fresh questions.
 
+## What Do You Meme?
+
+A ready-made *What happens next?* round (`data/memes.js`): famous six-second
+clips, most of them old Vines, played from YouTube. Each freezes early, the
+question says what has just been seen, and there are four answers: what
+happens next, or what is said next. The freeze points were set without
+watching the clips on a telly, so run the round once and nudge any `end`
+that stops late.
+
 ## Streaks
 
 A player who reaches twelve right answers in a row (and every twelve after

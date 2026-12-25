@@ -29,6 +29,7 @@ const SOUNDTRACK = require('./data/soundtrack.js');
 const PARTY_QUIZ = require('./data/party.js');
 const HAIR_QUIZ = require('./data/hair.js');
 const CLIP_QUIZ = require('./data/clips.js');
+const MEME_QUIZ = require('./data/memes.js');
 const SUGGESTIONS = require('./data/suggestions.js');
 // A second helping, added to each subject as genres of its own.
 const MORE_SUGGESTIONS = require('./data/suggestions-more.js');
@@ -184,7 +185,7 @@ function shapeOf(round) {
 
 const QUIZ = {
   tunes: Object.assign({}, BASE_QUIZ.tunes, HOSTED_QUIZ.tunes),
-  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds, HAIR_QUIZ.rounds, CLIP_QUIZ.rounds).map((r) => {
+  rounds: BASE_QUIZ.rounds.concat(MORE_QUIZ.rounds, HOSTED_QUIZ.rounds, TIMELINE_QUIZ.rounds, PARTY_QUIZ.rounds, HAIR_QUIZ.rounds, CLIP_QUIZ.rounds, MEME_QUIZ.rounds).map((r) => {
     const round = Object.assign({}, r, shapeOf(r));
     // The piano tunes and the soundtrack round belong to both nights.
     if (r.kind === 'tune' || r.id === 'music-at-the-movies') round.also = ['music', 'film'];

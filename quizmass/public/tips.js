@@ -38,6 +38,7 @@
       ["Hand over host", "Between rounds, open Hand over host on your remote and pick a player. They get the remote, you join as a player, and everyone keeps their points."],
       ["Most Niche Wins", "Everyone has 45 seconds to type the most obscure answer they can. The answers go up without names, and the host picks the winner."],
       ["Mark a round yourself", "Press and hold a round, on the telly or your remote, to mark it played or to do."],
+      ["What Do You Meme?", "Famous short clips from YouTube. Each freezes after a second or two: pick what happens next, or what they say next, then watch it play on."],
       ["Streaks", "Get 12 right in a row and everyone sees a celebration: it starts 3 seconds after the answer and lasts 5. A wrong answer, or none, sets you back to zero."],
       ["Pause", "Tap Pause at the top of the telly, or Pause the game on your remote. The clock and the music stop, the question is covered and nobody can answer. Carry on picks up where you left off."],
       ["Finish the game", "Tap Finish the game when you have played enough. That gives out the league points: 5 for first, 3 for second, 2 for third and 1 for taking part."],
