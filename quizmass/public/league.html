@@ -58,9 +58,10 @@
     </table>
   </div>
   <div class="card">
-    <p class="eyebrow">Recent games</p>
+    <p class="eyebrow">Every game this season</p>
     <ul class="played" id="games" style="margin-top:8px"></ul>
   </div>
+  <div id="past"></div>
   <p class="hidden" id="reset-row"><button class="btn-ghost small" id="btn-reset" type="button">Start a new season</button></p>
 </div>
 <script>
@@ -98,7 +99,37 @@
     var games = el("games");
     games.textContent = "";
     if (!d.games.length) games.appendChild(node("li", "muted", "No games finished yet. Play one and tap Finish the game."));
-    d.games.forEach(function (g) {
+    listGames(games, d.games);
+    // Seasons gone by, kept as they finished.
+    var past = el("past");
+    past.textContent = "";
+    var day = function (t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
+    (d.past || []).forEach(function (s) {
+      var box = node("details", "card");
+      box.appendChild(node("summary", "eyebrow", "Season " + s.season + " · " + day(s.startedAt) + " to " + day(s.endedAt) +
+        (s.table[0] ? " · won by " + s.table.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }).join(" and ") : "")));
+      var wrap = node("div", "scroll"), t = node("table", "league"), body = node("tbody");
+      wrap.style.marginTop = "10px";
+      s.table.forEach(function (row) {
+        var tr = node("tr", (row.id === d.me ? "you " : "") + (row.rank === 1 ? "top" : ""));
+        tr.appendChild(node("td", "pos", String(row.rank)));
+        tr.appendChild(node("td", "nm", row.name));
+        tr.appendChild(node("td", "pts", num(row.points) + " pts"));
+        tr.appendChild(node("td", "", num(row.games) + (row.games === 1 ? " game" : " games")));
+        tr.appendChild(node("td", "", num(row.wins) + " won"));
+        body.appendChild(tr);
+      });
+      t.appendChild(body); wrap.appendChild(t); box.appendChild(wrap);
+      var ul = node("ul", "played");
+      ul.style.marginTop = "10px";
+      listGames(ul, s.games || []);
+      box.appendChild(ul);
+      past.appendChild(box);
+    });
+    el("reset-row").classList.toggle("hidden", !d.organiser);
+  }
+  function listGames(games, list) {
+    list.forEach(function (g) {
       var li = node("li", "");
       var when = new Date(g.at);
       li.appendChild(node("span", "when", when.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " +
@@ -113,7 +144,6 @@
       li.appendChild(who);
       games.appendChild(li);
     });
-    el("reset-row").classList.toggle("hidden", !d.organiser);
   }
   function load() {
     fetch("/api/league").then(function (r) {
@@ -126,7 +156,7 @@
     }).catch(function () { fail("Could not load the league table."); });
   }
   el("btn-reset").addEventListener("click", function () {
-    if (!confirm("Start a new season? Everyone goes back to nothing, and this table is cleared.")) return;
+    if (!confirm("Start a new season? Everyone goes back to nothing. This season’s table and games are kept below, as history.")) return;
     fetch("/api/league/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(function (r) { if (!r.ok) fail("Could not start a new season."); load(); });
   });

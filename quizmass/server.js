@@ -163,7 +163,8 @@ const DOUBLE = { not: ['survey', 'santa'] };
 const PENALTY = { points: 500, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 'whatnext', 'photo', 'hair', 'emoji', 'timeline', 'buzz', 'intro', 'reveal'] };
 // The league: a game's quiz points only decide that game. What goes on the
 // table is where you came.
-const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 60 };
+// keep: games listed for a season; seasons: past seasons kept as history.
+const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 400, seasons: 60 };
 // QuizzBot-Tom: the quizmaster for when nobody is hosting. He only runs
 // rounds that need no host, and on phones alone only ones that need no telly.
 const TOM = {
@@ -4993,12 +4994,20 @@ async function route(req, res) {
       season: league.season, startedAt: league.startedAt, me: me.id, organiser: !!me.organiser,
       scoring: { places: LEAGUE.places, part: LEAGUE.part, minPlayers: LEAGUE.minPlayers },
       table: leagueTable(),
-      games: (league.games || []).slice(-12).reverse()
+      games: (league.games || []).slice().reverse(),
+      // Every season before this one, newest first: its final table and its games.
+      past: (store.get('leagueArchive') || []).slice().reverse()
     });
   }
   if (pathname === '/api/league/reset' && method === 'POST') {
     if (!me.organiser) return sendJson(res, 403, { error: 'Only ' + people()[0].name + ' can start a new season.' });
     const league = leagueData();
+    // The season that is ending is kept for good: its table as it stood, and every game in it.
+    const table = leagueTable().filter((row) => row.games > 0);
+    if (table.length || (league.games || []).length) {
+      const archive = (store.get('leagueArchive') || []).concat([{ season: league.season, startedAt: league.startedAt, endedAt: Date.now(), table, games: (league.games || []).slice().reverse() }]);
+      await store.set('leagueArchive', archive.slice(-LEAGUE.seasons));
+    }
     await store.set('league', { season: league.season + 1, startedAt: Date.now(), people: {}, games: [] });
     await store.set('leaguePending', {});
     return sendJson(res, 200, { ok: true, season: league.season + 1 });

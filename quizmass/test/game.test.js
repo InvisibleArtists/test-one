@@ -4307,7 +4307,16 @@ function fetchBytes(urlPath, who) {
     check('a stranger cannot read the league table', () => assert.strictEqual(strangerLeague.status, 401));
     const notDan = await post('/api/league/reset', {}, sonia);
     check('only the organiser starts a new season', () => assert.strictEqual(notDan.status, 403));
+    const beforeReset = (await get('/api/league', dan)).body;
     const fresh = await post('/api/league/reset', {}, dan);
+    const keptReset = (await get('/api/league', dan)).body;
+    check('the season that ended is kept as history: its table and its games', () => {
+      const kept = keptReset.past[0];
+      assert.strictEqual(kept.season, beforeReset.season);
+      assert.deepStrictEqual(kept.table.map((r) => [r.name, r.points]), beforeReset.table.filter((r) => r.games > 0).map((r) => [r.name, r.points]));
+      assert.strictEqual(kept.games.length, beforeReset.games.length); assert.ok(kept.games.length > 0);
+      assert.strictEqual(keptReset.games.length, 0);
+    });
     const empty = await get('/api/league', sonia);
     check('a new season starts everyone on nothing', () => {
       assert.strictEqual(fresh.status, 200);
