@@ -3911,6 +3911,16 @@ function fetchBytes(urlPath, who) {
       assert.strictEqual(hs.latest().doubleNext, true);
     });
     await act(host, { action: 'menu' });
+    // Used on a round that is then ended early, it comes back.
+    await act(host, { action: 'startRound', round: r2.index });
+    await wait(60);
+    const using = [hs.latest().round.double, hs.latest().doubleNext];
+    await act(host, { action: 'menu' });
+    await wait(60);
+    check('a double points round ended early hands the double back', () => {
+      assert.deepStrictEqual(using, [true, false]);
+      assert.strictEqual(hs.latest().doubleNext, true);
+    });
     await act(host, { action: 'penalty', on: true });
     await act(host, { action: 'startRound', round: r1.index });
     await wait(100);
@@ -3985,6 +3995,9 @@ function fetchBytes(urlPath, who) {
     });
 
     // The next round: both switches are off again.
+    await act(host, { action: 'menu' });
+    await wait(40);
+    check('a double points round played to the end does not hand it back', () => assert.strictEqual(hs.latest().doubleNext, false));
     await act(host, { action: 'startRound', round: r2.index });
     await wait(100);
     check('the round after is an ordinary one, and starts straight away', () => {

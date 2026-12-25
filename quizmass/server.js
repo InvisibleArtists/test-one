@@ -3213,6 +3213,10 @@ function beginRound(game) {
   game.roundStart = new Map([...game.players].map(([t, pl]) => [t, pl.score]));
   getReady(game);
 }
+// A double points round ended early hands the double back for the next one.
+function handBackDouble(game) {
+  if (game.roundDouble && !game.warm && ['ready', 'question', 'reveal'].includes(game.stage)) game.doubleNext = true;
+}
 function answeredWrong(game, round, question, playerToken, last) {
   if (!last || last.correct || last.missed) return false;
   if (BUZZED.includes(round.kind)) return game.lockedOut.has(playerToken);
@@ -3399,6 +3403,7 @@ function tomPick(game, id) {
 function tomSkip(game) {
   const round = currentRound(game);
   if (!round || !['ready', 'question', 'reveal'].includes(game.stage)) return { error: 'There is no round to skip.' };
+  handBackDouble(game);
   game.tom.skipped = (game.tom.skipped || []).concat(round.id);
   game.tom.state = 'running';
   tomNext(game);
@@ -3952,6 +3957,7 @@ function hostAction(game, body) {
       return { ok: true };
     case 'menu':
       clearTimer(game);
+      handBackDouble(game);
       game.warm = null;
       game.stage = game.finished || game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
