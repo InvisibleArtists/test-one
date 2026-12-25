@@ -145,6 +145,8 @@ const BREAKS = ['lobby', 'roundend', 'final'];   // when phones play noughts and
 // host does not have to press Next every time. The host can make it wait.
 // It leaves alone the rounds where the host still has things to turn over.
 // What happens next? waits for its video to finish, or this long at most.
+// A celebration for a long run of right answers: a moment after the answer goes up, for a few seconds.
+const STREAK = { at: 12, delayMs: 3000, ms: 5000 };
 const AUTO_NEXT = { ms: 5000, not: ['survey', 'santa'], payoffMs: 90000 };
 // Before each question there is a short count, so everyone is looking at
 // the right screen when it starts. A top-answers board opens on its teams
@@ -2160,6 +2162,7 @@ function cardsReveal(game, question) {
   cg.phase = 'done';
   settle(game);
   game.stage = 'reveal';
+  noteStreaks(game);
   autoNext(game);
   broadcast(game);
 }
@@ -2484,6 +2487,7 @@ function partyReveal(game, kind, question) {
   }
   settle(game);
   game.stage = 'reveal';
+  noteStreaks(game);
   autoNext(game);
   broadcast(game);
 }
@@ -2854,6 +2858,7 @@ function chooser(game) {
 function viewFor(game, client) {
   const view = client.role === 'host' ? hostView(game) : client.role === 'remote' ? remoteView(game) : playerView(game, client.token);
   view.paused = !!game.paused;
+  if (game.streakers && game.stage === 'reveal' && !game.paused) view.streak = { names: game.streakers.names, n: game.streakers.n, in: game.streakers.at - Date.now(), ms: STREAK.ms };
   const pick = chooser(game);
   if (pick) view.chooser = client.role === 'player' && client.token === pick.token ? { name: pick.name, you: true, rounds: pick.rounds } : { name: pick.name };
   view.canPause = PAUSABLE.includes(game.stage) && !game.warm;
@@ -3349,6 +3354,7 @@ function resumeGame(game) {
   for (const key of ['askedAt', 'readyAt', 'nextAt']) if (game[key]) game[key] += by;
   for (const answer of game.answers.values()) if (answer && answer.at) answer.at += by;
   if (game.cg && game.cg.callAt) game.cg.callAt += by;
+  if (game.streakers) game.streakers.at += by;
   if (was.clearing) revealResume(game);
   // The end of a "what happens next?" plays again from its start.
   if (game.nextAt && game.nextMs === AUTO_NEXT.payoffMs && !game.payoffDone) { was.left = AUTO_NEXT.payoffMs; game.nextAt = Date.now() + was.left; }
@@ -3364,6 +3370,11 @@ function clearTimer(game) {
   if (game.timer) { clearTimeout(game.timer); game.timer = null; }
   game.nextAt = null;
 }
+// Twelve in a row (and twenty-four, and so on), reached with this answer.
+function noteStreaks(game) {
+  const hot = game.warm ? [] : [...game.players.values()].filter((p) => p.last && p.last.correct && p.streak > 0 && p.streak % STREAK.at === 0);
+  game.streakers = hot.length ? { names: hot.map((p) => p.name), n: Math.max(...hot.map((p) => p.streak)), at: Date.now() + STREAK.delayMs } : null;
+}
 // Start the count to the next question, as an answer goes up.
 function autoNext(game, sooner) {
   clearTimer(game);
@@ -3371,7 +3382,9 @@ function autoNext(game, sooner) {
   if (!AUTO_NEXT.ms || game.stage !== 'reveal' || !round || AUTO_NEXT.not.includes(round.kind)) return;
   // What happens next? plays on to its end first. The telly says when it has.
   const payoff = round.kind === 'whatnext' && !game.payoffDone && !sooner;
-  const ms = payoff ? AUTO_NEXT.payoffMs : sooner ? Math.min(sooner, AUTO_NEXT.ms) : AUTO_NEXT.ms;
+  let ms = payoff ? AUTO_NEXT.payoffMs : sooner ? Math.min(sooner, AUTO_NEXT.ms) : AUTO_NEXT.ms;
+  // Never on to the next question in the middle of a celebration.
+  if (game.streakers) ms = Math.max(ms, game.streakers.at + STREAK.ms + 400 - Date.now());
   game.nextAt = Date.now() + ms;
   game.nextMs = ms;
   startTimer(game, () => { game.timer = null; game.nextAt = null; nextQuestion(game); }, ms);
@@ -3959,6 +3972,7 @@ function revealAnswer(game) {
   }
   settle(game);
   game.stage = 'reveal';
+  noteStreaks(game);
   autoNext(game);
   broadcast(game);
 }
@@ -5342,4 +5356,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

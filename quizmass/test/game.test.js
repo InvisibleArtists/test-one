@@ -3571,6 +3571,45 @@ function fetchBytes(urlPath, who) {
   for (const s of [telly, s1, s2, s3, s4, oldRemoteStream]) s.close();
   })();
 
+  // --- streaks ----------------------------------------------------------------
+  await (async () => {
+  check('a streak is twelve, celebrated three seconds in, for five', () => assert.deepStrictEqual(app.STREAK, { at: 12, delayMs: 3000, ms: 5000 }));
+  const usual = Object.assign({}, app.STREAK), usualNext = app.AUTO_NEXT.ms;
+  Object.assign(app.STREAK, { at: 2, delayMs: 200, ms: 300 }); app.AUTO_NEXT.ms = 100;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok), phone = stream(pin, seat);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  await act(hTok, { action: 'startRound', round: telly.latest().rounds.find((r) => r.kind === 'quiz').index });
+  await until(() => remote.latest().stage === 'question');
+  await act(seat, { action: 'answer', choice: remote.latest().secret.answer });
+  await until(() => telly.latest().stage === 'reveal');
+  check('one right answer is not a streak', () => assert.strictEqual(telly.latest().streak, undefined));
+  await until(() => remote.latest().stage === 'question' && remote.latest().progress.n === 2);
+  await act(seat, { action: 'answer', choice: remote.latest().secret.answer });
+  await until(() => telly.latest().stage === 'reveal');
+  const at = Date.now();
+  check('reaching the number tells every screen who, how many and when', () => {
+    for (const v of [telly.latest(), phone.latest()]) {
+      assert.deepStrictEqual(v.streak.names, ['Sonia']); assert.strictEqual(v.streak.n, 2);
+      assert.ok(v.streak.in > 0 && v.streak.in <= 200); assert.strictEqual(v.streak.ms, 300);
+    }
+  });
+  await until(() => telly.latest().stage !== 'reveal', 2000);
+  check('the next question waits for the celebration to finish', () => assert.ok(Date.now() - at >= 480, String(Date.now() - at)));
+  await until(() => remote.latest().stage === 'question' && remote.latest().progress.n === 3);
+  await act(seat, { action: 'answer', choice: remote.latest().secret.answer });
+  await until(() => telly.latest().stage === 'reveal');
+  check('one more is not another streak', () => assert.strictEqual(telly.latest().streak, undefined));
+  await act(hTok, { action: 'endGame' });
+  for (const s of [telly, remote, phone]) s.close();
+  Object.assign(app.STREAK, usual); app.AUTO_NEXT.ms = usualNext;
+  })();
+
   // --- pause -----------------------------------------------------------------
   await (async () => {
   const usual = app.AUTO_NEXT.ms;

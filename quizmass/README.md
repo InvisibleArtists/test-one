@@ -693,6 +693,14 @@ host's phone joins as a player, and everyone keeps their points (the new
 host's wait for them, should they play again later). The telly carries on
 untouched. Not in QuizzBot-Tom's games.
 
+## Streaks
+
+A player who reaches twelve right answers in a row (and every twelve after
+that) gets a celebration on the telly and every phone: confetti and their
+name, three seconds after the answer goes up, for five seconds. The next
+question waits for it. A streak runs across rounds and ends with a wrong
+answer or none. `STREAK` in `server.js` holds the numbers.
+
 ## Pause
 
 *Pause* is at the top of the telly and on the host remote, during the count-in,

@@ -326,3 +326,16 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 }
 .invkey.fire { background: #ffd23f; color: #2a0b30; font-size: 1.25rem; }
 .invkey.down { transform: translateY(3px); filter: brightness(1.25); }
+
+/* Twelve in a row: confetti over everything for a few seconds. */
+.streakfx { position: fixed; inset: 0; z-index: 60; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(23, 8, 40, .78); animation: streakin .35s ease-out; }
+.streakfx i { position: absolute; top: -4vh; width: 1.2vmax; height: 1.9vmax; opacity: .95; animation: streakfall linear infinite; }
+.streakcard { position: relative; text-align: center; padding: 3vmin 6vmin; animation: streakpop .6s cubic-bezier(.2, 1.6, .4, 1); }
+.streakflame { font-size: clamp(3.5rem, 14vmin, 10rem); line-height: 1; margin: 0; animation: streakbob .7s ease-in-out infinite alternate; }
+.streaknum { font-family: var(--font-display); font-size: clamp(2.6rem, 11vmin, 8rem); line-height: 1.05; margin: 0; color: #ffd23f; text-shadow: .05em .05em 0 #ff7a3d, .1em .1em 0 #d81e5b; }
+.streakwho { font-family: var(--font-display); font-size: clamp(1.6rem, 6.5vmin, 4.6rem); line-height: 1.1; margin: .2em 0 0; color: #fff; }
+@keyframes streakfall { to { transform: translateY(112vh) rotate(720deg); } }
+@keyframes streakpop { from { transform: scale(.3); opacity: 0; } }
+@keyframes streakbob { to { transform: translateY(-6%) scale(1.08); } }
+@keyframes streakin { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .streakfx i { animation: none; top: auto; bottom: 0; } .streakflame, .streakcard { animation: none; } }

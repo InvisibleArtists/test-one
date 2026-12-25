@@ -221,6 +221,7 @@
 <script src="/icons.js"></script>
 <script src="/ttt.js"></script>
 <script src="/invaders.js"></script>
+<script src="/streak.js"></script>
 <script src="/tips.js"></script>
 <script src="/nextbar.js"></script>
 <script src="/juke.js"></script>
@@ -277,6 +278,7 @@
     // The question is covered while the host has paused.
     if (state) document.body.classList.toggle("ispaused", !!state.paused);
     if (state) el("paused").classList.toggle("hidden", !state.paused);
+    if (state) QMStreak.sync(state.streak || null, state.pin + "|" + (state.round ? state.round.name : "") + "|" + state.qi, { me: state.you && state.you.name });
   });
   source.addEventListener("inv", function (ev) { try { if (invUI) invUI.screen.frame(JSON.parse(ev.data)); } catch (e) {} });
   // The host has handed the game to you: this phone becomes the remote.

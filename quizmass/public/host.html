@@ -1263,6 +1263,7 @@
 <script src="/videofile.js"></script>
 <script src="/ttt.js"></script>
 <script src="/invaders.js"></script>
+<script src="/streak.js"></script>
 <script src="/sfx.js"></script>
 <script src="/muzak.js"></script>
 <script src="/tips.js"></script>
@@ -1439,6 +1440,7 @@
     el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
     el("btn-pause").classList.toggle("hidden", !state.canPause);
     pausing(!!state.paused);
+    QMStreak.sync(state.streak || null, state.pin + "|" + (state.round ? state.round.name : "") + "|" + state.qi, { sound: function () { QMSfx.win(); } });
 
     var before = heard;
     heard = hearing(state);
