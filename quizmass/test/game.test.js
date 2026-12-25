@@ -3397,6 +3397,92 @@ function fetchBytes(urlPath, who) {
   app.AUTO_NEXT.ms = usual;
   })();
 
+  // --- Christmas Invaders, and scores carried over a restart -----------------
+  await (async () => {
+  const I = require('../invaders.js');
+  const sim = I.create([true, true]);
+  let secs = 0;
+  while (!sim.over && secs < 900) { I.step(sim, 0.066); secs += 0.066; }
+  check('two sleighs left to themselves play a whole game of invaders', () => {
+    assert.ok(sim.over); assert.ok(sim.players.some((p) => p.score > 0));
+    assert.strictEqual(I.frame(sim).a.length, 8);
+  });
+  const lone = I.create([false]);
+  lone.players[0].fire = true;
+  for (let i = 0; i < 60; i++) I.step(lone, 0.066);
+  check('holding throw sends snowballs up, and one in the column scores', () => assert.ok(lone.players[0].score > 0 || lone.shots.length > 0));
+
+  const people = app.store.get('people'), id = (n) => people.find((x) => x.name === n).id;
+  const keepLeague = app.store.get('league'), keepPending = app.store.get('leaguePending');
+  await app.store.set('league', { season: 1, startedAt: Date.now(), people: {}, games: [] });
+  const record = (rid, hostId, at) => ({ id: rid, at, type: 'x', host: { id: hostId, name: 'x', title: '' }, rounds: 2,
+    players: [{ id: id('Dan'), name: 'Dan', score: 700 }, { id: id('Sonia'), name: 'Sonia', score: 1200 }],
+    roundLog: [{ played: [id('Dan'), id('Sonia')], winners: [id('Sonia')] }, { played: [id('Dan'), id('Sonia')], winners: [id('Dan')] }] });
+  await app.store.set('leaguePending', { fresh: record('fresh', id('Dan'), Date.now() - 60000), old: record('old', id('Dan'), Date.now() - app.CARRY.ms - 1000) });
+  app.settlePending(true);
+  await wait(30);
+  check('after a restart a recent unfinished game waits for its host, and an old one goes on the table', () => {
+    assert.deepStrictEqual(Object.keys(app.store.get('leaguePending')), ['fresh']);
+    assert.strictEqual(app.store.get('league').games.length, 1);
+    assert.strictEqual(app.carryFor(id('Dan')).id, 'fresh');
+    assert.strictEqual(app.carryFor(id('Sonia')), null);
+  });
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const seat2 = (await post('/api/join', { pin }, isla)).body.token;
+  const telly = stream(pin, hTok), phone = stream(pin, seat), watcher = stream(pin, seat2);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  check('the host’s next game starts everyone on the points they had', () => {
+    assert.strictEqual(phone.latest().you.score, 1200);
+    assert.strictEqual(watcher.latest().you.score, 0);
+    assert.strictEqual(telly.latest().carried, true);
+  });
+
+  const early = await act(seat, { action: 'invSit' });
+  check('there are no invaders until the host starts them', () => assert.notStrictEqual(early.status, 200));
+  await act(hTok, { action: 'invaders' });
+  await wait(50);
+  check('the telly asks for two players', () => { assert.strictEqual(telly.latest().stage, 'inv'); assert.strictEqual(telly.latest().inv.needs, 2); assert.strictEqual(phone.latest().inv.maySit, true); });
+  await act(seat, { action: 'invSit' });
+  await wait(50);
+  check('one in, one to come', () => { assert.strictEqual(telly.latest().inv.needs, 1); assert.strictEqual(phone.latest().inv.mine, 0); assert.strictEqual(watcher.latest().inv.maySit, true); });
+  await act(hTok, { action: 'invGo' });
+  const going = await until(() => telly.others.some((o) => o.event === 'inv') && watcher.others.some((o) => o.event === 'inv'));
+  check('the host can start it with one, and every screen gets the game', () => { assert.ok(going); assert.strictEqual(telly.latest().inv.phase, 'play'); assert.deepStrictEqual(telly.latest().inv.names, ['Sonia']); });
+  const steer = await act(seat, { action: 'inv', move: 1, fire: true });
+  const cheek = await act(seat2, { action: 'inv', move: 1, fire: true });
+  check('only whoever is playing can steer', () => { assert.strictEqual(steer.status, 200); assert.notStrictEqual(cheek.status, 200); });
+  const x0 = telly.others.filter((o) => o.event === 'inv').pop().data.p[0][0];
+  await wait(2100);
+  const later = telly.others.filter((o) => o.event === 'inv').pop().data;
+  check('the sleigh goes where it is steered, and throws', () => { assert.ok(later.p[0][0] > x0 + 5, x0 + ' ' + later.p[0][0]); assert.ok(later.s.length > 0 || later.p[0][2] > 0); });
+  await act(hTok, { action: 'invaders' });
+  await act(seat, { action: 'invSit' }); await act(seat2, { action: 'invSit' });
+  await wait(60);
+  check('two tapping Play start it themselves', () => { assert.strictEqual(telly.latest().inv.phase, 'play'); assert.deepStrictEqual(telly.latest().inv.names, ['Sonia', 'Isla']); assert.strictEqual(watcher.latest().inv.mine, 1); });
+  await act(hTok, { action: 'menu' });
+  await wait(60);
+  const count = telly.others.length;
+  await wait(250);
+  check('back to the rounds stops it, with nobody’s quiz points touched', () => {
+    assert.strictEqual(telly.latest().stage, 'lobby'); assert.strictEqual(telly.others.length, count);
+    assert.strictEqual(phone.latest().you.score, 1200);
+  });
+  await act(hTok, { action: 'endGame' });
+  await wait(60);
+  const lg = app.store.get('league');
+  check('ending the carried game puts it on the table once, with its rounds', () => {
+    assert.strictEqual(lg.games.length, 2);
+    assert.strictEqual(lg.people[id('Sonia')].games, 2); assert.strictEqual(lg.people[id('Sonia')].roundWins, 2);
+    assert.deepStrictEqual(app.store.get('leaguePending'), {});
+  });
+  for (const s of [telly, phone, watcher]) s.close();
+  await app.store.set('league', keepLeague); await app.store.set('leaguePending', keepPending || {});
+  })();
+
   // --- pause -----------------------------------------------------------------
   await (async () => {
   const usual = app.AUTO_NEXT.ms;

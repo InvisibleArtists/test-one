@@ -283,6 +283,18 @@
         main.insertBefore(hold, main.firstChild);
         QMNext.paint(bar, state.next);
       }
+    } else if (state.stage === "inv" && state.inv) {
+      stopWorth();
+      el("where").textContent = "Christmas Invaders";
+      var iv = state.inv, inBox = node("div", "panel"), res = iv.result;
+      inBox.appendChild(node("p", "eyebrow", iv.phase === "wait" ? "Waiting for " + (iv.needs === 2 ? "two people" : "one more") + " to scan and tap Play"
+        : iv.phase === "over" ? (res.winner ? res.winner + " wins!" : "Game over") : "On the telly now"));
+      iv.names.forEach(function (n, i) { if (n) inBox.appendChild(node("p", "muted small", (i ? "Mrs Claus: " : "Santa: ") + n + (res ? ", " + res.rows[i].score : ""))); });
+      if (iv.best) inBox.appendChild(node("p", "muted small", "Best tonight: " + iv.best.name + ", " + iv.best.score));
+      main.appendChild(inBox);
+      if (iv.phase === "wait" && iv.needs === 1) main.appendChild(doing({ action: "invGo" }, "btn-primary big", "Start with one player"));
+      if (iv.phase === "over") main.appendChild(doing({ action: "invaders" }, "btn-primary big", "Play again"));
+      main.appendChild(doing({ action: "menu" }, "btn big", "Back to the rounds"));
     } else if (state.grid && state.stage === "grid") {
       // Noughts and crosses on the telly: two people, no questions.
       stopWorth();
@@ -708,6 +720,9 @@
     warm.appendChild(node("p", "eyebrow", "While you wait"));
     warm.appendChild(node("p", "muted small", "Noughts and crosses on the telly: The first two people to tap Play. Three in a row wins. It scores no points."));
     warm.appendChild(doing({ action: "warmup" }, "btn", "Play noughts and crosses"));
+    warm.appendChild(node("p", "muted small", "Christmas Invaders on the telly: two sleighs, steered from phones, against rows of Christmas things. It scores no quiz points."));
+    warm.appendChild(doing({ action: "invaders" }, "btn", "Play Christmas Invaders"));
+    if (state.carried) main.appendChild(node("p", "muted small", "Everyone’s points from before the update come back as each person joins."));
     main.appendChild(warm);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));

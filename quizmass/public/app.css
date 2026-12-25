@@ -315,3 +315,13 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .pausecover .btn { min-width: 260px; font-size: 1.4rem; padding: 16px 40px; }
 .pausemark { display: block; margin-left: auto; margin-right: auto; align-self: center; width: 64px; height: 72px; margin-bottom: 14px; flex: none; border: solid #ffd166; border-width: 0 20px; box-sizing: border-box; }
 .ispaused #stage, .ispaused #timer, .ispaused #nextbar, .ispaused #foot { display: none; }
+
+/* Christmas Invaders: the picture, and a phone's three buttons. */
+.invscreen { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; border: 2px solid rgba(255, 255, 255, .55); background: #0b1030; }
+.invpad { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 10px; margin-top: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.invkey {
+  min-height: 84px; border-radius: 18px; border: 2px solid rgba(255, 255, 255, .6); background: #2a0b30; color: #fff;
+  font: 800 1.7rem/1 var(--font-display, system-ui); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.invkey.fire { background: #ffd23f; color: #2a0b30; font-size: 1.25rem; }
+.invkey.down { transform: translateY(3px); filter: brightness(1.25); }

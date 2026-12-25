@@ -19,6 +19,7 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const ChristmasQR = require('./christmasqr');
+const invaders = require('./invaders');
 
 const BASE_QUIZ = require('./data/questions.js');
 const MORE_QUIZ = require('./data/general.js');
@@ -1873,9 +1874,11 @@ function hostView(game) {
     finished: !!game.finished,
     roundWon: game.roundWon || null,
     awards: game.awards || null,
-    answered: game.answers.size
+    answered: game.answers.size,
+    carried: !!game.carry && game.playedRounds.length === 0
   };
   if (game.warm) view.grid = gridView(game, null);
+  if (game.inv) view.inv = invView(game, null);
   if (round) {
     view.round = { index: game.roundIndex, name: round.name, kind: round.kind, topic: round.topic, blurb: round.blurb,
       firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind), cards: !!round.cards };
@@ -2615,6 +2618,7 @@ function playerView(game, playerToken) {
   if (BREAKS.includes(game.stage) && me) view.juke = jukeView(game, me.id);
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
   if (game.warm) view.grid = gridView(game, playerToken);
+  if (game.inv) view.inv = invView(game, playerToken);
   if (round) {
     view.round = { name: round.name, kind: round.kind, topic: round.topic, firstWins: FIRST_WINS.includes(round.kind), hosted: HOSTED.includes(round.kind),
       cards: !!round.cards };
@@ -2875,6 +2879,12 @@ function dropPlayer(game, playerToken) {
   if (game.party && game.party.stakes) game.party.stakes.delete(playerToken);
   if (game.buzzed === playerToken) game.buzzed = null;
   tttDrop(game, playerToken);
+  // Their sleigh stops where it is; a seat not yet played from is free again.
+  if (game.inv && game.inv.seats && game.inv.seats.includes(playerToken)) {
+    const seat = game.inv.seats.indexOf(playerToken);
+    if (game.inv.phase === 'wait') { game.inv.seats[seat] = null; invReady(game); }
+    else if (game.inv.phase === 'play') { const p = game.inv.state.players[seat]; p.out = true; p.move = 0; p.fire = false; }
+  }
   // Their seat at noughts and crosses is anybody's, marks and all.
   if (game.stage === 'grid' && game.warm && gridSeatOf(game.warm, playerToken)) {
     game.warm.seats[gridSeatOf(game.warm, playerToken)] = null;
@@ -3121,6 +3131,106 @@ function gridView(game, playerToken) {
     };
   }
   return view;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Christmas Invaders, for while everyone waits.
+ *
+ *  Like noughts and crosses: the telly shows the QR code and the first two
+ *  to tap Play are in. Each has a sleigh, steered from their phone, and the
+ *  game is drawn on the telly and on every phone. It runs here, so that all
+ *  the screens show the same thing, and is sent out as small 'inv' frames
+ *  between the ordinary states. It scores no quiz points.
+ * ------------------------------------------------------------------ */
+const INV = { tickMs: 66, partnerMs: 5000 };
+function startInv(game) {
+  clearTimer(game);
+  stopInv(game);
+  game.warm = null;
+  game.roundIndex = null;
+  game.inv = { seats: [null, null], phase: 'wait', state: null, loop: null, result: null, best: game.inv ? game.inv.best : null };
+  game.stage = 'inv';
+  broadcast(game);
+}
+function stopInv(game) {
+  if (game.inv && game.inv.loop) { clearInterval(game.inv.loop); game.inv.loop = null; }
+}
+function invSit(game, token) {
+  const inv = game.inv;
+  if (!inv || game.stage !== 'inv' || inv.phase !== 'wait') return { error: 'There is no game to join just now.' };
+  if (!game.players.has(token)) return { error: 'Not in this game.' };
+  if (inv.seats.includes(token)) return { ok: true };
+  const free = inv.seats.indexOf(null);
+  if (free < 0) return { error: 'Two people are playing already.' };
+  inv.seats[free] = token;
+  invReady(game);
+  broadcast(game);
+  return { ok: true };
+}
+// Two in: off it goes. One in, and only pretend players left: one joins.
+function invReady(game) {
+  clearTimer(game);
+  const inv = game.inv;
+  if (inv.seats[0] && inv.seats[1]) return invBegin(game);
+  const free = [...game.players].filter(([t]) => !inv.seats.includes(t));
+  const pretend = free.find(([, p]) => p.pretend);
+  if (!inv.seats.some(Boolean) || !pretend || free.some(([, p]) => !p.pretend)) return;
+  startTimer(game, () => { game.timer = null; if (game.players.has(pretend[0])) invSit(game, pretend[0]); }, INV.partnerMs);
+  if (game.timer.unref) game.timer.unref();
+}
+function invBegin(game) {
+  clearTimer(game);
+  const inv = game.inv;
+  inv.seats = inv.seats.filter(Boolean);
+  if (!inv.seats.length) return { error: 'Somebody has to tap Play first.' };
+  inv.state = invaders.create(inv.seats.map((t) => !!(game.players.get(t) || {}).pretend));
+  inv.phase = 'play';
+  let last = Date.now();
+  inv.loop = setInterval(() => {
+    if (games.get(game.pin) !== game || game.inv !== inv || inv.phase !== 'play') return clearInterval(inv.loop);
+    const now = Date.now();
+    invaders.step(inv.state, Math.min(0.15, (now - last) / 1000));
+    last = now;
+    game.touchedAt = now;
+    const frame = invaders.frame(inv.state);
+    for (const client of game.clients) sseSend(client.res, 'inv', frame);
+    if (inv.state.over) invOver(game);
+  }, INV.tickMs);
+  if (inv.loop.unref) inv.loop.unref();
+  return { ok: true };
+}
+function invOver(game) {
+  const inv = game.inv;
+  stopInv(game);
+  inv.phase = 'over';
+  const rows = inv.state.players.map((p, i) => ({ name: nameOf(game, inv.seats[i]) || 'Somebody', score: p.score, wave: inv.state.wave }));
+  const top = Math.max(...rows.map((r) => r.score));
+  const winners = rows.filter((r) => r.score === top);
+  inv.result = { rows, landed: inv.state.landed, wave: inv.state.wave, winner: rows.length > 1 && winners.length === 1 ? winners[0].name : null };
+  for (const r of rows) if (!inv.best || r.score > inv.best.score) inv.best = { name: r.name, score: r.score };
+  broadcast(game);
+}
+function invInput(game, token, body) {
+  const inv = game.inv;
+  const seat = inv && inv.phase === 'play' ? inv.seats.indexOf(token) : -1;
+  if (seat < 0) return { error: 'You are not playing this one.' };
+  const me = inv.state.players[seat];
+  if (me.out) return { ok: true };
+  me.move = body.move === -1 || body.move === 1 ? body.move : 0;
+  me.fire = body.fire === true;
+  return { ok: true };
+}
+function invView(game, playerToken) {
+  const inv = game.inv;
+  if (!inv || game.stage !== 'inv') return null;
+  const mine = playerToken ? inv.seats.indexOf(playerToken) : -1;
+  const needs = inv.phase === 'wait' ? inv.seats.filter((s) => !s).length : 0;
+  return {
+    phase: inv.phase, names: inv.seats.map((t) => (t ? nameOf(game, t) : null)), needs,
+    mine: mine >= 0 ? mine : null, maySit: !!playerToken && mine < 0 && needs > 0,
+    result: inv.result, best: inv.best,
+    frame: inv.state ? invaders.frame(inv.state) : null
+  };
 }
 
 /* ------------------------------------------------------------------ *
@@ -3398,12 +3508,37 @@ function finishGame(game) {
   game.awards = settleRecord(record).map((pl) => ({ name: pl.name, place: pl.place, pts: pl.pts, score: pl.score }));
 }
 // Games that were under way when the site last stopped.
-function settlePending() {
+// A recent one waits a while for its host instead (keepRecent): if they open a
+// new game, it carries on from those scores, and goes on the table once, when
+// that game ends. One nobody comes back to goes on the table as it stood.
+const CARRY = { ms: 6 * 60 * 60 * 1000 };
+function settlePending(keepRecent) {
   const pending = store.get('leaguePending') || {};
+  const live = new Set([...games.values()].map((g) => g.leagueId));
+  const kept = {};
   for (const id of Object.keys(pending)) {
-    if (pending[id] && leagueCounts(pending[id])) settleRecord(pending[id]);
+    const record = pending[id];
+    if (!record) continue;
+    if (keepRecent && (live.has(id) || (record.host && Date.now() - record.at < CARRY.ms))) { kept[id] = record; continue; }
+    if (leagueCounts(record)) settleRecord(record);
   }
-  if (Object.keys(store.get('leaguePending') || {}).length) saveLater('leaguePending', {});
+  if (JSON.stringify(kept) !== JSON.stringify(store.get('leaguePending') || {})) saveLater('leaguePending', kept);
+}
+// The game this host was in the middle of when the site last stopped, if any.
+function carryFor(hostId) {
+  const pending = store.get('leaguePending') || {};
+  const live = new Set([...games.values()].map((g) => g.leagueId));
+  return Object.values(pending).filter((r) => r && r.host && r.host.id === hostId && !live.has(r.id) && Date.now() - r.at < CARRY.ms)
+    .sort((a, b) => b.at - a.at)[0] || null;
+}
+function carryOn(game) {
+  const record = game.tom ? null : carryFor(game.host.id);
+  if (!record) return;
+  game.leagueId = record.id;
+  game.roundLog = (record.roundLog || []).map((r) => ({ played: r.played || [], winners: r.winners || [] }));
+  game.carry = {};
+  for (const p of record.players) game.carry[p.id] = p.score;
+  for (const player of game.players.values()) if (game.carry[player.personId]) player.score = game.carry[player.personId];
 }
 function leagueTable() {
   const league = leagueData();
@@ -3524,6 +3659,7 @@ function resetGame(game) {
   game.settled = false;
   game.awards = null;
   game.roundLog = [];
+  game.carry = null;
   game.roundDouble = false;
   game.doubleNext = false;
   game.penaltyNext = false;
@@ -4010,10 +4146,22 @@ function hostAction(game, body) {
       if (!BREAKS.includes(game.stage)) return { error: 'Finish the round first.' };
       startGrid(game);
       return { ok: true };
+    case 'invaders':
+      if (!BREAKS.includes(game.stage) && game.stage !== 'inv') return { error: 'Finish the round first.' };
+      startInv(game);
+      return { ok: true };
+    case 'invGo': {
+      if (!game.inv || game.stage !== 'inv' || game.inv.phase !== 'wait') return { error: 'There is no game waiting to start.' };
+      const went = invBegin(game);
+      broadcast(game);
+      return went;
+    }
     case 'menu':
       clearTimer(game);
       handBackDouble(game);
       game.warm = null;
+      stopInv(game);
+      game.inv = game.inv ? { best: game.inv.best } : null;
       game.stage = game.finished || game.playedRounds.length >= game.rounds.length ? 'final' : 'lobby';
       game.roundIndex = null;
       if (game.tom && game.tom.state === 'running') { game.tom.state = 'waiting'; game.tom.nextAt = 0; }
@@ -4074,6 +4222,8 @@ function playerAction(game, playerToken, body) {
     return gridPlace(game, Number(body.cell));
   }
   if (body.action === 'gridSit') return gridSit(game, playerToken);
+  if (body.action === 'invSit') return invSit(game, playerToken);
+  if (body.action === 'inv') return invInput(game, playerToken, body);
   if (body.action === 'juke') {
     const player = game.players.get(playerToken);
     if (!player || player.pretend) return { error: 'Not in this game.' };
@@ -4338,6 +4488,7 @@ function alreadyOpen(g) {
 // `gone`: ended for good, so the telly goes back to setting up a game.
 function closeGame(game, gone) {
   clearTimer(game);
+  stopInv(game);
   for (const player of game.players.values()) if (player.thinking) clearTimeout(player.thinking);
   finishGame(game);
   games.delete(game.pin);
@@ -4966,6 +5117,7 @@ async function route(req, res) {
         await store.set('people', list);
       }
       const game = createGame(chosen.config, joinHostFor(req));
+      carryOn(game);
       return sendJson(res, 200, { pin: game.pin, token: game.hostToken });
     }
 
@@ -5009,7 +5161,7 @@ async function route(req, res) {
       game.players.set(playerToken, {
         id: crypto.randomBytes(6).toString('hex'),
         personId: me.id,
-        name: me.name, score: 0, streak: 0, last: null,
+        name: me.name, score: (game.carry && game.carry[me.id]) || 0, streak: 0, last: null,
         team: smallerTeam(game)
       });
       broadcast(game);
@@ -5098,7 +5250,9 @@ const ready = (async () => {
   await ensurePeople();
   await ensurePlans();
   await ensureSite();
-  settlePending();
+  settlePending(true);
+  const tidy = setInterval(() => settlePending(true), 30 * 60 * 1000);
+  if (tidy.unref) tidy.unref();
 })();
 
 if (require.main === module) {
@@ -5122,4 +5276,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

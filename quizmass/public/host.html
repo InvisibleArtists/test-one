@@ -430,7 +430,13 @@
   .warmrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
   .warmrow .btn { min-height: 48px; }
   #view-grid { align-items: center; justify-content: center; text-align: center; }
-  #view-grid .ttt { width: min(37vh, 400px); }
+  #view-grid .ttt { width: min(50vh, 560px); }
+  #view-inv { align-items: center; text-align: center; gap: 10px !important; }
+  .invplay { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 3vw, 40px); width: 100%; }
+  .invplay .invscreen { width: min(100%, calc((100vh - 310px) * 4 / 3)); flex: 0 1 auto; }
+  .invside { display: flex; flex-direction: column; align-items: center; gap: 8px; width: clamp(150px, 16vw, 230px); flex: none; }
+  .invside .joinqr { width: 100%; }
+  .invsay { font-weight: 800; font-size: clamp(1.1rem, 2vw, 1.6rem); color: var(--bulb); min-height: 1.3em; }
   .gridplay { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 4vw, 56px); flex-wrap: wrap; }
   .gridjoin { display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .gridpin { font-family: var(--font-display); font-size: clamp(1.8rem, 3.4vw, 2.8rem); line-height: 1; }
@@ -1033,8 +1039,10 @@
     </div>
     <div class="warmrow">
       <button class="btn" id="btn-warmup" type="button">Play noughts and crosses while you wait</button>
-      <span class="muted small">The first two to scan and tap Play. Three in a row wins. It scores no points.</span>
+      <button class="btn" id="btn-invaders" type="button">Play Christmas Invaders</button>
+      <span class="muted small">The first two to scan and tap Play. Neither scores quiz points.</span>
     </div>
+    <p class="notice hidden" id="carried">Everyone’s points from before the update are back: they return as each person joins this game.</p>
     <p class="lobbytip"><span class="eyebrow"><span data-icon="bulb"></span> Tip</span><span data-tips="telly"></span></p>
     <div>
       <div class="spread" style="margin-bottom:10px">
@@ -1155,6 +1163,25 @@
     </div>
   </section>
 
+  <!-- ============ CHRISTMAS INVADERS ============ -->
+  <section id="view-inv" class="hidden" style="display:flex;flex-direction:column;flex:1">
+    <p class="eyebrow">Christmas Invaders</p>
+    <p class="invsay" id="inv-say" aria-live="polite"></p>
+    <div class="invplay">
+      <canvas class="invscreen" id="inv-canvas"></canvas>
+      <div class="invside">
+        <img class="joinqr" id="inv-qr" alt="Scan this to join the game">
+        <p class="tnum gridpin" id="inv-pin"></p>
+        <p class="muted small" id="inv-best"></p>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn btn-primary hidden" id="btn-inv-go" type="button">Start with one player</button>
+      <button class="btn btn-primary hidden" id="btn-inv-again" type="button">Play again</button>
+      <button class="btn" id="btn-inv-back" type="button">Back to the rounds</button>
+    </div>
+  </section>
+
   <!-- ============ THREE, TWO, ONE ============ -->
   <section id="view-ready" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
     <div class="readyup" aria-live="polite">
@@ -1235,6 +1262,7 @@
 <script src="/tiktok.js"></script>
 <script src="/videofile.js"></script>
 <script src="/ttt.js"></script>
+<script src="/invaders.js"></script>
 <script src="/sfx.js"></script>
 <script src="/muzak.js"></script>
 <script src="/tips.js"></script>
@@ -1330,6 +1358,7 @@
       el("conn").classList.add("hidden");
       try { render(JSON.parse(ev.data)); } catch (e) {}
     });
+    source.addEventListener("inv", function (ev) { try { invScreen.frame(JSON.parse(ev.data)); } catch (e) {} });
     // The host ended a game that had no scores to show.
     source.addEventListener("closed", function () {
       source.close();
@@ -1385,7 +1414,7 @@
   function show(which) {
     if (which !== "play") stopClearing();
     if (which !== "ready") stopCount();
-    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid"].forEach(function (v) {
+    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid", "inv"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
   }
@@ -1405,7 +1434,7 @@
     el("hdr-players").textContent = state.playerCount;
     el("btn-menu").classList.toggle("hidden", state.stage === "lobby" || !!state.finished);
     // Home is there whenever nothing is mid-question: the lobby, between rounds, the final scores.
-    el("btn-home").classList.toggle("hidden", ["ready", "question", "reveal", "grid"].indexOf(state.stage) >= 0);
+    el("btn-home").classList.toggle("hidden", ["ready", "question", "reveal", "grid", "inv"].indexOf(state.stage) >= 0);
     el("btn-settings").classList.toggle("hidden", el("btn-home").classList.contains("hidden"));
     el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
     el("btn-pause").classList.toggle("hidden", !state.canPause);
@@ -1418,6 +1447,7 @@
     jukebox(state);
 
     if (state.stage === "lobby") renderLobby();
+    else if (state.stage === "inv" && state.inv) renderInv();
     else if (state.stage === "ready") renderReady();
     else if (state.stage !== "question" && state.stage !== "reveal") {
       if (state.grid && (state.stage === "roundend" || state.stage === "grid")) renderGridEnd(); else renderScores();
@@ -1950,8 +1980,34 @@
     el("btn-grid-again").classList.toggle("hidden", live);
   }
 
+  /* ---------- Christmas Invaders ---------- */
+  var invScreen = QMInv.screen(el("inv-canvas"), { sound: true });
+  function renderInv() {
+    show("inv");
+    stopClock();
+    lastQuestionKey = "";
+    var v = state.inv, names = v.names.filter(Boolean);
+    if (el("inv-qr").dataset.pin !== state.pin) { el("inv-qr").dataset.pin = state.pin; el("inv-qr").src = "/api/game/" + state.pin + "/qr"; }
+    el("inv-pin").textContent = state.pin;
+    el("inv-best").textContent = v.best ? "Best tonight: " + v.best.name + ", " + v.best.score : "";
+    var r = v.result;
+    el("inv-say").textContent = v.phase === "wait"
+      ? (v.needs === 2 ? "Scan the code. The first two to tap Play are in!" : names[0] + " is in. One more! Scan and tap Play.")
+      : v.phase === "over" ? (r.landed ? "They landed! " : "") + (r.winner ? r.winner + " wins: " : r.rows.length > 1 ? "A draw: " : "") +
+          r.rows.map(function (x) { return x.name + " " + x.score; }).join(", ")
+      : "Steer and throw from your phone";
+    el("btn-inv-go").classList.toggle("hidden", !(v.phase === "wait" && v.needs === 1));
+    el("btn-inv-again").classList.toggle("hidden", v.phase !== "over");
+    invScreen.state(v);
+  }
+  el("btn-invaders").addEventListener("click", function () { act({ action: "invaders" }); });
+  el("btn-inv-again").addEventListener("click", function () { act({ action: "invaders" }); });
+  el("btn-inv-go").addEventListener("click", function () { act({ action: "invGo" }); });
+  el("btn-inv-back").addEventListener("click", function () { act({ action: "menu" }); });
+
   function renderLobby() {
     show("lobby");
+    el("carried").classList.toggle("hidden", !state.carried);
     stopClock();
     Tunes.stop();
     QMSpotify.pause();

@@ -220,6 +220,7 @@
 <script src="/bulbs.js"></script>
 <script src="/icons.js"></script>
 <script src="/ttt.js"></script>
+<script src="/invaders.js"></script>
 <script src="/tips.js"></script>
 <script src="/nextbar.js"></script>
 <script src="/juke.js"></script>
@@ -277,6 +278,7 @@
     if (state) document.body.classList.toggle("ispaused", !!state.paused);
     if (state) el("paused").classList.toggle("hidden", !state.paused);
   });
+  source.addEventListener("inv", function (ev) { try { if (invUI) invUI.screen.frame(JSON.parse(ev.data)); } catch (e) {} });
   source.addEventListener("kicked", function () {
     source.close();
     try { sessionStorage.removeItem("quizmass-session"); } catch (e) {}
@@ -352,7 +354,9 @@
     drawTomControls();
     // Doubling this round: the mark stays by your score until the round ends.
     el("my-double").classList.toggle("hidden", !(state.you && state.you.doubled && (live || state.stage === "ready")));
-    if (state.stage === "lobby") renderWaiting();
+    if (state.stage !== "inv") dropInv();
+    if (state.stage === "inv" && state.inv) renderInv();
+    else if (state.stage === "lobby") renderWaiting();
     else if (state.stage === "ready") renderReady();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
     else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else renderReveal(); }
@@ -1076,6 +1080,35 @@
     QMTtt.draw(board, state.grid, onMove);
     s.appendChild(board);
     return board;
+  }
+  /* ---------- Christmas Invaders: the game, and the buttons if you are in it ---------- */
+  var invUI = null;
+  function dropInv() { if (!invUI) return; invUI.screen.stop(); if (invUI.pad) invUI.pad.stop(); invUI = null; }
+  function renderInv() {
+    var v = state.inv, key = [v.phase, v.mine, v.maySit, v.needs].join("|");
+    el("foot").textContent = "Christmas Invaders";
+    if (invUI && invUI.key === key) return invUI.screen.state(v);
+    dropInv();
+    var s = clearStage(), names = v.names.filter(Boolean), r = v.result;
+    var say = v.phase === "wait" ? (v.maySit ? (v.needs === 2 ? "The first two to tap are playing." : names[0] + " is ready. Who’s joining them?")
+        : v.mine != null ? "You’re in! Waiting for one more." : "Two are playing. Be quick next time!")
+      : v.phase === "over" ? (r.winner ? (v.mine != null && v.names[v.mine] === r.winner ? "You win! " : r.winner + " wins! ") : r.rows.length > 1 ? "A draw! " : "") +
+          r.rows.map(function (x) { return x.name + " " + x.score; }).join(", ")
+      : v.mine != null ? "You are " + (v.mine ? "Mrs Claus, in yellow" : "Santa, in green") + "." : "Watch here or on the telly.";
+    if (!(v.phase === "play" && v.mine != null)) s.appendChild(node("p", "headline", v.phase === "over" ? (r.landed ? "They landed!" : "Game over") : "Christmas Invaders"));
+    s.appendChild(node("p", "sub", say));
+    if (v.maySit) {
+      var go = node("button", "btn btn-primary btn-big", "Play");
+      go.type = "button";
+      go.addEventListener("click", function () { go.disabled = true; send({ action: "invSit" }).then(function (r) { if (!r.ok) go.disabled = false; }); });
+      s.appendChild(go);
+    }
+    var canvas = node("canvas", "invscreen");
+    canvas.style.marginTop = "12px";
+    s.appendChild(canvas);
+    invUI = { key: key, screen: QMInv.screen(canvas, {}), pad: null };
+    if (v.phase === "play" && v.mine != null) invUI.pad = QMInv.pad(s.appendChild(node("div")), send);
+    invUI.screen.state(v);
   }
   function renderGridTurn() {
     var s = clearStage(), g = state.grid, pick = g.pick;
