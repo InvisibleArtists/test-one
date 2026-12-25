@@ -25,6 +25,7 @@
     buzzer: '<path d="M6 15a6 6 0 0 1 12 0z"/><rect x="3.5" y="15" width="17" height="4.5" rx="1.5"/><path d="M12 3v2.5M5.5 5.5l1.6 1.8M18.5 5.5l-1.6 1.8"/>',
     people: '<circle cx="8.5" cy="8" r="3"/><circle cx="17" cy="9.5" r="2.4"/><path d="M3 19a5.5 5.5 0 0 1 11 0M15.5 15.2a4.3 4.3 0 0 1 5.5 3.8"/>',
     stopwatch: '<circle cx="12" cy="14" r="7"/><path d="M12 14v-3.5M10 3h4M12 3v4M18.5 7.5l-1.3 1.3"/>',
+    gem: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/><path d="m9 3-1 6 4 12 4-12-1-6"/>',
     magnifier: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>',
     timeline: '<path d="M2.5 16h19"/><circle cx="6" cy="16" r="1.9"' + F + '/><circle cx="18" cy="16" r="1.9"' + F + '/><rect x="8.5" y="3" width="7" height="6" rx="1.2"/><path d="M12 9v6.5M10 13.5l2 2 2-2"/>',
     smile: '<circle cx="12" cy="12" r="9"/><path d="M8.3 14.2c1 1.6 2.3 2.4 3.7 2.4s2.7-.8 3.7-2.4"/><circle cx="9" cy="9.8" r="1.1"' + F + '/><circle cx="15" cy="9.8" r="1.1"' + F + '/>',
@@ -62,7 +63,7 @@
   // Which picture goes with which kind of round, subject and kind of game.
   var KIND = { quiz: "quiz", tune: "piano", song: "note", lyric: "mic", video: "video", whatnext: "whatnext", photo: "camera", hair: "scissors",
     buzz: "buzzer", survey: "people", intro: "stopwatch", reveal: "magnifier", timeline: "timeline",
-    emoji: "smile", closest: "target", likely: "crown", bluff: "mask", charades: "act", wager: "dice", santa: "gift" };
+    emoji: "smile", closest: "target", likely: "crown", niche: "gem", bluff: "mask", charades: "act", wager: "dice", santa: "gift" };
   var TOPIC = { music: "note", film: "clapper", food: "food", nature: "leaf", history: "hourglass", geography: "globe", mixed: "star" };
   var GAME = { christmas: "tree", music: "note", film: "clapper", general: "globe", own: "pencil" };
 

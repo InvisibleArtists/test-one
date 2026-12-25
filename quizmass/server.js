@@ -97,12 +97,15 @@ const GAME_TYPES = [
 //   bluff     everyone writes a fake answer, then all try to pick the real one
 //   charades  one phone gets the prompt, and its owner acts it out
 //   wager     double or nothing: stake your points, then answer
+//   niche     most niche wins: everyone types an answer, and the host picks the most obscure
 // One more is never written, only dealt in by the game itself:
 //   santa     guess who your Secret Santa was
 const STYLES = ['quiz', 'song', 'video', 'whatnext', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline',
-  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager'];
+  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager', 'niche'];
 // The party rounds: each has its own way of answering and of scoring.
-const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'santa'];
+const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'santa'];
+// Most niche wins: how long to type, what the winner gets, and how long an answer may be.
+const NICHE = { seconds: 45, points: 1000, text: 60 };
 const PARTY_STYLES = PARTY.filter((k) => k !== 'santa');
 const CLOSEST_POINTS = [1000, 600, 300];   // nearest, second nearest, third
 const CLOSEST_EXACT = 250;                 // on top, for a guess that is spot on
@@ -730,7 +733,7 @@ function partyQuestion(kind, item, where) {
     out = { q, n: Math.round(n), a: [String(Math.round(n))], c: 0 };
     const unit = clean(item.unit, 20);
     if (unit) out.unit = unit;
-  } else if (kind === 'likely') {
+  } else if (kind === 'likely' || kind === 'niche') {
     out = { q, a: [], c: 0 };
   } else if (kind === 'bluff') {
     if (!answers[0]) return { error: where + ' needs its real answer.' };
@@ -1138,7 +1141,7 @@ const PICS = require('./data/pics.js');
 // The rest: more free photos, then film posters loaded from Wikipedia.
 for (const [key, more] of Object.entries(require('./data/pics-more.js').by)) PICS.by[key] = Object.assign({}, more, PICS.by[key]);
 for (const [key, src] of Object.entries(require('./data/posters.js'))) PICS.by[key] = Object.assign({ answer: { src, credit: 'Poster or cover from Wikipedia' } }, PICS.by[key]);
-const NO_PICS = ['survey', 'likely', 'charades', 'hair', 'photo', 'reveal', 'video', 'whatnext', 'santa', 'grid'];
+const NO_PICS = ['niche', 'survey', 'likely', 'charades', 'hair', 'photo', 'reveal', 'video', 'whatnext', 'santa', 'grid'];
 const songKey = (song) => song.title + '|' + (song.artist || '');
 const plainAnswer = (text) => String(text).toLowerCase().replace(/[“”]/g, '').replace(/'/g, '’').replace(/^(the|a|an) /, '').trim();
 function coverOf(song) {
@@ -1655,7 +1658,8 @@ function roundMarks(game) {
   const since = Math.max(0, Date.now() - EARLIER_MS);
   const before = new Set(askedLog().filter((e) => e.at >= since && e.at < game.createdAt).map((e) => e.kind + '|' + e.round));
   const keys = new Set(recentlyAsked(Date.now()).map((e) => e.key));
-  return (r) => game.playedRounds.includes(r.id) ? 'played' : spentRound(game, r, keys) ? 'spent' : game.partRounds.has(r.id) ? 'part'
+  const byHand = game.handMarks || new Map();
+  return (r) => game.playedRounds.includes(r.id) ? 'played' : spentRound(game, r, keys) ? 'spent' : byHand.get(r.id) === 'todo' ? 'todo' : game.partRounds.has(r.id) ? 'part'
     : before.has(r.kind + '|' + String(r.name || '').slice(0, 60)) ? 'earlier' : 'todo';
 }
 
@@ -1986,7 +1990,7 @@ function remoteView(game) {
   if (round && question && (game.stage === 'question' || game.stage === 'reveal')) {
     view.secret = { note: question.note || '' };
     if (round.kind === 'survey') view.secret.board = surveyView(game, question, true).board;
-    else if (round.kind === 'likely' || round.kind === 'santa') {
+    else if (round.kind === 'likely' || round.kind === 'santa' || round.kind === 'niche') {
       // No right answer to give away, or one that is nobody's business.
     } else if (PARTY.includes(round.kind) && round.kind !== 'wager') {
       view.secret.answerText = round.kind === 'closest' ? closestText(question) : question.a[0];
@@ -2268,6 +2272,10 @@ function partyStart(game, round) {
     game.party = { phase: 'write', lies: new Map(), options: null };
     game.limitMs = pace.tune * 1000;
     then = () => bluffVote(game);
+  } else if (kind === 'niche') {
+    game.party = { phase: 'write', entries: new Map(), order: [], winner: null };
+    game.limitMs = NICHE.seconds * 1000;
+    then = () => nicheJudge(game);
   } else if (kind === 'charades') {
     // Somebody has to stand up and do it, so a pretend player only acts when nobody real is playing.
     const everyone = [...game.players.keys()];
@@ -2288,6 +2296,40 @@ function partyStart(game, round) {
     game.limitMs = pace.tune * 1000;
   }
   startTimer(game, then, game.limitMs + 400);
+}
+
+// Most niche wins, second half: every answer goes up on the telly, without
+// names, and the clock stops while the host chooses.
+function nicheJudge(game) {
+  const round = currentRound(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'niche' || !party || party.phase !== 'write') return;
+  clearTimer(game);
+  party.order = shuffled([...party.entries.keys()].filter((t) => game.players.has(t)));
+  if (!party.order.length) { party.phase = 'judge'; return revealAnswer(game); }
+  party.phase = 'judge';
+  game.limitMs = 0;
+  broadcast(game);
+}
+function playerNiche(game, playerToken, body) {
+  const round = currentRound(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'niche' || !party || party.phase !== 'write') return { error: 'Not taking answers right now.' };
+  if (party.entries.has(playerToken)) return { error: 'Your answer is already in.' };
+  const text = clean(body.text, NICHE.text);
+  if (!plain(text)) return { error: 'Type an answer first.' };
+  party.entries.set(playerToken, text);
+  if (party.entries.size >= game.players.size) soon(game, nicheJudge);
+  broadcast(game);
+  return { ok: true };
+}
+// The host's choice: one of the answers on the telly, or nobody.
+function nichePick(game, body) {
+  const round = currentRound(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'niche' || !party || party.phase !== 'judge') return { error: 'Nothing to choose from yet.' };
+  const index = Number(body.index);
+  if (!Number.isInteger(index) || index < 0 || index >= party.order.length) return { error: 'Pick one of the answers.' };
+  party.winner = party.order[index];
+  revealAnswer(game);
+  return { ok: true };
 }
 
 // Bluff, second half: the fakes go up among the real answer.
@@ -2376,6 +2418,7 @@ function partyAnswer(game, playerToken, body, kind) {
   const question = currentQuestion(game), party = game.party;
   if (!question || !party) return { error: 'Not taking answers right now.' };
   if (kind === 'charades') return { error: 'This one is shouted out.' };
+  if (kind === 'niche') return { error: 'Type your answer.' };
   if (kind === 'bluff' && party.phase !== 'vote') return { error: 'Write your fake first.' };
   if (kind === 'wager' && party.phase !== 'ask') return { error: 'Stakes first.' };
   if (game.answers.has(playerToken)) return { error: 'You have already answered.' };
@@ -2404,6 +2447,7 @@ function partyReveal(game, kind, question) {
   const party = game.party || {};
   // "Show the answer" pressed early only moves a two-part round on.
   if (kind === 'bluff' && party.phase === 'write') return bluffVote(game);
+  if (kind === 'niche' && party.phase === 'write') return nicheJudge(game);
   if (kind === 'wager' && party.phase === 'stake') return wagerAsk(game);
   const speed = (at) => Math.max(0, 1 - Math.max(0, at - game.askedAt) / (game.limitMs || 1));
 
@@ -2438,6 +2482,13 @@ function partyReveal(game, kind, question) {
       const points = agreed ? LIKELY_POINTS : 0;
       player.score += points;
       player.last = { correct: agreed, points, streak: player.streak, vote: true };
+    }
+  } else if (kind === 'niche') {
+    // Only the host's pick scores. Nobody's run of right answers is broken by taste.
+    for (const [playerToken, player] of game.players) {
+      const won = playerToken === party.winner;
+      if (won) { player.score += NICHE.points; player.streak += 1; }
+      player.last = { correct: won, points: won ? NICHE.points : 0, streak: player.streak, missed: !party.entries.has(playerToken) };
     }
   } else if (kind === 'bluff') {
     const options = party.options || [];
@@ -2524,6 +2575,16 @@ function partyHost(game, round, question, view) {
         top: party.top.includes(i), voters: pickers(i) }))
         .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
     }
+  } else if (kind === 'niche') {
+    out.phase = party.phase;
+    out.seconds = NICHE.seconds;
+    if (party.phase === 'write') view.answered = party.entries.size;
+    else {
+      // Names stay off until the host has chosen, so the answer wins and not the person.
+      out.entries = party.order.map((t) => Object.assign({ text: party.entries.get(t) },
+        revealed ? { name: nameOf(game, t) || '', won: t === party.winner } : {}));
+      if (revealed) view.winner = party.winner ? nameOf(game, party.winner) : '';
+    }
   } else if (kind === 'bluff') {
     out.phase = party.phase;
     if (party.phase === 'write') view.answered = party.lies.size;
@@ -2587,6 +2648,13 @@ function partyPlayer(game, playerToken, round, question, view) {
   } else if (kind === 'likely') {
     out.names = (party.names || []).map((n) => n.name);
     if (revealed) out.top = party.top.map((i) => party.names[i].name);
+  } else if (kind === 'niche') {
+    out.phase = party.phase;
+    out.entry = party.entries.get(playerToken) || null;
+    if (revealed) {
+      out.winner = party.winner ? nameOf(game, party.winner) || '' : '';
+      out.winning = party.winner ? party.entries.get(party.winner) || '' : '';
+    }
   } else if (kind === 'bluff') {
     out.phase = party.phase;
     if (party.phase === 'write') out.lie = party.lies.get(playerToken) || null;
@@ -2992,6 +3060,10 @@ function pretendMove(game, playerToken, index, keen) {
     const truth = party.options.findIndex((o) => o.truth);
     const others = party.options.map((o, i) => i).filter((i) => i !== truth && !mine(party.options[i]));
     return { action: 'answer', choice: Math.random() < 0.4 || !others.length ? truth : others[pick(others.length)] };
+  }
+  if (kind === 'niche') {
+    if (party.phase !== 'write' || party.entries.has(playerToken)) return null;
+    return { action: 'niche', text: PRETEND_FAKES[(game.questionIndex * PRETEND_NAMES.length + index) % PRETEND_FAKES.length] };
   }
   if (kind === 'charades') return null;
   if (kind === 'wager') {
@@ -3777,7 +3849,7 @@ function askQuestion(game) {
   game.askedAt = Date.now();
   game.before = new Map([...game.players].map(([t, pl]) => [t, pl.score]));
   if (game.warm) game.warm.count += 1;
-  else if (currentQuestion(game)) { game.partRounds.add(round.id); logQuestion(game, round, currentQuestion(game)); }
+  else if (currentQuestion(game)) { if (game.handMarks) game.handMarks.delete(round.id); game.partRounds.add(round.id); logQuestion(game, round, currentQuestion(game)); }
   for (const p of game.players.values()) p.last = null;
   if (HOSTED.includes(round.kind)) {
     // The host runs these: there is no clock to run out.
@@ -4210,6 +4282,21 @@ function hostAction(game, body) {
       startGrid(game);
       return { ok: true };
     // ---- somebody else hosts from here: same game, same players, same points
+    case 'nichePick': return nichePick(game, body);
+    // The host's own say on a round: played, or still to do.
+    case 'markRound': {
+      const round = game.rounds[Number(body.round)];
+      if (!round) return { error: 'No such round.' };
+      if (body.mark !== 'played' && body.mark !== 'todo') return { error: 'Played or to do?' };
+      if (!BREAKS.includes(game.stage) || game.finished) return { error: 'Mark rounds between rounds.' };
+      if (!game.handMarks) game.handMarks = new Map();
+      game.handMarks.set(round.id, body.mark);
+      game.playedRounds = game.playedRounds.filter((id) => id !== round.id);
+      game.partRounds.delete(round.id);
+      if (body.mark === 'played') game.playedRounds.push(round.id);
+      broadcast(game);
+      return { ok: true };
+    }
     case 'handOver': {
       if (game.tom) return { error: 'QuizzBot-Tom is hosting this one.' };
       if (!BREAKS.includes(game.stage) || game.finished) return { error: 'Hand over between rounds.' };
@@ -4352,6 +4439,7 @@ function playerAction(game, playerToken, body) {
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
   if (body.action === 'call') return cardsCall(game, playerToken, body);
   if (body.action === 'lie') return playerLie(game, playerToken, body);
+  if (body.action === 'niche') return playerNiche(game, playerToken, body);
   if (body.action === 'stake') return playerStake(game, playerToken, body);
   return playerAnswer(game, playerToken, body);
 }
@@ -4840,7 +4928,7 @@ async function route(req, res) {
     }
     if (game.players.has(body.token)) {
       const result = playerAction(game, body.token, body);
-      if (!result.error && ['answer', 'lie', 'stake', 'call'].includes(body.action)) pretendHurry(game);
+      if (!result.error && ['answer', 'lie', 'niche', 'stake', 'call'].includes(body.action)) pretendHurry(game);
       return sendJson(res, result.error ? 409 : 200, result);
     }
     return sendJson(res, 403, { error: 'Not in this game.' });
@@ -5369,4 +5457,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { NICHE, STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

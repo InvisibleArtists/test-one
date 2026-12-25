@@ -131,7 +131,7 @@
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
   var STYLE = { tune: "Piano", song: "Song clips", video: "Video", whatnext: "What next?", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -199,6 +199,23 @@
       if (!r.ok) flash(r.d.error || "That did not work.");
       return r;
     }).catch(function () { flash("Could not reach Quizzmass."); });
+  }
+  // Press and hold a round to mark it played, or to do, by hand.
+  function holdToMark(node, r) {
+    var timer = null, held = false;
+    var stop = function () { clearTimeout(timer); timer = null; };
+    node.addEventListener("pointerdown", function () {
+      held = false; stop();
+      timer = setTimeout(function () {
+        held = true;
+        var to = r.mark === "played" ? "todo" : "played";
+        if (confirm("Mark “" + r.name + "” as " + (to === "played" ? "played" : "to do") + "?")) act({ action: "markRound", round: r.index, mark: to });
+      }, 650);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { node.addEventListener(ev, stop); });
+    node.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+    // The tap that ends a hold is not a tap to start the round.
+    node.addEventListener("click", function (ev) { if (held) { held = false; ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
   }
   function button(label, cls, fn) {
     var b = node("button", "btn " + (cls || ""), label);
@@ -435,6 +452,11 @@
       card.appendChild(node("p", "qtext", q.text));
       help = revealed ? "No right answer here: whoever the room chose is up on the telly." : state.answered + " of " + of + " have voted.";
       label = "Count the votes";
+    } else if (kind === "niche") {
+      card.appendChild(node("p", "qtext", q.text));
+      if (p.phase === "write") { help = state.answered + " of " + of + " have answered. They have " + p.seconds + " seconds."; label = "Time’s up: show the answers"; }
+      else if (!revealed) { help = "Tap the most niche answer. It wins the points."; label = "Nobody wins this one"; }
+      else help = state.winner ? state.winner + " wins it." : "No winner this time.";
     } else if (kind === "bluff") {
       card.appendChild(node("p", "qtext", q.text));
       if (p.phase === "write") { help = state.answered + " of " + of + " have written a fake."; label = "Everyone’s done: show the fakes"; }
@@ -470,6 +492,11 @@
     main.appendChild(card);
     if (secret.answerText) {
       main.appendChild(secretBox(kind === "charades" ? "Being acted (only you and the actor can see this)" : "The answer (only you can see this)", secret.answerText, secret.note));
+    }
+    if (kind === "niche" && p.phase === "judge" && !revealed) {
+      (p.entries || []).forEach(function (e, i) {
+        main.appendChild(doing({ action: "nichePick", index: i }, "btn big", (i + 1) + ". " + e.text));
+      });
     }
     if (kind === "charades" && !revealed) {
       var grid = node("div", "grid2");
@@ -740,6 +767,7 @@
     main.appendChild(warm);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));
+    pick.appendChild(node("p", "muted small", "Press and hold a round to mark it played, or to do."));
     [["double", !!state.doubleNext, "Double points in the next round, for everyone. Not for team boards or Secret Santa."],
       ["penalty", !!state.penaltyNext, "Wrong answers count in the next round: " + state.penaltyPoints + " points off each."]].forEach(function (o) {
       var sw = node("label", "penaltyswitch"), box = document.createElement("input");
@@ -765,6 +793,7 @@
       b.appendChild(node("span", "m", [r.cards ? "Card game" : STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s")].filter(Boolean).join(" · ")));
       b.appendChild(QMIcons.status(r.mark));
       if (r.mark === "spent") b.style.opacity = ".55";
+      holdToMark(b, r);
       pick.appendChild(b);
     });
     main.appendChild(pick);

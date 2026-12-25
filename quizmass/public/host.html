@@ -785,6 +785,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="closest"><span>Closest wins</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="likely"><span>Most likely to</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="bluff"><span>Bluff</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="niche"><span>Most niche wins</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="charades"><span>Charades</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="wager"><span>Double or nothing</span></label>
             </div>
@@ -1047,6 +1048,7 @@
     <div>
       <div class="spread" style="margin-bottom:10px">
         <p class="eyebrow">Start a round</p>
+        <p class="muted small" style="margin:0 0 8px">Press and hold a round to mark it played, or to do.</p>
         <span class="row" style="gap:18px">
           <button class="btn-ghost small hidden" id="btn-finish" type="button">Finish the game</button>
           <button class="btn-ghost small" id="btn-new-game" type="button">Start a new game</button>
@@ -1274,7 +1276,7 @@
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
   var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", whatnext: "What happens next?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -2087,7 +2089,7 @@
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
       var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
+        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", niche: "The host picks", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
       if (r.cards) style = "Card game";
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
@@ -2113,6 +2115,7 @@
         act({ action: "startRound", round: r.index });
       });
       if (r.mark === "spent") card.style.opacity = ".55";
+      holdToMark(card, r);
       grid.appendChild(card);
     });
   }
@@ -2373,6 +2376,23 @@
           add(row, "span", "big", r.votes + (r.votes === 1 ? " vote" : " votes"));
         });
       }
+    } else if (kind === "niche") {
+      if (party.phase === "write") help = "Type your answer on your phone. The most niche one wins, so think obscure. " + party.seconds + " seconds.";
+      else if (!revealed) {
+        help = "Host: which is the most niche? Tap it here, or pick it on your remote.";
+        party.entries.forEach(function (e, i) {
+          row = line("", e.text, "");
+          row.insertBefore(add(row, "span", "num", String(i + 1)), row.firstChild);
+          row.style.cursor = "pointer";
+          row.setAttribute("role", "button");
+          row.addEventListener("click", function () { act({ action: "nichePick", index: i }); });
+        });
+      } else {
+        var champ = party.entries.filter(function (e) { return e.won; })[0];
+        text = champ ? "Most niche: " + champ.text : party.entries.length ? "No winner this time" : "Nobody answered";
+        help = champ ? champ.name + " takes the points." : "";
+        party.entries.forEach(function (e) { line(e.won ? "top" : "dim", e.text, e.name); });
+      }
     } else if (kind === "bluff") {
       // One column reads best, until there are too many to fit.
       if (!party.options || party.options.length <= 4) box.classList.add("one");
@@ -2441,6 +2461,7 @@
       el("btn-advance").textContent = kind === "bluff" && party.phase === "write" ? "Everyone’s done: show the fakes"
         : kind === "wager" && party.phase === "stake" ? "Stakes are in: show the question"
         : kind === "charades" ? "Nobody got it: show the answer"
+        : kind === "niche" ? (party.phase === "write" ? "Time’s up: show the answers" : "Nobody wins this one")
         : kind === "likely" ? "Count the votes" : "Show the answer";
     }
   }
@@ -3023,6 +3044,23 @@
     for (var i = 0; i < 8; i++) id += "0123456789abcdef".charAt(Math.floor(Math.random() * 16));
     return { id: id, name: "", kind: "quiz", topic: "mixed", questions: [] };
   }
+  // Press and hold a round to mark it played, or to do, by hand.
+  function holdToMark(node, r) {
+    var timer = null, held = false;
+    var stop = function () { clearTimeout(timer); timer = null; };
+    node.addEventListener("pointerdown", function () {
+      held = false; stop();
+      timer = setTimeout(function () {
+        held = true;
+        var to = r.mark === "played" ? "todo" : "played";
+        if (confirm("Mark “" + r.name + "” as " + (to === "played" ? "played" : "to do") + "?")) act({ action: "markRound", round: r.index, mark: to });
+      }, 650);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { node.addEventListener(ev, stop); });
+    node.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+    // The tap that ends a hold is not a tap to start the round.
+    node.addEventListener("click", function (ev) { if (held) { held = false; ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
+  }
   // Start a round and say so, so that it is plain something happened.
   function addRound(kind) {
     var round = newRound();
@@ -3077,6 +3115,7 @@
       else add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
       if (q.board) add(text, "p", "r", q.board.map(function (r) { return r.t + " " + r.p; }).join(" · "));
       else if (round.kind === "likely") add(text, "p", "r", "No right answer: the room votes.");
+      else if (round.kind === "niche") add(text, "p", "r", "Everyone types an answer, and you pick the most niche.");
       else if (round.kind === "charades") add(text, "p", "r", q.hint ? "The clue: " + q.hint : "Acted out, with no clue.");
       else if (round.kind === "closest") add(text, "p", "r", "Answer: " + q.n + (q.unit ? " " + q.unit : ""));
       else if (round.kind === "bluff") add(text, "p", "r", "Real answer: " + q.a[0] + (q.d && q.d.length ? " · Fakes: " + q.d.join(" · ") : ""));
@@ -3172,7 +3211,7 @@
     el("name-chips").classList.toggle("hidden", !photo);
     el("suggest-row").classList.toggle("hidden", kind !== "quiz");
     var buzz = kind === "buzz" || reveal, survey = kind === "survey";
-    var emoji = kind === "emoji", closest = kind === "closest", likely = kind === "likely", bluff = kind === "bluff";
+    var emoji = kind === "emoji", closest = kind === "closest", likely = kind === "likely" || kind === "niche", bluff = kind === "bluff";
     var charades = kind === "charades", wager = kind === "wager";
     el("buzz-fields").classList.toggle("hidden", !(buzz || bluff));
     el("b-help").textContent = bluff
@@ -3189,6 +3228,7 @@
       : emoji ? "The emojis" : charades ? "What to act out" : ASKS[kind] ? "Question (optional)" : "Question";
     el("q-text").placeholder = emoji ? "🏠👦😱🎄"
       : closest ? "How many miles is it from our front door to Grandma’s?"
+      : kind === "niche" ? "Name a cheese."
       : likely ? "Who is most likely to fall asleep before the King’s speech?"
       : bluff ? "What is a tittle?"
       : charades ? "Dad untangling the fairy lights"
@@ -4162,7 +4202,7 @@
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     var kind = current().kind;
     var spoken = kind === "buzz" || kind === "intro" || kind === "reveal" || kind === "timeline" ||
-      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "charades";
+      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "niche" || kind === "charades";
     el("y-year").value = q.year || "";
     el("n-answer").value = q.n == null ? "" : q.n;
     el("n-unit").value = q.unit || "";
@@ -4261,7 +4301,7 @@
       if (!/^-?\d{1,9}$/.test(figure)) return problem("Type the answer as a whole number, like 364.");
       question = { q: text, n: Number(figure), a: [String(Number(figure))], c: 0 };
       if (el("n-unit").value.trim()) question.unit = el("n-unit").value.trim();
-    } else if (kind === "likely") {
+    } else if (kind === "likely" || kind === "niche") {
       question = { q: text, a: [], c: 0 };
     } else if (kind === "bluff") {
       var real = el("b-answer").value.trim();

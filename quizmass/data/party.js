@@ -101,6 +101,31 @@ module.exports = {
       ]
     },
     {
+      id: 'most-niche-wins',
+      name: 'Most Niche Wins',
+      kind: 'niche',
+      topic: 'mixed',
+      blurb: 'Type the most obscure answer you can think of. The host picks the most niche, and it has to be real.',
+      questions: [
+        ask('Name a cheese.'),
+        ask('Name a Christmas song.'),
+        ask('Name a film with a dog in it.'),
+        ask('Name a British town or village.'),
+        ask('Name a biscuit.'),
+        ask('Name a bird.'),
+        ask('Name a board game.'),
+        ask('Name a sitcom.'),
+        ask('Name a vegetable.'),
+        ask('Name a character from a children’s book.'),
+        ask('Name a football club.'),
+        ask('Name something you would find in a toolbox.'),
+        ask('Name a band from the 1980s.'),
+        ask('Name a sweet or chocolate bar that is no longer made.'),
+        ask('Name a capital city.'),
+        ask('Name a sport played at the Olympics.')
+      ]
+    },
+    {
       id: 'most-likely',
       name: 'Most Likely To',
       kind: 'likely',

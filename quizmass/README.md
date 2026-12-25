@@ -694,6 +694,24 @@ host's phone joins as a player, and everyone keeps their points (the new
 host's wait for them, should they play again later). The telly carries on
 untouched. Not in QuizzBot-Tom's games.
 
+## Most Niche Wins
+
+A party round (`niche`): a question such as "Name a cheese", and everyone
+has 45 seconds to type the most obscure real answer they can. Then every
+answer goes up on the telly without names, the clock stops, and the host
+picks the most niche by tapping it on the telly or the remote (or "Nobody
+wins this one"). The winner scores 1,000 and the names appear. There is a
+ready-made round, and it is a style in the quiz editor: a question needs no
+answer. `NICHE` in `server.js` holds the numbers. QuizzBot-Tom does not run
+it, as it needs a host to judge.
+
+## Marking a round by hand
+
+Between rounds the host can press and hold a round, on the telly or the
+remote, to mark it *Played* or *To do* (`markRound`). A round marked played
+counts as played for the last-place pick and for QuizzBot-Tom. *All asked
+today* still shows on a round with no fresh questions.
+
 ## Streaks
 
 A player who reaches twelve right answers in a row (and every twelve after

@@ -829,6 +829,20 @@
     } else if (kind === "likely") {
       s.appendChild(node("p", "sub", "Look at the big screen. Who is it most likely to be? You score if the room agrees."));
       pickList(s, p.names, -1);
+    } else if (kind === "niche") {
+      if (p.phase === "judge") {
+        hero(s, "gem");
+        s.appendChild(node("p", "headline", "The host is choosing"));
+        s.appendChild(node("p", "sub", p.entry ? "You said “" + p.entry + "”. Every answer is on the big screen." : "You did not get one in. Every answer is on the big screen."));
+      } else if (p.entry) {
+        hero(s, "gem");
+        s.appendChild(node("p", "headline", "Your answer is in"));
+        s.appendChild(node("p", "sub", "“" + p.entry + "”. Fingers crossed it is niche enough."));
+      } else {
+        s.appendChild(node("p", "sub", "Look at the big screen. Type the most niche answer you can think of. It has to be real."));
+        typeBox(s, { words: true, label: "Your answer", placeholder: "Your answer", button: "Send my answer", empty: "Type an answer first.",
+          payload: function (v) { return { action: "niche", text: v }; } });
+      }
     } else if (kind === "bluff" && p.phase === "write") {
       if (done) {
         hero(s, "mask");
@@ -886,6 +900,9 @@
       head = got ? (last.off === 0 ? "Spot on!" : "Nearest!") : last.missed ? "Too slow" : "Out by " + last.off;
       sub = "The answer was " + state.answerText + "." + (!got && last.place ? " You were " + ordinal(last.place) + " nearest." : "");
       mark = got || last.points > 0;
+    } else if (kind === "niche") {
+      head = got ? "Most niche!" : p.winner ? p.winner + " wins it" : "No winner this time";
+      sub = p.winner ? (got ? "The host chose yours: “" : "The host chose “") + p.winning + "”." : "";
     } else if (kind === "likely") {
       head = got ? "With the room" : last.missed ? "Too slow" : "On your own";
       sub = p.top && p.top.length ? "The room said: " + p.top.join(", ") + "." : "The room could not agree.";
