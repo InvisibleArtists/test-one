@@ -2679,10 +2679,9 @@
     el("btn-scores-again").classList.toggle("hidden", !final);
     el("btn-scores-new").classList.toggle("hidden", !final);
     var won = state.roundWon, wonLine = el("scores-won");
-    wonLine.classList.toggle("hidden", final || !won || !won.names.length);
-    if (won && won.names.length) {
-      wonLine.textContent = won.names.join(" and ") + " won the round, with " + won.gain.toLocaleString("en-GB") + " points.";
-    }
+    var picks = !final && state.chooser ? state.chooser.name + " is last, so " + state.chooser.name + " chooses the next round." : "";
+    wonLine.classList.toggle("hidden", final || !((won && won.names.length) || picks));
+    wonLine.textContent = (won && won.names.length ? won.names.join(" and ") + " won the round, with " + won.gain.toLocaleString("en-GB") + " points. " : "") + picks;
     var tomNext = state.tom && !final ? state.tom.next : null;
     el("scores-tom").classList.toggle("hidden", !tomNext);
     QMNext.paint(el("scores-bar"), tomNext);

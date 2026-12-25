@@ -2819,9 +2819,24 @@ function sseSend(res, event, data) {
   } catch (e) { /* the socket went away; the close handler tidies up */ }
 }
 
+// Whoever is last when a round ends chooses the next one, from their phone.
+// The host can still start one themselves.
+function chooser(game) {
+  if (game.stage !== 'roundend' || game.warm || game.tom || game.finished) return null;
+  const real = realPlayers(game);
+  if (real.length < 2) return null;
+  const left = game.rounds.map((r, index) => ({ index, name: r.name, kind: r.kind, topic: r.topic })).filter((r) => !game.playedRounds.includes(game.rounds[r.index].id));
+  if (!left.length) return null;
+  const ids = new Set(real.map(([, p]) => p.id));
+  const last = leaderboard(game).filter((p) => ids.has(p.id)).pop();
+  const token = real.find(([, p]) => p.id === last.id)[0];
+  return { token, name: last.name, rounds: left };
+}
 function viewFor(game, client) {
   const view = client.role === 'host' ? hostView(game) : client.role === 'remote' ? remoteView(game) : playerView(game, client.token);
   view.paused = !!game.paused;
+  const pick = chooser(game);
+  if (pick) view.chooser = client.role === 'player' && client.token === pick.token ? { name: pick.name, you: true, rounds: pick.rounds } : { name: pick.name };
   view.canPause = PAUSABLE.includes(game.stage) && !game.warm;
   return view;
 }
@@ -4255,6 +4270,12 @@ function playerAction(game, playerToken, body) {
     if (body.action === 'tomSkip') return tomSkip(game);
     if (body.action === 'tomPick') return tomPick(game, typeof body.round === 'string' ? body.round : '');
     return hostAction(game, { action: 'endGame' });
+  }
+  if (body.action === 'pickRound') {
+    const pick = chooser(game);
+    if (!pick || pick.token !== playerToken) return { error: 'It is not your pick.' };
+    if (!pick.rounds.some((r) => r.index === Number(body.round))) return { error: 'That round has been played.' };
+    return hostAction(game, { action: 'startRound', round: Number(body.round) });
   }
   if (body.action === 'buzz') return playerBuzz(game, playerToken);
   if (body.action === 'call') return cardsCall(game, playerToken, body);

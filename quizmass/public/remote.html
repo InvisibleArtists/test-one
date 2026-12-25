@@ -692,6 +692,7 @@
       if (state.stage === "roundend" && won && won.names.length) {
         scores.appendChild(node("p", "muted small", won.names.join(" and ") + " won the round, with " + won.gain + " points."));
       }
+      if (state.stage === "roundend" && state.chooser) scores.appendChild(node("p", "muted small", state.chooser.name + " is last, so they choose the next round on their phone. You can still start one yourself."));
       if (state.stage === "final" && state.awards) {
         scores.appendChild(node("p", "muted small", "League points: " + state.awards.map(function (a) { return a.name + " +" + a.pts; }).join(", ") + "."));
       }

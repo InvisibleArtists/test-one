@@ -33,6 +33,8 @@
       ["What have we played?", "Each round has a badge. A green tick is played, yellow is ended early, a clock is played in an earlier game today, and an empty ring is still to do."],
       ["Double points", "You choose which round is worth double. Tick the switch above the rounds, on the telly or your remote, then start it. It counts for everyone and switches itself off afterwards. End the round early and you get it back."],
       ["Wrong answers count", "Tick the switch above the rounds and each wrong answer in the next round costs 50 points. It is the only time anyone loses points, and it switches itself off afterwards."],
+      ["Last place picks", "When a round ends, whoever is last sees the rounds still to play on their phone and taps the next one. You can still start one yourself."],
+      ["Christmas Invaders", "Start it from the lobby or between rounds. The first two to tap Play each steer a sleigh from their phone and throw snowballs. Everyone can watch on the telly or their own phone. It scores no quiz points."],
       ["Pause", "Tap Pause at the top of the telly, or Pause the game on your remote. The clock and the music stop, the question is covered and nobody can answer. Carry on picks up where you left off."],
       ["Finish the game", "Tap Finish the game when you have played enough. That gives out the league points: 5 for first, 3 for second, 2 for third and 1 for taking part."],
       ["Nobody wants to host?", "Tap Let QuizzBot-Tom host. He picks three rounds, doubles the points in the last one, shows the answers and gives out the league points, and everyone plays."],

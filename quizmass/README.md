@@ -665,6 +665,27 @@ Uploaded videos are kept with your quiz like your photos, and only your own
 host screen can play them. They are not included in a backup file, so keep
 the originals.
 
+## Christmas Invaders
+
+A two-player game for between rounds, started from the lobby on the telly or
+the host remote. The first two to tap *Play* each get a sleigh, steered from
+their phone (left, throw, right), and the game is drawn on the telly and on
+every phone. It runs on the server (`invaders.js`) and goes out as small `inv`
+events between the ordinary states. The host can start it with one player. It
+scores no quiz points.
+
+## Last place picks the next round
+
+When a round ends, the real player in last place sees the rounds not yet
+played on their phone and taps one to start it. The telly says who is
+choosing. The host can still start any round. Not in QuizzBot-Tom's games.
+
+## Scores over a restart
+
+A game's scores are saved as each round ends. If the site restarts, the host's
+next game (within six hours) carries on from them: each person gets their
+points back as they join, and the game goes on the league table once.
+
 ## Pause
 
 *Pause* is at the top of the telly and on the host remote, during the count-in,

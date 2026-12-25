@@ -132,8 +132,8 @@
   .tomctl { margin-top: 18px; padding: 10px 16px; border: 2px solid var(--frame); border-radius: var(--r-big); background: rgba(42, 11, 48, .7); }
   .tomctl summary { font-weight: 800; min-height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .tomctl .tomrow { margin-top: 10px; }
-  .tomctl .rounds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .tomctl .rounds .btn { font-size: .95rem; line-height: 1.15; padding: 8px 10px; }
+  .tomctl .rounds, .waitcard .rounds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tomctl .rounds .btn, .waitcard .rounds .btn { font-size: .95rem; line-height: 1.15; padding: 8px 10px; }
   .tomctl .rounds .on { background: var(--mustard); color: var(--ink); }
   .x2 { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--plum); color: var(--cream); font: 800 .8rem var(--font-body); vertical-align: middle; }
   .warnline { text-align: center; font-weight: 800; color: var(--rasp-hi); }
@@ -1205,6 +1205,26 @@
       more.addEventListener("click", function () { more.disabled = true; send({ action: "tomAgain" }); });
       s.appendChild(more);
     }
+    // Last place chooses what comes next.
+    var ch = !final && state.chooser;
+    if (ch && ch.you) {
+      var box = node("div", "waitcard");
+      box.appendChild(node("p", "eyebrow", "You’re last, so you choose"));
+      box.appendChild(node("p", "sub", "Tap the round to play next. It starts straight away."));
+      var grid = node("div", "rounds");
+      ch.rounds.forEach(function (r) {
+        var b = node("button", "btn", r.name);
+        b.type = "button";
+        b.addEventListener("click", function () {
+          [].forEach.call(grid.children, function (x) { x.disabled = true; });
+          send({ action: "pickRound", round: r.index }).then(function (res) { if (!res.ok) [].forEach.call(grid.children, function (x) { x.disabled = false; }); });
+        });
+        QMIcons.lead(b, QMIcons.forRound(r.kind, r.topic));
+        grid.appendChild(b);
+      });
+      box.appendChild(grid);
+      s.appendChild(box);
+    } else if (ch) s.appendChild(node("p", "leaguegot", ch.name + " is last, so " + ch.name + " chooses the next round."));
     if (state.tom && !final && state.tom.next) s.appendChild(node("p", "sub", "QuizzBot-Tom is picking the next round."));
     var top = node("div", "top results");
     var head = top.appendChild(node("div", "reshead"));

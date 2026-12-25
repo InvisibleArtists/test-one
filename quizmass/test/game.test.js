@@ -3483,6 +3483,44 @@ function fetchBytes(urlPath, who) {
   await app.store.set('league', keepLeague); await app.store.set('leaguePending', keepPending || {});
   })();
 
+  // --- last place picks the next round --------------------------------------
+  await (async () => {
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const a1 = (await post('/api/join', { pin }, sonia)).body.token, a2 = (await post('/api/join', { pin }, isla)).body.token;
+  const telly = stream(pin, hTok), top = stream(pin, a1), bottom = stream(pin, a2);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  check('nobody chooses before a round has been played', () => assert.strictEqual(bottom.latest().chooser, undefined));
+  const quiz = telly.latest().rounds.find((r) => r.kind === 'quiz');
+  await act(hTok, { action: 'startRound', round: quiz.index });
+  await until(() => telly.latest().stage === 'question');
+  await act(a1, { action: 'answer', choice: telly.latest().answerIndex === undefined ? 0 : telly.latest().answerIndex });
+  for (let i = 0; i < 80 && telly.latest().stage !== 'roundend'; i++) { await act(hTok, { action: 'next' }); await wait(15); }
+  // Whoever has fewer points is last; with a tie, the later name.
+  const last = telly.latest().players.slice().sort((x, y) => y.score - x.score || x.name.localeCompare(y.name)).filter((p) => !p.pretend).pop().name;
+  const lastStream = last === 'Isla' ? bottom : top, otherStream = last === 'Isla' ? top : bottom, lastTok = last === 'Isla' ? a2 : a1, otherTok = last === 'Isla' ? a1 : a2;
+  check('when the round ends, whoever is last is shown the rounds still to play', () => {
+    assert.strictEqual(telly.latest().stage, 'roundend');
+    assert.strictEqual(telly.latest().chooser.name, last);
+    assert.strictEqual(telly.latest().chooser.rounds, undefined);
+    assert.strictEqual(lastStream.latest().chooser.you, true);
+    assert.ok(lastStream.latest().chooser.rounds.length === telly.latest().rounds.length - 1);
+    assert.ok(!lastStream.latest().chooser.rounds.some((r) => r.index === quiz.index));
+    assert.strictEqual(otherStream.latest().chooser.rounds, undefined);
+  });
+  const want = lastStream.latest().chooser.rounds.find((r) => r.kind === 'quiz') || lastStream.latest().chooser.rounds[0];
+  const cheek = await act(otherTok, { action: 'pickRound', round: want.index });
+  const again = await act(lastTok, { action: 'pickRound', round: quiz.index });
+  check('only they can choose, and only a round not yet played', () => { assert.notStrictEqual(cheek.status, 200); assert.notStrictEqual(again.status, 200); });
+  const picked = await act(lastTok, { action: 'pickRound', round: want.index });
+  await wait(60);
+  check('their pick starts that round', () => { assert.strictEqual(picked.status, 200); assert.strictEqual(telly.latest().round.name, want.name); assert.strictEqual(telly.latest().chooser, undefined); });
+  await act(hTok, { action: 'endGame' });
+  for (const s of [telly, top, bottom]) s.close();
+  })();
+
   // --- pause -----------------------------------------------------------------
   await (async () => {
   const usual = app.AUTO_NEXT.ms;
