@@ -741,6 +741,15 @@ lights it back up. No phone is ever sent the name. Each turn has its own
 pile of names, so nobody gets one that has been up already. It is not a
 style in the quiz editor. `HEADSUP` in `server.js` holds the numbers.
 
+## Desktop and phone sizes
+
+Every page but the telly is built for a phone. At 900px wide and up
+(`studio.css`, and the home page's own styles) those pages get bigger type,
+more width and, on the home page, two columns of cards. The telly page
+(`/host`) is built for a big screen; at 700px wide and under it scrolls like
+any page, its buttons wrap, and End game sits at the foot instead of
+floating.
+
 ## Streaks
 
 A player who reaches twelve right answers in a row (and every twelve after

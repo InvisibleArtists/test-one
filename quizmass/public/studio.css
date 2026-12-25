@@ -279,3 +279,41 @@ details.juke { background: rgba(42, 11, 48, .94); border: 3px solid var(--frame)
 .optrow.right { border-color: var(--teal); background: #0f4f46; }
 .btn-yes { background: var(--teal); border-color: var(--frame); color: var(--ink); text-shadow: none; }
 .btn-yes:hover { background: #5ff0dc; border-color: var(--frame); color: var(--ink); }
+
+/* =================== a laptop or desktop ===================
+   Every page but the telly is built for a phone. On a wide screen those
+   pages get more room and bigger type, so they are not a phone-sized strip
+   down the middle. */
+@media (min-width: 900px) {
+  html:not(:has(body.telly)) { font-size: 112.5%; }
+  body:not(.telly) .app { max-width: 860px; }
+  body:not(.telly) .wrap { max-width: 1080px; }
+}
+
+/* =================== the telly page on a phone ===================
+   Sized for a phone: it scrolls like any page, the buttons wrap onto their
+   own rows, and nothing floats over anything else. */
+@media (max-width: 700px) {
+  body.telly { display: block; }
+  .telly .app { padding: 14px 14px 18px; gap: 12px; }
+  .telly .app:has(> #view-play:not(.hidden)) { height: auto; min-height: 100dvh; overflow: visible; }
+  .telly .topbar { gap: 8px 10px; }
+  .telly .topbar .wordmark h1,
+  .telly:has(#view-play:not(.hidden)) .topbar .wordmark h1 { width: 60px; height: 60px; }
+  .telly .badge { padding: 4px 14px; border-width: 2px; }
+  .telly .badge .val { font-size: 1.15rem; }
+  .telly .topbar .btn, .telly .topbar .btn-ghost { min-height: 38px; font-size: .85rem; padding: 0 12px; }
+  .telly #view-play .btn, .telly #view-scores .btn { min-height: 46px; font-size: 1rem; }
+  .telly #view-play > .row, .telly #view-scores .row { flex-wrap: wrap; gap: 8px; }
+  .telly #view-play > .row > .btn, .telly #view-scores .row > .btn { flex: 1 1 auto; }
+  .telly #view-play > .row > .btn-primary { flex: 1 1 100% !important; }
+  .telly #view-play .screen { padding: 16px 18px; }
+  .telly #view-play .opt { font-size: 1rem; padding: 10px 14px; }
+  .telly .warmrow { border-radius: 20px; padding: 12px; }
+  .telly .lobbytip { border-radius: 20px; padding: 10px 14px; }
+  .telly .endgame { position: static; display: flex; justify-content: flex-end; padding: 0 14px 16px; }
+  body.telly.ingame .app { padding-bottom: 12px; min-height: 0; }
+  .telly .nowplaying { position: static; display: none; margin: 0 14px 10px; width: fit-content; }
+  .telly .nowplaying.show { display: block; }
+  .telly .joinqr { width: 150px; }
+}

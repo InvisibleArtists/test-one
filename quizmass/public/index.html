@@ -85,6 +85,13 @@
   .tipslink .d { color: var(--muted); font-size: .88rem; }
   .foot { display: flex; justify-content: center; gap: 18px; margin-top: auto; padding-top: 8px; }
   @media (max-width: 380px) { .tiles { grid-template-columns: 1fr; } }
+  /* A laptop or desktop: two columns of cards, not a phone-sized strip. */
+  @media (min-width: 900px) {
+    #in:not(.hidden) { display: block; column-count: 2; column-gap: 24px; }
+    #in > * { break-inside: avoid; margin-bottom: 20px; }
+    #in > .hello, #in > .foot, #in > #needs-pin { column-span: all; }
+    #out { max-width: 620px; margin: 0 auto; width: 100%; }
+  }
 </style>
 <link rel="stylesheet" href="/studio.css">
 </head>
