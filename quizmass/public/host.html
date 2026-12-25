@@ -855,9 +855,14 @@
               <button class="btn-ghost small hidden" id="btn-v-unfile" type="button">Use a link instead</button>
             </div>
             <div class="vfields">
-              <div class="field" id="v-link-field"><label for="v-link">YouTube or TikTok link</label><input id="v-link" type="text" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></div>
+              <div class="field" id="v-link-field"><label for="v-link">YouTube or TikTok link, or a YouTube playlist</label><input id="v-link" type="text" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></div>
               <div class="field"><label for="v-start">Start at</label><input id="v-start" type="text" inputmode="decimal" maxlength="8" placeholder="1:05" autocomplete="off"></div>
               <div class="field"><label for="v-end" id="v-end-label">Stop at</label><input id="v-end" type="text" inputmode="decimal" maxlength="8" placeholder="1:15" autocomplete="off"></div>
+            </div>
+            <div class="stack hidden" id="v-queue" style="gap:8px">
+              <p class="eyebrow">From your playlist</p>
+              <p class="muted small" id="v-queue-note"></p>
+              <div class="chips" id="v-queue-list"></div>
             </div>
             <div class="field hidden" id="v-upto-field" style="max-width:22rem">
               <label for="v-upto">At the answer, play on to</label>
@@ -3251,8 +3256,8 @@
     el("v-start").placeholder = whatnext ? "0:00" : "1:05";
     el("v-end").placeholder = whatnext ? "0:02" : "1:15";
     el("v-help").textContent = whatnext
-      ? "Upload a video, or paste a YouTube or TikTok link. The telly plays the start and freezes, everyone picks what happens next, then it plays on to show them. Two seconds is plenty. Instagram and LinkedIn can’t be paused, so save the video from there and upload it."
-      : "Paste a YouTube or TikTok link, then pick where the clip starts and stops. It plays on the telly in their own player; phones never see it.";
+      ? "Upload a video, or paste a YouTube or TikTok link, or a YouTube playlist to add its clips one after another. The telly plays the start and freezes, everyone picks what happens next, then it plays on to show them. Two seconds is plenty. Instagram and LinkedIn can’t be paused, so save the video from there and upload it."
+      : "Paste a YouTube or TikTok link, or a YouTube playlist to add its clips one after another. Then pick where the clip starts and stops. It plays on the telly in their own player; phones never see it.";
     drawFile();
     el("photo-fields").classList.toggle("hidden", !photo);
     el("p-fx-field").classList.toggle("hidden", !reveal);
@@ -3733,7 +3738,47 @@
         });
     }).catch(function () { say("That video would not upload. Check the internet and try again."); });
   });
+  // A pasted YouTube playlist: its clips wait in a list, one question each.
+  var vq = [], vqList = "";
+  function drawQueue() {
+    var used = {};
+    bank.rounds.forEach(function (r) { r.questions.forEach(function (q) { if (q.video && q.video.id) used[q.video.id] = true; }); });
+    vq = vq.filter(function (c) { return !used[c.id]; });
+    el("v-queue").classList.toggle("hidden", !vq.length);
+    var list = el("v-queue-list");
+    list.textContent = "";
+    el("v-queue-note").textContent = vq.length + (vq.length === 1 ? " clip" : " clips") + " still to add. Each loads into the link box: set where it stops, write the answers and add it, and the next one loads. Tap a title to jump to it.";
+    vq.forEach(function (c) {
+      var b = add(list, "button", "btn small", c.title || c.id);
+      b.type = "button";
+      b.addEventListener("click", function () { loadClip(c); });
+    });
+  }
+  function loadClip(c) {
+    el("v-link").value = "https://youtu.be/" + c.id;
+    el("v-start").value = "0:00";
+    el("v-end").value = "";
+    el("v-status").textContent = "";
+    checkLink();
+  }
+  function fetchQueue(listId) {
+    vqList = listId;
+    el("v-status").textContent = "Fetching the playlist…";
+    fetch("/api/youtube/list?list=" + encodeURIComponent(listId) + "&ids=").then(function (r) { return r.json(); }).then(function (d) {
+      vq = d.items || [];
+      drawQueue();
+      if (!vq.length) {
+        vqList = "";
+        el("v-status").textContent = d.error || (d.problems || [])[0] || "No new clips found in that playlist. It has to be public or unlisted.";
+        return;
+      }
+      loadClip(vq[0]);
+      el("v-status").textContent = "";
+    }).catch(function () { vqList = ""; el("v-status").textContent = "Could not reach YouTube just now."; });
+  }
   el("v-link").addEventListener("input", function () {
+    var pasted = readPasted(el("v-link").value);
+    if (pasted.list && !el("v-link-field").classList.contains("hidden")) { if (pasted.list !== vqList) fetchQueue(pasted.list); return; }
     var link = readLink();
     el("v-status").textContent = el("v-link").value.trim() && !link ? "That is not a YouTube or TikTok link." : "";
     if (link && link.start != null && !el("v-start").value.trim()) el("v-start").value = clock(link.start);
@@ -4276,6 +4321,9 @@
     el("btn-q-save").textContent = current().kind === "survey" ? "Add the board" : current().kind === "timeline" ? "Add the card" : "Add the question";
     el("btn-q-cancel").textContent = "Clear";
     drawEditor();
+    // The next clip of a pasted playlist, ready for its answers.
+    drawQueue();
+    if (vq.length && (current().kind === "video" || current().kind === "whatnext")) loadClip(vq[0]);
   }
 
   function loadForm(index) {
