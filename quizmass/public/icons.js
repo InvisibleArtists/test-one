@@ -76,7 +76,7 @@
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.quiz) + '</svg>';
   }
   // Whether a round has been played: the symbol and a word for it.
-  var MARKS = { played: ["tick", "Played"], part: ["half", "Part played"], earlier: ["clock", "Played earlier"], todo: ["todo", "To do"] };
+  var MARKS = { played: ["tick", "Played"], part: ["half", "Part played"], earlier: ["clock", "Played earlier"], spent: ["clock", "All asked today"], todo: ["todo", "To do"] };
   function status(mark) {
     var s = document.createElement("span");
     var m = MARKS[mark] || MARKS.todo;

@@ -283,6 +283,7 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .rstatus.is-played { background: var(--teal); color: #1a0620; }
 .rstatus.is-part { background: var(--mustard); color: #1a0620; }
 .rstatus.is-earlier { border-color: var(--teal); color: var(--teal); }
+.rstatus.is-spent { border-color: rgba(255, 255, 255, .5); color: rgba(255, 255, 255, .75); }
 .rstatus.is-todo { border-color: rgba(255, 255, 255, .45); color: var(--cream); }
 .roundcard.played, .roundbtn.played { border-color: var(--teal); }
 .roundcard.played .t, .roundcard.played .d, .roundbtn.played .t, .roundbtn.played .m { opacity: .6; }

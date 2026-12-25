@@ -56,7 +56,7 @@
     if (!r) return;
     if (!r.ok) { fail(r.d.error || "Could not load the log."); return; }
     el("intro").textContent = "Every question that has gone up on a telly, newest first. Anything marked Resting was asked in the last " +
-      r.d.restMinutes + " minutes, so the built-in rounds will not ask it again yet, nor anything else about the same band, song or film.";
+      Math.round(r.d.restMinutes / 60) + " hours, so the built-in rounds will not ask it again yet, and they steer clear of the same band, song or film too.";
     if (!r.d.asked.length) { el("days").appendChild(node("p", "muted", "Nothing has been asked yet.")); return; }
     var card = null, list = null, last = "";
     r.d.asked.forEach(function (e) {

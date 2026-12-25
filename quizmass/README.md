@@ -208,23 +208,22 @@ the same buttons as a fallback, but not the answers.
 - **It scores no points** and is not one of the game's rounds. *Play
   again* opens both seats to the next two.
 
-## Nothing twice in an hour
+## Nothing twice in a day
 
 - **Every built-in round is shuffled** each time it starts: the questions,
   with the ones not asked for longest first, and the order of the answers, so
   no two plays are the same.
-- **Nothing comes back within the hour.** A question that has been asked is
-  left out for sixty minutes, and so is any other question about the same
-  band, song or film, in any round and any game. *Billie Jean* played as a
+- **No question comes back within 24 hours**, in any round and any game.
+- **The same band, song or film is kept back too.** *Billie Jean* played as a
   song clip keeps "Who sang Billie Jean?" out, and Home Alone in the emoji
-  round keeps the other Home Alone questions out.
-- **A round can come up short.** If that leaves fewer than five questions,
-  the ones asked longest ago make it back up to five, so a round played twice
-  running still plays.
+  round keeps the other Home Alone questions out. If that would leave fewer
+  than five questions, those (never the same question) make the round up.
+- **A round can come up short, or run out.** One whose every question has been
+  asked in the last 24 hours is marked *All asked today* and will not start.
 - **Rounds you wrote yourself are played as written**, in your order, with
   nothing left out. They still count: a band in your round rests in the
   built-in ones.
-- **The question log** keeps the last 600 questions for a fortnight, across
+- **The question log** keeps the last 3,000 questions for a fortnight, across
   restarts. The organiser reads it from *Question log* on the home page:
   what was asked, the answer, the round, who hosted and what is still resting.
 
@@ -685,6 +684,14 @@ choosing. The host can still start any round. Not in QuizzBot-Tom's games.
 A game's scores are saved as each round ends. If the site restarts, the host's
 next game (within six hours) carries on from them: each person gets their
 points back as they join, and the game goes on the league table once.
+
+## Hand over host
+
+Between rounds the host remote has *Hand over host*: pick a player and they
+become the host of the same game. Their phone turns into the remote, the old
+host's phone joins as a player, and everyone keeps their points (the new
+host's wait for them, should they play again later). The telly carries on
+untouched. Not in QuizzBot-Tom's games.
 
 ## Pause
 

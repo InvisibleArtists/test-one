@@ -705,6 +705,19 @@
       }
       if (state.stage === "final") main.appendChild(doing({ action: "resetScores" }, "btn big", "New game, same players"));
     }
+    // Somebody else's turn to host: they get this remote, and this phone joins in.
+    if (state.handTo && state.handTo.length) {
+      var hand = node("details", "panel");
+      hand.appendChild(node("summary", "eyebrow", "Hand over host"));
+      hand.appendChild(node("p", "muted small", "Pick who hosts next. They get the remote and the answers, you join as a player, and everyone keeps their points."));
+      state.handTo.forEach(function (p) {
+        hand.appendChild(button(p.name, "btn", function () {
+          if (!confirm("Hand the game over to " + p.name + "?")) return;
+          act({ action: "handOver", to: p.id }).then(function (r) { if (r && r.ok) location.replace("/play?pin=" + encodeURIComponent(session.pin)); });
+        }));
+      });
+      main.appendChild(hand);
+    }
     if (state.finished) {
       main.appendChild(node("p", "muted small", "That game is finished. The league table is on everyone’s home page."));
       return;
@@ -747,6 +760,7 @@
       QMIcons.lead(b.appendChild(node("span", "t", r.name)), QMIcons.forRound(r.kind, r.topic));
       b.appendChild(node("span", "m", [r.cards ? "Card game" : STYLE[r.kind], r.questions + (r.kind === "survey" ? " board" : r.kind === "timeline" ? " card" : " question") + (r.questions === 1 ? "" : "s")].filter(Boolean).join(" · ")));
       b.appendChild(QMIcons.status(r.mark));
+      if (r.mark === "spent") b.style.opacity = ".55";
       pick.appendChild(b);
     });
     main.appendChild(pick);

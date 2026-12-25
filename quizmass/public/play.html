@@ -279,6 +279,8 @@
     if (state) el("paused").classList.toggle("hidden", !state.paused);
   });
   source.addEventListener("inv", function (ev) { try { if (invUI) invUI.screen.frame(JSON.parse(ev.data)); } catch (e) {} });
+  // The host has handed the game to you: this phone becomes the remote.
+  source.addEventListener("hosting", function () { source.close(); location.replace("/remote?pin=" + encodeURIComponent(session.pin)); });
   source.addEventListener("kicked", function () {
     source.close();
     try { sessionStorage.removeItem("quizmass-session"); } catch (e) {}

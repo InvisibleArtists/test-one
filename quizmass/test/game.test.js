@@ -3521,6 +3521,56 @@ function fetchBytes(urlPath, who) {
   for (const s of [telly, top, bottom]) s.close();
   })();
 
+  // --- hand over host ---------------------------------------------------------
+  await (async () => {
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const a1 = (await post('/api/join', { pin }, sonia)).body.token, a2 = (await post('/api/join', { pin }, isla)).body.token;
+  const telly = stream(pin, hTok), s1 = stream(pin, a1), s2 = stream(pin, a2);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  await wait(80);
+  // Give them something to keep.
+  app.gameOf(pin).players.get(a1).score = 900; app.gameOf(pin).players.get(a2).score = 400;
+  check('between rounds the host is offered the players to hand over to', () => assert.deepStrictEqual(telly.latest().handTo.map((p) => p.name).sort(), ['Isla', 'Sonia']));
+  const oldRemoteStream = stream(pin, rTok);
+  await wait(40);
+  const cheek = await act(a1, { action: 'handOver', to: 'sonia' });
+  const nobody = await act(rTok, { action: 'handOver', to: 'rachel' });
+  check('only the host hands over, and only to someone in the game', () => { assert.notStrictEqual(cheek.status, 200); assert.notStrictEqual(nobody.status, 200); });
+  const done = await act(rTok, { action: 'handOver', to: 'sonia' });
+  await wait(80);
+  check('the new host is the host, and is told so on their phone', () => {
+    assert.strictEqual(done.status, 200);
+    assert.strictEqual(telly.latest().host.name, 'Sonia');
+    assert.ok(s1.others.some((o) => o.event === 'hosting'));
+    assert.strictEqual(telly.latest().playerCount, 1);
+  });
+  const oldRemote = await act(rTok, { action: 'menu' });
+  const newR = await post('/api/remote', { pin }, sonia), danR = await post('/api/remote', { pin }, dan);
+  check('the old remote stops, and the new host gets theirs', () => {
+    assert.notStrictEqual(oldRemote.status, 200); assert.strictEqual(newR.status, 200); assert.notStrictEqual(danR.status, 200);
+  });
+  const stillTelly = await post('/api/screen', { pin }, dan);
+  check('the telly carries on, even on the old host’s laptop', () => { assert.strictEqual(stillTelly.status, 200); assert.strictEqual(stillTelly.body.token, hTok); });
+  const danSeat = (await post('/api/join', { pin }, dan)).body.token;
+  const s3 = stream(pin, danSeat);
+  await wait(80);
+  check('the old host joins as a player, and everyone else keeps their points', () => {
+    assert.strictEqual(s3.latest().you.score, 0);
+    assert.strictEqual(s2.latest().you.score, 400);
+  });
+  await act(newR.body.token, { action: 'handOver', to: 'dan' });
+  const back = (await post('/api/join', { pin }, sonia)).body.token;
+  const s4 = stream(pin, back);
+  await wait(80);
+  check('handing back, the one who hosted gets their points back when they rejoin', () => {
+    assert.strictEqual(telly.latest().host.name, 'Dan'); assert.strictEqual(s4.latest().you.score, 900);
+  });
+  await act((await post('/api/remote', { pin }, dan)).body.token, { action: 'endGame' });
+  for (const s of [telly, s1, s2, s3, s4, oldRemoteStream]) s.close();
+  })();
+
   // --- pause -----------------------------------------------------------------
   await (async () => {
   const usual = app.AUTO_NEXT.ms;
@@ -3881,13 +3931,16 @@ function fetchBytes(urlPath, who) {
       log.push(entry(songs, songs.questions.find((q) => q.song.title === 'Billie Jean'), now - app.REPEAT.ms - 1000));
       assert.strictEqual(app.dealQuestions(songs, now).length, songs.questions.length);
     });
-    check('a round played twice running is made up from the ones asked longest ago', () => {
+    check('a round asked in full today has nothing left to deal', () => {
       log.length = 0;
       const songs = round('whats-that-song');
       songs.questions.forEach((q, i) => log.push(entry(songs, q, now - (50 - i) * 60000)));
-      const dealt = app.dealQuestions(songs, now);
-      assert.strictEqual(dealt.length, app.ROUND_MIN);
-      assert.deepStrictEqual(dealt.map((q) => q.song.title).sort(), songs.questions.slice(0, app.ROUND_MIN).map((q) => q.song.title).sort());
+      assert.strictEqual(app.dealQuestions(songs, now).length, 0, 'never the same question inside the day');
+      // Only the same band, not the same question: those make a short round up.
+      log.length = 0;
+      const sang = round('who-sang-it');
+      sang.questions.forEach((q, i) => log.push(Object.assign(entry(sang, q, now - (50 - i) * 60000), { key: 'another question ' + i })));
+      assert.strictEqual(app.dealQuestions(sang, now).length, Math.min(app.ROUND_MIN, sang.questions.length));
     });
 
     // In a real game.
@@ -3924,13 +3977,37 @@ function fetchBytes(urlPath, who) {
     const theirs = await get('/api/asked', sonia);
     check('the organiser can read the log, newest first, and nobody else can', () => {
       assert.strictEqual(mine.status, 200);
-      assert.strictEqual(mine.body.restMinutes, 60);
+      assert.strictEqual(mine.body.restMinutes, 1440);
       assert.strictEqual(mine.body.asked.length, 3);
       assert.strictEqual(mine.body.asked[0].answer, firsts[2].logged.answer);
       assert.strictEqual(mine.body.asked[0].resting, true);
       assert.strictEqual(mine.body.asked[0].subjects, undefined);
       assert.strictEqual(theirs.status, 403);
     });
+    // A round with nothing new left cannot be started, and says so.
+    app.DEAL.on = true;
+    const g2 = await post('/api/host', { type: 'music' }, dan);
+    const telly2 = stream(g2.body.pin, g2.body.token);
+    await wait(60);
+    const songs2 = QUIZ.rounds.find((r) => r.id === 'whats-that-song');
+    songs2.questions.forEach((q) => log.push(entry(songs2, q, now - 23 * 3600000)));
+    await post('/api/action', { pin: g2.body.pin, token: g2.body.token, action: 'pretend', on: true });
+    await wait(60);
+    const spent = await post('/api/action', { pin: g2.body.pin, token: g2.body.token, action: 'startRound', round: telly2.latest().rounds.find((r) => r.id === 'whats-that-song').index });
+    check('a round whose every question was asked in the last 24 hours is marked, and will not start', () => {
+      assert.strictEqual(spent.status, 409);
+      assert.match(spent.body.error, /24 hours/);
+      assert.strictEqual(telly2.latest().rounds.find((r) => r.id === 'whats-that-song').mark, 'spent');
+      assert.strictEqual(telly2.latest().stage, 'lobby');
+    });
+    log.length = 0;
+    songs2.questions.forEach((q) => log.push(entry(songs2, q, now - 25 * 3600000)));
+    await post('/api/action', { pin: g2.body.pin, token: g2.body.token, action: 'pretend', on: false });
+    await wait(60);
+    check('a day later it is back', () => assert.notStrictEqual(telly2.latest().rounds.find((r) => r.id === 'whats-that-song').mark, 'spent'));
+    app.DEAL.on = false;
+    await post('/api/action', { pin: g2.body.pin, token: g2.body.token, action: 'endGame' });
+    telly2.close();
     telly.close();
     log.length = 0;
   }

@@ -1548,8 +1548,8 @@ function tomConfig(person, body) {
  * ------------------------------------------------------------------ */
 
 const DEAL = { on: true };                   // the tests turn it off to play rounds as written
-const REPEAT = { ms: 60 * 60 * 1000 };       // how long before a question, band, song or film may come back
-const ASKED_KEEP = 600;                      // log entries kept
+const REPEAT = { ms: 24 * 60 * 60 * 1000 };       // how long before a question, band, song or film may come back
+const ASKED_KEEP = 3000;                      // log entries kept
 const ASKED_DAYS = 14;
 const ROUND_MIN = 5;                         // a round never shrinks below this while it has questions to spare
 const NOT_DEALT = ['santa'];
@@ -1652,7 +1652,8 @@ const EARLIER_MS = 18 * 3600000;
 function roundMarks(game) {
   const since = Math.max(0, Date.now() - EARLIER_MS);
   const before = new Set(askedLog().filter((e) => e.at >= since && e.at < game.createdAt).map((e) => e.kind + '|' + e.round));
-  return (r) => game.playedRounds.includes(r.id) ? 'played' : game.partRounds.has(r.id) ? 'part'
+  const keys = new Set(recentlyAsked(Date.now()).map((e) => e.key));
+  return (r) => game.playedRounds.includes(r.id) ? 'played' : spentRound(game, r, keys) ? 'spent' : game.partRounds.has(r.id) ? 'part'
     : before.has(r.kind + '|' + String(r.name || '').slice(0, 60)) ? 'earlier' : 'todo';
 }
 
@@ -1679,8 +1680,10 @@ function mixOptions(round, question) {
   return Object.assign({}, question, { a: order.map((i) => question.a[i]), c: order.indexOf(question.c) });
 }
 // The questions for one play of a round: shuffled, the ones not asked for
-// longest first, with nothing from the last hour. If that leaves the round
-// too short, the ones asked longest ago make it up.
+// longest first. A question asked in the last 24 hours is never dealt again.
+// One that only shares a band, song or film with something asked is kept
+// back too, unless the round would be too short without it.
+// A round with nothing left to ask cannot be started until some of it is a day old.
 function dealQuestions(round, now) {
   const recent = recentlyAsked(now);
   const picked = [];
@@ -1696,6 +1699,8 @@ function dealQuestions(round, now) {
     for (const e of recent) if (clashes(about, e)) last = Math.max(last, e.at);
     // Two of the same band in one round is a repeat too, and the last resort.
     if (!last && taken.some((t) => clashes(about, t))) last = Infinity;
+    // The very same question never comes back inside the day, whatever else runs short.
+    if (recent.some((e) => e.key === about.key)) continue;
     if (last) held.push({ question, last });
     else { picked.push(question); taken.push(about); }
   }
@@ -1703,6 +1708,19 @@ function dealQuestions(round, now) {
   held.sort((a, b) => a.last - b.last);
   while (picked.length < least && held.length) picked.push(held.shift().question);
   return picked.map((question) => mixOptions(round, question));
+}
+const aboutKeys = new WeakMap();
+function keyOf(round, question) {
+  if (!aboutKeys.has(question)) aboutKeys.set(question, aboutQuestion(round, question).key);
+  return aboutKeys.get(question);
+}
+// Has every question in this round been asked in the last day?
+function spentRound(game, round, keys) {
+  if (!DEAL.on || !round || round.cards || round.own || NOT_DEALT.includes(round.kind)) return false;
+  const full = (game.fullRounds && game.fullRounds.get(round.id)) || round.questions;
+  if (!full.length) return false;
+  const recent = keys || new Set(recentlyAsked(Date.now()).map((e) => e.key));
+  return full.every((q) => recent.has(keyOf(round, q)));
 }
 function dealRound(game, index) {
   const round = game.rounds[index];
@@ -1875,8 +1893,9 @@ function hostView(game) {
     roundWon: game.roundWon || null,
     awards: game.awards || null,
     answered: game.answers.size,
-    carried: !!game.carry && game.playedRounds.length === 0
+    carried: !!game.carriedOver && game.playedRounds.length === 0
   };
+  if (!game.tom && !game.finished && BREAKS.includes(game.stage)) view.handTo = realPlayers(game).map(([, p]) => ({ id: p.personId, name: p.name }));
   if (game.warm) view.grid = gridView(game, null);
   if (game.inv) view.inv = invView(game, null);
   if (round) {
@@ -2825,7 +2844,7 @@ function chooser(game) {
   if (game.stage !== 'roundend' || game.warm || game.tom || game.finished) return null;
   const real = realPlayers(game);
   if (real.length < 2) return null;
-  const left = game.rounds.map((r, index) => ({ index, name: r.name, kind: r.kind, topic: r.topic })).filter((r) => !game.playedRounds.includes(game.rounds[r.index].id));
+  const left = game.rounds.map((r, index) => ({ index, name: r.name, kind: r.kind, topic: r.topic })).filter((r) => !game.playedRounds.includes(game.rounds[r.index].id) && !spentRound(game, game.rounds[r.index]));
   if (!left.length) return null;
   const ids = new Set(real.map(([, p]) => p.id));
   const last = leaderboard(game).filter((p) => ids.has(p.id)).pop();
@@ -3552,6 +3571,7 @@ function carryOn(game) {
   game.leagueId = record.id;
   game.roundLog = (record.roundLog || []).map((r) => ({ played: r.played || [], winners: r.winners || [] }));
   game.carry = {};
+  game.carriedOver = true;
   for (const p of record.players) game.carry[p.id] = p.score;
   for (const player of game.players.values()) if (game.carry[player.personId]) player.score = game.carry[player.personId];
 }
@@ -3623,7 +3643,7 @@ function tomStart(game) {
 function tomNext(game) {
   clearTimer(game);
   if (!game.tom || games.get(game.pin) !== game) return;
-  const left = game.rounds.map((r, i) => i).filter((i) => !game.playedRounds.includes(game.rounds[i].id));
+  const left = game.rounds.map((r, i) => i).filter((i) => !game.playedRounds.includes(game.rounds[i].id) && !spentRound(game, game.rounds[i]));
   const skipped = game.tom.skipped || [];
   const pick = left.find((i) => game.rounds[i].id === game.tom.pick);
   const fresh = left.filter((i) => !skipped.includes(game.rounds[i].id));
@@ -3652,7 +3672,7 @@ function tomAfterRound(game) {
   return false;
 }
 function startRoundAt(game, index) {
-  // A fresh shuffle each time, with nothing from the last hour.
+  // A fresh shuffle each time, with nothing from the last 24 hours.
   dealRound(game, index);
   fetchCovers(game.rounds[index]).catch(() => {});
   game.warm = null;
@@ -4018,6 +4038,7 @@ function hostAction(game, body) {
         return { error: 'No such round.' };
       }
       if (game.finished) return { error: 'That game is finished. Start a new one to play on.' };
+      if (spentRound(game, game.rounds[index])) return { error: 'Every question in that round has been asked in the last 24 hours. Pick another round.' };
       if (body.penalty === true || body.penalty === false) game.penaltyNext = body.penalty;
       // Started by hand in one of Tom's games: he carries on from there.
       if (game.tom) game.tom.state = 'running';
@@ -4161,6 +4182,30 @@ function hostAction(game, body) {
       if (!BREAKS.includes(game.stage)) return { error: 'Finish the round first.' };
       startGrid(game);
       return { ok: true };
+    // ---- somebody else hosts from here: same game, same players, same points
+    case 'handOver': {
+      if (game.tom) return { error: 'QuizzBot-Tom is hosting this one.' };
+      if (!BREAKS.includes(game.stage) || game.finished) return { error: 'Hand over between rounds.' };
+      const found = [...game.players].find(([, p]) => p.personId && p.personId === body.to);
+      const person = found && personById(found[1].personId);
+      if (!person) return { error: 'Pick somebody who is in the game.' };
+      if (openGameOf(person.id, game)) return { error: person.name + ' has another game open. They need to end it first.' };
+      // Their points wait for them, should they play again later.
+      game.carry = Object.assign({}, game.carry, { [person.id]: found[1].score });
+      game.screens = (game.screens || []).concat(game.host.id);
+      for (const client of game.clients) if (client.token === found[0]) sseSend(client.res, 'hosting', {});
+      dropPlayer(game, found[0]);
+      game.host = { id: person.id, name: person.name, title: person.title || game.host.title };
+      // The telly carries on as it is. The old remote stops; the new host opens theirs.
+      game.remoteToken = token();
+      for (const client of [...game.clients]) {
+        if (client.role !== 'remote' && client.token !== found[0]) continue;
+        game.clients.delete(client);
+        try { client.res.end(); } catch (e) {}
+      }
+      broadcast(game);
+      return { ok: true };
+    }
     case 'invaders':
       if (!BREAKS.includes(game.stage) && game.stage !== 'inv') return { error: 'Finish the round first.' };
       startInv(game);
@@ -5154,7 +5199,7 @@ async function route(req, res) {
     if (pathname === '/api/screen') {
       const game = games.get(clean(body.pin, 8));
       if (!game) return sendJson(res, 404, { error: 'That game has ended.' });
-      if (game.host.id !== me.id) return sendJson(res, 403, { error: 'Only ' + game.host.name + ' can open the telly screen for this game.' });
+      if (game.host.id !== me.id && !(game.screens || []).includes(me.id)) return sendJson(res, 403, { error: 'Only ' + game.host.name + ' can open the telly screen for this game.' });
       return sendJson(res, 200, { pin: game.pin, token: game.hostToken });
     }
 
@@ -5297,4 +5342,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
