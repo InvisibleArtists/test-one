@@ -80,7 +80,9 @@
   .roundbtn .rstatus { margin-top: 5px; }
   body .btn.roundbtn { border-radius: 22px; padding: 14px 18px; }
   .ladder { display: flex; flex-direction: column; gap: 6px; }
-  .rung { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; }
+  .reshead { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr) 5.2rem 4.4rem; gap: 10px; padding: 0 16px; font-size: .82rem; font-weight: 800; }
+  .reshead span:nth-child(n+3), .rung .gain, .rung .pts { text-align: right; }
+  .rung { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr) 5.2rem 4.4rem; gap: 10px; align-items: center; padding: 8px 14px; border-radius: var(--r); background: var(--panel); border: 2px solid var(--line); font-weight: 700; }
   .rung .pts { font-family: var(--font-display); color: var(--bulb); }
   .flash { min-height: 1.3em; text-align: center; font-weight: 700; color: var(--rasp-hi); }
   .linkbtn { background: none; border: none; padding: 10px 4px; min-height: 44px; color: var(--cream); font: inherit; font-weight: 700; text-decoration: underline; }
@@ -652,12 +654,14 @@
     if (state.stage !== "lobby" && state.players.length) {
       var scores = node("div", "panel gold");
       scores.appendChild(node("p", "eyebrow", state.stage === "final" ? "Final scores" : "Standings"));
-      var ladder = node("div", "ladder");
+      var ladder = node("div", "ladder"), head = ladder.appendChild(node("div", "reshead"));
+      ["", "", state.stage === "final" ? "Last round" : "This round", "Total"].forEach(function (t) { head.appendChild(node("span", "", t)); });
       state.players.forEach(function (p, i) {
         var rung = node("div", "rung");
         rung.appendChild(node("span", "muted", String(i + 1)));
         rung.appendChild(node("span", "", p.name));
-        rung.appendChild(node("span", "pts tnum", String(p.score)));
+        rung.appendChild(QMIcons.gained(p.gained));
+        rung.appendChild(node("span", "pts tnum", p.score.toLocaleString("en-GB")));
         ladder.appendChild(rung);
       });
       scores.appendChild(ladder);

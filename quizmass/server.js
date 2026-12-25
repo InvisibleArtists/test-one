@@ -1801,7 +1801,7 @@ function typeName(game) {
 function leaderboard(game) {
   return [...game.players]
     .sort((a, b) => b[1].score - a[1].score || a[1].name.localeCompare(b[1].name))
-    .map(([t, p], i) => Object.assign({ id: p.id, name: p.name, score: p.score, rank: i + 1, last: p.last },
+    .map(([t, p], i) => Object.assign({ id: p.id, name: p.name, score: p.score, rank: i + 1, last: p.last, gained: p.gained === undefined ? null : p.gained },
       p.pretend ? { pretend: true } : {}));
 }
 
@@ -2610,7 +2610,7 @@ function playerView(game, playerToken) {
     tom: tomView(game, me),
     roundWon: game.roundWon || null,
     awards: game.awards || null,
-    top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank }))
+    top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank, gained: p.gained }))
   };
   if (BREAKS.includes(game.stage) && me) view.juke = jukeView(game, me.id);
   if (BREAKS.includes(game.stage)) view.ttt = tttPlayerView(game, playerToken);
@@ -3258,9 +3258,15 @@ function leagueData() {
 function realPlayers(game) {
   return [...game.players].filter(([, pl]) => pl.personId && !pl.pretend);
 }
+// What each player made in the round just played, for the results.
+function noteGains(game) {
+  const gain = (t, pl) => pl.score - (game.roundStart && game.roundStart.has(t) ? game.roundStart.get(t) : 0);
+  for (const [t, pl] of game.players) pl.gained = gain(t, pl);
+  return gain;
+}
 function closeRound(game, round) {
   if (round.kind === 'grid') return;
-  const gain = (t, pl) => pl.score - (game.roundStart && game.roundStart.has(t) ? game.roundStart.get(t) : 0);
+  const gain = noteGains(game);
   // On the screen, whoever did best, pretend players and all.
   const all = [...game.players].map(([t, pl]) => ({ name: pl.name, gain: gain(t, pl) }));
   const most = Math.max(0, ...all.map((g) => g.gain));
@@ -3453,7 +3459,7 @@ function startRoundAt(game, index) {
 // A new game for the same people: the one just played goes on the league table first.
 function resetGame(game) {
   finishGame(game);
-  for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; }
+  for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; delete player.gained; }
   game.leagueId = crypto.randomBytes(6).toString('hex');
   game.finished = false;
   game.roundWon = null;
@@ -3772,6 +3778,7 @@ function hostAction(game, body) {
       const round = currentRound(game);
       if (round && !game.warm && !game.playedRounds.includes(round.id) && [...game.players.values()].some((p) => p.score > 0)) {
         // Cut short, so nobody won the round, but the game was played.
+        noteGains(game);
         game.playedRounds.push(round.id);
         game.roundLog.push({ played: realPlayers(game).map(([, pl]) => pl.personId), winners: [] });
       }

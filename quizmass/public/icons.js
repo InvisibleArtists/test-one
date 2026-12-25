@@ -85,6 +85,13 @@
     s.appendChild(document.createTextNode(m[1]));
     return s;
   }
+  // Points made in the round, for the results: +1,250, -50, 0, or a dash for nobody yet.
+  function gained(n) {
+    var s = document.createElement("span");
+    s.className = "gain" + (n > 0 ? " up" : n < 0 ? " down" : "");
+    s.textContent = n === null || n === undefined ? "\u2013" : (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n).toLocaleString("en-GB");
+    return s;
+  }
   function make(name, cls) {
     var holder = document.createElement("span");
     holder.innerHTML = markup(name);          // our own drawings, never anyone's text
@@ -119,7 +126,7 @@
     }
   }
 
-  var api = { ICONS: ICONS, KIND: KIND, TOPIC: TOPIC, GAME: GAME, forRound: forRound, markup: markup, make: make, status: status, lead: lead, label: label, fill: fill };
+  var api = { ICONS: ICONS, KIND: KIND, TOPIC: TOPIC, GAME: GAME, forRound: forRound, markup: markup, make: make, status: status, gained: gained, lead: lead, label: label, fill: fill };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else {
     window.QMIcons = api;

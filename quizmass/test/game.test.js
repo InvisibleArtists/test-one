@@ -3977,6 +3977,10 @@ function fetchBytes(urlPath, who) {
       assert.strictEqual(hs.latest().stage, 'roundend');
       assert.deepStrictEqual(hs.latest().roundWon.names, ['Sonia']);
       assert.strictEqual(hs.latest().roundWon.gain, ss.latest().you.score);
+      const got = (name) => hs.latest().players.find((pl) => pl.name === name).gained;
+      assert.strictEqual(got('Sonia'), ss.latest().you.score);
+      assert.strictEqual(got('Isla'), 0);
+      assert.strictEqual(ss.latest().top[0].gained, got('Sonia'));
       assert.deepStrictEqual(ss.latest().roundWon.names, ['Sonia']);
     });
 
@@ -4004,6 +4008,13 @@ function fetchBytes(urlPath, who) {
     check('a game cannot be finished in the middle of a round', () => assert.strictEqual(midway.status, 409));
     for (let n = 0; n < 40 && hs.latest().stage !== 'roundend'; n++) { await act(host, { action: 'next' }); await wait(40); }
 
+    check('the results show what each made in that round alone', () => {
+      for (const [name, was] of [['Autumn', before.a], ['Isla', before.i]]) {
+        const pl = hs.latest().players.find((x) => x.name === name);
+        assert.strictEqual(pl.gained, pl.score - was);
+        assert.ok(pl.gained !== pl.score || was === 0);
+      }
+    });
     const unfinished = await get('/api/league', isla);
     check('nothing goes on the table until the game is finished', () => assert.ok(unfinished.body.table.every((row) => row.games === 0)));
     await act(host, { action: 'finish' });

@@ -141,7 +141,9 @@
   .streak { font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: var(--mustard); padding: 4px 14px; border-radius: 999px; }
 
   .top { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
-  .toprow { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: 10px; align-items: center; padding: 9px 14px; border-radius: var(--r); background: rgba(42, 11, 48, .86); border: 2px solid var(--line); font-size: .95rem; }
+  .reshead { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr) 5.2rem 4.4rem; gap: 10px; padding: 0 16px; font-size: .82rem; font-weight: 800; }
+  .reshead span:nth-child(n+3), .toprow .gain, .toprow .s { text-align: right; }
+  .toprow { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr) 5.2rem 4.4rem; gap: 10px; align-items: center; padding: 9px 14px; border-radius: var(--r); background: rgba(42, 11, 48, .86); border: 2px solid var(--line); font-size: .95rem; }
   .toprow.you { border-color: var(--mustard); }
   .toprow .p { font-family: var(--font-display); color: var(--muted); text-align: center; }
   .toprow .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1166,12 +1168,15 @@
       s.appendChild(more);
     }
     if (state.tom && !final && state.tom.next) s.appendChild(node("p", "sub", "QuizzBot-Tom is picking the next round."));
-    var top = node("div", "top");
+    var top = node("div", "top results");
+    var head = top.appendChild(node("div", "reshead"));
+    ["", "", state.stage === "final" ? "Last round" : "This round", "Total"].forEach(function (t) { head.appendChild(node("span", "", t)); });
     (state.top || []).forEach(function (p) {
       var row = node("div", "toprow" + (state.you && p.name === state.you.name ? " you" : ""));
       row.appendChild(node("span", "p", String(p.rank)));
       row.appendChild(node("span", "n", p.name));
-      row.appendChild(node("span", "s", String(p.score)));
+      row.appendChild(QMIcons.gained(p.gained));
+      row.appendChild(node("span", "s", p.score.toLocaleString("en-GB")));
       top.appendChild(row);
     });
     var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");

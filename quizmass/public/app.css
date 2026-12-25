@@ -287,6 +287,11 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .roundcard.played, .roundbtn.played { border-color: var(--teal); }
 .roundcard.played .t, .roundcard.played .d, .roundbtn.played .t, .roundbtn.played .m { opacity: .6; }
 
+/* Points made in the round just played, beside the total. */
+.gain { font-family: var(--font-display); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.gain.up { color: var(--teal-hi); }
+.gain.down { color: var(--rasp-hi); }
+
 /* The jukebox's player: what is next, and how loud. */
 .jukeafter { display: flex; align-items: center; gap: 10px; margin-top: 10px; min-width: 0; }
 .jukeafter.hidden { display: none; }

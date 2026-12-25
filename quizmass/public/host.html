@@ -218,14 +218,15 @@
 
   /* ---- scores ---- */
   .ladder { display: flex; flex-direction: column; gap: 10px; }
-  .rung { display: grid; grid-template-columns: 2.6rem 1fr auto; align-items: center; gap: 14px; padding: 12px 18px; border-radius: var(--r-big); background: rgba(42, 11, 48, .86); border: 2px solid var(--line); }
+  .runghead { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) 8rem 8rem; gap: 14px; padding: 0 21px; margin-bottom: -4px; font-weight: 800; font-size: 1rem; }
+  .runghead span:nth-child(n+3), .rung .gain, .rung .pts { text-align: right; }
+  .rung { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) 8rem 8rem; align-items: center; gap: 14px; padding: 12px 18px; border-radius: var(--r-big); background: rgba(42, 11, 48, .86); border: 2px solid var(--line); }
   .rung.lead { border-color: var(--mustard); box-shadow: 0 0 0 5px rgba(255, 138, 42, .3); }
   .rung .pos { width: 2.4rem; height: 2.4rem; border-radius: 50%; display: grid; place-items: center; background: var(--panel-hi); font-family: var(--font-display); font-size: 1.2rem; color: var(--muted); }
   .rung.lead .pos { background: var(--mustard); color: var(--ink); }
   .rung .nm { font-weight: 800; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rung .pts { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--bulb); }
-  .rung .delta { font-family: var(--font-body); font-size: .82rem; font-weight: 800; color: var(--teal-hi); }
-  .rung .delta.lost { color: var(--rasp-hi); }
+  .rung .gain { font-size: 1.4rem; }
   .tomcard { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 14px 18px; border: 2px solid var(--frame); border-radius: var(--r-big); background: rgba(42, 11, 48, .86); box-shadow: 0 0 0 5px var(--frame-glow); }
   .tomnext { display: flex; align-items: center; gap: 16px; font-weight: 800; color: var(--muted); }
   .tomnext .nextbar { flex: 1; }
@@ -2605,26 +2606,15 @@
       add(ladder, "p", "muted", "No players.");
       return;
     }
+    var head = add(ladder, "div", "runghead", "");
+    ["", "", state.stage === "final" ? "Last round" : "This round", "Total"].forEach(function (t) { add(head, "span", "", t); });
     state.players.forEach(function (p, i) {
       var rung = document.createElement("div");
       rung.className = "rung" + (i === 0 && p.score > 0 ? " lead" : "");
       add(rung, "span", "pos", String(i + 1));
       add(rung, "span", "nm", p.name);
-      var pts = document.createElement("span");
-      pts.className = "pts";
-      pts.textContent = p.score;
-      if (p.last && p.last.lost) {
-        var off = document.createElement("span");
-        off.className = "delta lost";
-        off.textContent = " −" + p.last.lost;
-        pts.appendChild(off);
-      } else if (p.last && p.last.correct) {
-        var delta = document.createElement("span");
-        delta.className = "delta";
-        delta.textContent = " +" + p.last.points;
-        pts.appendChild(delta);
-      }
-      rung.appendChild(pts);
+      rung.appendChild(QMIcons.gained(p.gained));
+      add(rung, "span", "pts", p.score.toLocaleString("en-GB"));
       ladder.appendChild(rung);
     });
   }
