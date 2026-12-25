@@ -154,11 +154,12 @@ const AUTO_NEXT = { ms: 5000, not: ['survey', 'santa'], payoffMs: 90000 };
 // Before each question there is a short count, so everyone is looking at
 // the right screen when it starts. A top-answers board opens on its teams
 // instead, so it has none.
-const READY = { ms: 3000, not: ['survey'] };
+// rulesMs: the count before the first question of a round with double points or wrong answers counting, long enough to read why.
+const READY = { ms: 3000, rulesMs: 9000, not: ['survey'] };
 // Two switches the host sets for a round: "double points", for everyone, and
 // "wrong answers count", the only time points are lost.
 const DOUBLE = { not: ['survey', 'santa'] };
-const PENALTY = { points: 50, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 'whatnext', 'photo', 'hair', 'emoji', 'timeline', 'buzz', 'intro', 'reveal'] };
+const PENALTY = { points: 500, kinds: ['quiz', 'song', 'tune', 'lyric', 'video', 'whatnext', 'photo', 'hair', 'emoji', 'timeline', 'buzz', 'intro', 'reveal'] };
 // The league: a game's quiz points only decide that game. What goes on the
 // table is where you came.
 const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 60 };
@@ -2578,8 +2579,8 @@ function partyHost(game, round, question, view) {
   } else if (kind === 'niche') {
     out.phase = party.phase;
     out.seconds = NICHE.seconds;
-    if (party.phase === 'write') view.answered = party.entries.size;
-    else {
+    view.answered = party.entries.size;
+    if (party.phase !== 'write') {
       // Names stay off until the host has chosen, so the answer wins and not the person.
       out.entries = party.order.map((t) => Object.assign({ text: party.entries.get(t) },
         revealed ? { name: nameOf(game, t) || '', won: t === party.winner } : {}));
@@ -2939,6 +2940,11 @@ function viewFor(game, client) {
   const view = client.role === 'host' ? hostView(game) : client.role === 'remote' ? remoteView(game) : playerView(game, client.token);
   view.paused = !!game.paused;
   if (game.streakers && game.stage === 'reveal' && !game.paused) view.streak = { names: game.streakers.names, n: game.streakers.n, in: game.streakers.at - Date.now(), ms: STREAK.ms };
+  // Between rounds every phone shows what there is to play, and what has been played.
+  if (client.role === 'player' && !game.tom && !game.finished && (game.stage === 'lobby' || game.stage === 'roundend')) {
+    const markOf = roundMarks(game);
+    view.roundList = game.rounds.map((r) => ({ name: r.name, kind: r.kind, topic: r.topic, mark: markOf(r) }));
+  }
   const pick = chooser(game);
   if (pick) view.chooser = client.role === 'player' && client.token === pick.token ? { name: pick.name, you: true, rounds: pick.rounds } : { name: pick.name };
   view.canPause = PAUSABLE.includes(game.stage) && !game.warm;
@@ -3811,16 +3817,18 @@ function getReady(game) {
   if (!round) return;
   if (!READY.ms || READY.not.includes(round.kind)) return askQuestion(game);
   game.stage = 'ready';
-  game.readyAt = Date.now() + READY.ms;
+  game.readyRules = !!READY.rulesMs && game.questionIndex === 0 && !!(game.roundDouble || game.roundPenalty);
+  game.readyMs = game.readyRules ? READY.rulesMs : READY.ms;
+  game.readyAt = Date.now() + game.readyMs;
   game.answers = new Map();
   game.buzzed = null;
   game.winner = null;
   game.waiting = false;
-  startTimer(game, () => { game.timer = null; askQuestion(game); }, READY.ms);
+  startTimer(game, () => { game.timer = null; askQuestion(game); }, game.readyMs);
   broadcast(game);
 }
 function readyView(game) {
-  return game.stage === 'ready' ? { ready: { in: Math.max(0, game.readyAt - Date.now()), ms: READY.ms } } : {};
+  return game.stage === 'ready' ? { ready: { in: Math.max(0, game.readyAt - Date.now()), ms: game.readyMs || READY.ms, rules: !!game.readyRules } } : {};
 }
 
 function askQuestion(game) {

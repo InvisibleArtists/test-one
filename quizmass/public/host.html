@@ -1047,16 +1047,19 @@
     <p class="lobbytip"><span class="eyebrow"><span data-icon="bulb"></span> Tip</span><span data-tips="telly"></span></p>
     <div>
       <div class="spread" style="margin-bottom:10px">
-        <p class="eyebrow">Start a round</p>
-        <p class="muted small" style="margin:0 0 8px">Press and hold a round to mark it played, or to do.</p>
+        <p class="eyebrow">The rounds</p>
+        <p class="muted small" id="rounds-where" style="margin:0 0 8px">The rounds are on everyone’s phone, and the host starts one from the host remote. <button class="linkbtn" id="btn-rounds-here" type="button">Show them on this screen</button></p>
         <span class="row" style="gap:18px">
           <button class="btn-ghost small hidden" id="btn-finish" type="button">Finish the game</button>
           <button class="btn-ghost small" id="btn-new-game" type="button">Start a new game</button>
         </span>
       </div>
+      <div id="rounds-here" class="hidden">
+      <p class="muted small" style="margin:0 0 8px">Press and hold a round to mark it played, or to do.</p>
       <label class="penaltyswitch"><input type="checkbox" id="chk-double"> <span><b>Double points</b> in the next round, for everyone. It switches itself off again afterwards. Team boards and Secret Santa never double.</span></label>
       <label class="penaltyswitch"><input type="checkbox" id="chk-penalty"> <span><b>Wrong answers count</b> in the next round: <span id="penalty-points">50</span> points off for each wrong answer. It switches itself off again afterwards.</span></label>
       <div class="rounds" id="round-grid"></div>
+      </div>
     </div>
   </section>
 
@@ -1192,6 +1195,7 @@
       <b class="num" id="ready-num">3</b>
       <p class="word">Get ready</p>
       <span class="roundtags" id="ready-tags"></span>
+      <div class="rulecard hidden" id="ready-rules"></div>
     </div>
     <div class="row">
       <button class="btn btn-primary" id="btn-ready-go" type="button" style="flex:1">Start it now</button>
@@ -1494,6 +1498,10 @@
     Tunes.stop(); QMSpotify.pause(); stopVideo();
     show("ready");
     QMIcons.label(el("ready-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
+    var rules = el("ready-rules");
+    rules.textContent = "";
+    (state.ready.rules ? ruleLines(state.round) : []).forEach(function (l) { var p = add(rules, "p", "", ""); add(p, "b", "", l[0] + ". "); add(p, "span", "", l[1]); });
+    rules.classList.toggle("hidden", !rules.children.length);
     roundTags(el("ready-tags"));
     el("ready-what").textContent = countWord(state.round.kind) + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
     var end = Date.now() + state.ready.in;
@@ -1513,6 +1521,11 @@
 
   // In one of QuizzBot-Tom's games it skips the round, and he starts another.
   function endRound() { act({ action: state && state.tom ? "tomSkip" : "menu" }); }
+  // The telly keeps the rounds, and the two switches, to the host: on their remote, unless asked for here.
+  el("btn-rounds-here").addEventListener("click", function () {
+    var box = el("rounds-here"), shown = box.classList.toggle("hidden");
+    this.textContent = shown ? "Show them on this screen" : "Hide them again";
+  });
   el("chk-double").addEventListener("change", function () { act({ action: "double", on: this.checked }); });
   el("chk-penalty").addEventListener("change", function () { act({ action: "penalty", on: this.checked }); });
   function finishGame() {
@@ -1522,6 +1535,13 @@
   el("btn-finish").addEventListener("click", finishGame);
   el("btn-scores-finish").addEventListener("click", finishGame);
   el("btn-scores-again").addEventListener("click", function () { act({ action: "resetScores" }); });
+  // What is different about this round, in words, before its first question.
+  function ruleLines(round) {
+    var lines = [], cost = round.penalty * (round.double ? 2 : 1);
+    if (round.double) lines.push(["Double points", "Every point you win in this round counts twice."]);
+    if (round.penalty) lines.push(["Wrong answers count", "A wrong answer takes " + cost.toLocaleString("en-GB") + " points off your score. Not sure? Leaving it blank costs nothing."]);
+    return lines;
+  }
   // What is different about this round: double points, and wrong answers costing some.
   function roundTags(box) {
     box.textContent = "";
@@ -2024,6 +2044,8 @@
       el("tom-what").textContent = "He runs " + state.tom.rounds + " rounds, picked at random, and then gives out the league points. Tap a round below to choose it yourself. " +
         "Tap start here, or on any phone that has joined. You can still start a round yourself below.";
     }
+    // QuizzBot-Tom has no remote, so his rounds stay on the telly.
+    if (state.tom) { el("rounds-here").classList.remove("hidden"); el("rounds-where").classList.add("hidden"); }
     el("chk-penalty").checked = !!state.penaltyNext;
     el("chk-double").checked = !!state.doubleNext;
     el("penalty-points").textContent = state.penaltyPoints;

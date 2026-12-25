@@ -273,6 +273,7 @@
       soon.appendChild(node("p", "eyebrow", "Coming up"));
       soon.appendChild(node("p", "qtext", "Number " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "")));
       if (state.round.double) soon.appendChild(node("p", "qtext", "Double points"));
+      if (state.ready.rules) soon.appendChild(node("p", "muted small", "Everyone’s screen is explaining the rules for this round, so the count is longer."));
       soon.appendChild(node("p", "muted small", "The telly is counting it in: three, two, one."));
       QMNext.paint(soon.appendChild(QMNext.make()), state.ready);
       main.appendChild(soon);

@@ -429,7 +429,9 @@
     var num = wrap.appendChild(node("b", "num", ""));
     wrap.appendChild(node("p", "word", "Get ready"));
     if (state.round.double) wrap.appendChild(node("p", "headline", "Double points this round!"));
-    if (state.round.penalty) wrap.appendChild(node("p", "warnline", "Wrong answers cost " + state.round.penalty * (state.round.double ? 2 : 1) + " points."));
+    if (state.round.double && state.ready.rules) wrap.appendChild(node("p", "sub", "Every point you win in this round counts twice."));
+    if (state.round.penalty) wrap.appendChild(node("p", "warnline", "Wrong answers cost " + (state.round.penalty * (state.round.double ? 2 : 1)).toLocaleString("en-GB") + " points."));
+    if (state.round.penalty && state.ready.rules) wrap.appendChild(node("p", "sub", "Not sure? Leaving it blank costs you nothing."));
     wrap.appendChild(node("p", "sub", state.tom && state.tom.phones ? "The question comes up right here." : "Eyes on the big screen."));
     s.appendChild(wrap);
     var end = Date.now() + state.ready.in, shown = "";
@@ -457,6 +459,20 @@
     return n;
   }
 
+  // What there is to play tonight, and how far it has got.
+  function roundList(s) {
+    if (!state.roundList || !state.roundList.length) return;
+    var box = node("div", "waitcard");
+    box.appendChild(node("p", "eyebrow", "Tonight’s rounds"));
+    state.roundList.forEach(function (r) {
+      var row = node("div", "spread");
+      row.style.cssText = "gap:10px;padding:6px 0;align-items:center";
+      QMIcons.lead(row.appendChild(node("span", "", r.name)), QMIcons.forRound(r.kind, r.topic));
+      row.appendChild(QMIcons.status(r.mark));
+      box.appendChild(row);
+    });
+    s.appendChild(box);
+  }
   function renderWaiting() {
     var s = clearStage();
     var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");
@@ -492,6 +508,7 @@
       }
     }
     whileYouWait(s);
+    roundList(s);
     if (!busy) {
       var tip = node("p", "waittip");
       QMIcons.lead(tip.appendChild(node("span", "eyebrow", "Tip")), "bulb");
@@ -1264,6 +1281,7 @@
     var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");
     if (!busy) s.appendChild(top);
     whileYouWait(s);
+    if (!(ch && ch.you)) roundList(s);
     el("foot").textContent = final ? "Game " + state.pin : state.tom ? "Round " + (state.tom.played + 1) + " of " + state.tom.rounds + " next" : "Waiting for the next round";
   }
 

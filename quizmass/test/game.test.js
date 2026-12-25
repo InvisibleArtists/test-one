@@ -19,6 +19,8 @@ const app = require('../server.js');
 // the thing being checked.
 const READY_MS = app.READY.ms;
 app.READY.ms = 0;
+const RULES_MS = app.READY.rulesMs;
+app.READY.rulesMs = 0;
 app.DEAL.on = false;     // rounds are played as written here; the deal has its own tests
 const { server, ready, santaDraw } = app;
 const QUIZ = app.QUIZ;
@@ -3659,6 +3661,40 @@ function fetchBytes(urlPath, who) {
   for (const s of [telly, remote, p1, p2]) s.close();
   })();
 
+  // --- the rules of a special round are spelt out first --------------------------
+  await (async () => {
+  check('a wrong answer costs 500, and the rules get nine seconds', () => { assert.strictEqual(app.PENALTY.points, 500); assert.strictEqual(RULES_MS, 9000); });
+  app.READY.ms = 200; app.READY.rulesMs = 600;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const telly = stream(pin, hTok), phone = stream(pin, seat);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  check('every phone is shown the rounds between rounds, and the telly keeps its own list for the host', () => {
+    assert.strictEqual(phone.latest().roundList.length, telly.latest().rounds.length);
+    assert.ok(phone.latest().roundList.every((r) => r.name && r.mark === 'todo' || r.mark));
+  });
+  const quiz = telly.latest().rounds.find((r) => r.kind === 'quiz');
+  await act(hTok, { action: 'penalty', on: true });
+  await act(hTok, { action: 'startRound', round: quiz.index });
+  await until(() => phone.latest().stage === 'ready');
+  check('the first count of a round with wrong answers counting is the long one, with the rules', () => {
+    assert.strictEqual(phone.latest().ready.rules, true); assert.strictEqual(phone.latest().ready.ms, 600); assert.strictEqual(phone.latest().round.penalty, 500);
+    assert.strictEqual(phone.latest().roundList, undefined);
+  });
+  await until(() => telly.latest().stage === 'question');
+  await act(hTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'reveal');
+  await act(hTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'ready');
+  check('after that the count is the usual one', () => { assert.strictEqual(telly.latest().ready.rules, false); assert.strictEqual(telly.latest().ready.ms, 200); });
+  await act(hTok, { action: 'endGame' });
+  for (const s of [telly, phone]) s.close();
+  app.READY.ms = 0; app.READY.rulesMs = 0;
+  })();
+
   // --- streaks ----------------------------------------------------------------
   await (async () => {
   check('a streak is twelve, celebrated three seconds in, for five', () => assert.deepStrictEqual(app.STREAK, { at: 12, delayMs: 3000, ms: 5000 }));
@@ -4345,11 +4381,11 @@ function fetchBytes(urlPath, who) {
     check('the round the host picked is worth double for everyone, and nobody is asked', () => {
       assert.strictEqual(hs.latest().stage, 'question');
       assert.strictEqual(hs.latest().round.double, true);
-      assert.strictEqual(hs.latest().round.penalty, 50);
+      assert.strictEqual(hs.latest().round.penalty, 500);
       assert.strictEqual(hs.latest().penaltyNext, false);
       assert.strictEqual(hs.latest().doubleNext, false);
       for (const p of [ss, as, is]) assert.strictEqual(p.latest().you.doubled, true);
-      assert.strictEqual(as.latest().round.penalty, 50);
+      assert.strictEqual(as.latest().round.penalty, 500);
     });
     const late = await act(host, { action: 'double', on: true });
     check('the switch cannot be flipped in the middle of a round', () => assert.strictEqual(late.status, 409));
@@ -4382,10 +4418,10 @@ function fetchBytes(urlPath, who) {
     await act(host, { action: 'next' });
     await wait(100);
     const autumn2 = as.latest().you.score;
-    check('in a double points round a wrong answer costs a hundred', () => {
-      assert.strictEqual(ss.latest().you.score, sonia1 - 100);
-      assert.strictEqual(ss.latest().you.last.lost, 100);
-      assert.strictEqual(ss.latest().you.last.points, -100);
+    check('in a double points round a wrong answer costs a thousand', () => {
+      assert.strictEqual(ss.latest().you.score, sonia1 - 1000);
+      assert.strictEqual(ss.latest().you.last.lost, 1000);
+      assert.strictEqual(ss.latest().you.last.points, -1000);
       assert.ok(autumn2 > 1000 && autumn2 <= 2000);
     });
     // Q3: Autumn wrong, Sonia right.
@@ -4396,8 +4432,8 @@ function fetchBytes(urlPath, who) {
     await act(host, { action: 'next' });
     await wait(100);
     check('...for everyone', () => {
-      assert.strictEqual(as.latest().you.score, autumn2 - 100);
-      assert.strictEqual(as.latest().you.last.lost, 100);
+      assert.strictEqual(as.latest().you.score, autumn2 - 1000);
+      assert.strictEqual(as.latest().you.last.lost, 1000);
       assert.ok(ss.latest().you.score > sonia1);
     });
     for (let n = 0; n < 40 && hs.latest().stage !== 'roundend'; n++) { await act(host, { action: 'next' }); await wait(40); }

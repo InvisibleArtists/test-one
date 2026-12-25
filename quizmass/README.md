@@ -239,7 +239,7 @@ early), **Played earlier** (in another game in the last 18 hours) or **To do**.
   starts a round, and that round is worth double for everyone. It switches itself off afterwards. End that round early and the switch comes
   back on for the next one.
 - **Wrong answers count** is a switch above the rounds, on the telly and on the host remote. Tick it before
-  starting a round and each wrong answer in that round costs 50 points (100 in a double points round). It is
+  starting a round and each wrong answer in that round costs 500 points (1,000 in a double points round). It is
   the only time anyone loses points, nobody goes below nothing, not answering costs nothing, and it switches
   itself off after the round. It is offered for question, music, picture, buzzer and timeline rounds, not for
   the team board or the party games.
