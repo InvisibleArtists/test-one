@@ -131,7 +131,7 @@
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
   var STYLE = { tune: "Piano", song: "Song clips", video: "Video", whatnext: "What next?", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", headsup: "Heads up", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -443,7 +443,7 @@
     var q = state.question, p = state.party, kind = p.kind, revealed = state.stage === "reveal", secret = state.secret || {};
     var of = state.expected != null ? state.expected : state.playerCount;
     var card = node("div", "panel");
-    card.appendChild(progress(kind === "charades" ? "Turn" : "Question"));
+    card.appendChild(progress(kind === "charades" || kind === "headsup" ? "Turn" : "Question"));
     var help = "", label = "Show the answer";
 
     if (kind === "closest") {
@@ -462,6 +462,10 @@
       card.appendChild(node("p", "qtext", q.text));
       if (p.phase === "write") { help = state.answered + " of " + of + " have written a fake."; label = "Everyone’s done: show the fakes"; }
       else help = revealed ? "The telly shows who wrote what, and who fell for it." : state.answered + " of " + of + " have picked.";
+    } else if (kind === "headsup") {
+      card.appendChild(node("p", "qtext", p.actor ? p.actor.name + " is guessing" : "Nobody to guess"));
+      help = revealed ? "Got " + p.got + ", passed " + p.passed + "." : "Got " + p.got + ", passed " + p.passed + ". The name on the telly dims after 20 seconds.";
+      label = "End this turn";
     } else if (kind === "charades") {
       card.appendChild(node("p", "qtext", p.actor ? p.actor.name + " is acting" : "Nobody to act this one"));
       help = revealed ? (state.winner ? state.winner + " got it." : "Nobody got it.") : "Tap whoever shouts it first. They and the actor both score.";
@@ -492,12 +496,17 @@
     card.appendChild(node("p", "muted small", help));
     main.appendChild(card);
     if (secret.answerText) {
-      main.appendChild(secretBox(kind === "charades" ? "Being acted (only you and the actor can see this)" : "The answer (only you can see this)", secret.answerText, secret.note));
+      main.appendChild(secretBox(kind === "headsup" ? "They are (on the telly too, behind them)" : kind === "charades" ? "Being acted (only you and the actor can see this)" : "The answer (only you can see this)", secret.answerText, secret.note));
     }
     if (kind === "niche" && p.phase === "judge" && !revealed) {
       (p.entries || []).forEach(function (e, i) {
         main.appendChild(doing({ action: "nichePick", index: i }, "btn big", (i + 1) + ". " + e.text));
       });
+    }
+    if (kind === "headsup" && !revealed) {
+      main.appendChild(doing({ action: "heads", what: "got" }, "btn-primary big", "Got it"));
+      main.appendChild(doing({ action: "heads", what: "pass" }, "btn big", "Pass"));
+      main.appendChild(doing({ action: "heads", what: "show" }, "btn", "Show the name on the telly again"));
     }
     if (kind === "charades" && !revealed) {
       var grid = node("div", "grid2");
@@ -512,7 +521,7 @@
         if (confirm("Show everyone’s Secret Santa on the telly? There is no taking it back.")) act({ action: "unmask" });
       }));
     }
-    main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel(kind === "charades" ? "turn" : "question") : label));
+    main.appendChild(doing({ action: "next" }, "btn-primary big", revealed ? nextLabel(kind === "charades" || kind === "headsup" ? "turn" : "question") : label));
     main.appendChild(endRound());
   }
 

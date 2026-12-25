@@ -573,8 +573,8 @@ function fetchBytes(urlPath, who) {
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
   check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 8));
-  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 12));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 33));
+  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 13));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 34));
   // Whose hair is it anyway? A built-in round, on the Christmas night only.
   const hairRound = QUIZ.rounds.find((r) => r.id === 'whose-hair-christmas');
   check('the Christmas hair round is in the full special and on no other night', () => {
@@ -681,7 +681,7 @@ function fetchBytes(urlPath, who) {
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 9);
     assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 12);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 13);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
 
@@ -768,7 +768,7 @@ function fetchBytes(urlPath, who) {
   const rachelSetup = (await get('/api/setup', rachelAgain)).body;
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 13);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 14);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 8);
   });
@@ -3726,6 +3726,64 @@ function fetchBytes(urlPath, who) {
   check('your own needs both choices', () => assert.ok(mine.error && /two choices/.test(mine.error)));
   await act(hTok, { action: 'endGame' });
   for (const s of [telly].concat(phones)) s.close();
+  })();
+
+  // --- heads up ----------------------------------------------------------------
+  await (async () => {
+  check('heads up: 60 seconds a turn, and the name dims after 20', () => { assert.strictEqual(app.HEADSUP.seconds, 60); assert.strictEqual(app.HEADSUP.showMs, 20000); });
+  const all = app.QUIZ.rounds.find((r) => r.id === 'heads-up').questions.map((q) => q.names);
+  check('no name is in two piles', () => { const flat = [].concat(...all); assert.strictEqual(new Set(flat).size, flat.length); assert.ok(all.every((p) => p.length >= 15)); });
+  const usual = app.HEADSUP.showMs; app.HEADSUP.showMs = 150;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const a1 = (await post('/api/join', { pin }, sonia)).body.token, a2 = (await post('/api/join', { pin }, isla)).body.token;
+  const telly = stream(pin, hTok), remote = stream(pin, rTok), p1 = stream(pin, a1), p2 = stream(pin, a2);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  await act(hTok, { action: 'startRound', round: telly.latest().rounds.find((r) => r.kind === 'headsup').index });
+  await until(() => telly.latest().stage === 'question');
+  const first = telly.latest().party.name;
+  const guesser = [p1, p2].find((p) => p.latest().party.acting), watcher = [p1, p2].find((p) => !p.latest().party.acting);
+  check('the telly and the remote have the name, and no phone does', () => {
+    assert.ok(first && all.some((p) => p.includes(first))); assert.strictEqual(remote.latest().secret.answerText, first);
+    assert.ok(guesser && watcher); assert.strictEqual(telly.latest().limitMs, 60000);
+    for (const p of [p1, p2]) assert.ok(!JSON.stringify(p.latest()).includes(first));
+  });
+  await wait(220);
+  const peek = stream(pin, hTok);
+  await wait(80);
+  const dimmed = peek.latest().party.dimIn; peek.close();
+  await act(rTok, { action: 'heads', what: 'show' });
+  await wait(60);
+  check('the name dims, and the host can light it up again', () => { assert.strictEqual(dimmed, 0); assert.ok(telly.latest().party.dimIn > 0); });
+  const cheeky = await act(a1, { action: 'heads', what: 'got' });
+  await act(rTok, { action: 'heads', what: 'got' });
+  await wait(60);
+  const second = telly.latest().party.name;
+  await act(rTok, { action: 'heads', what: 'pass' });
+  await act(rTok, { action: 'heads', what: 'got' });
+  await wait(60);
+  check('got it and pass both bring up the next name, and only the host says which', () => {
+    assert.notStrictEqual(cheeky.status, 200); assert.notStrictEqual(second, first);
+    assert.strictEqual(telly.latest().party.got, 2); assert.strictEqual(telly.latest().party.passed, 1); assert.strictEqual(watcher.latest().party.got, 2);
+  });
+  await act(rTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'reveal');
+  check('the one guessing scores for each name got', () => {
+    assert.strictEqual(guesser.latest().you.score, 2 * app.HEADSUP.points); assert.strictEqual(watcher.latest().you.score, 0);
+    assert.deepStrictEqual(telly.latest().party.gotNames[0], first); assert.deepStrictEqual(telly.latest().party.passedNames, [second]);
+  });
+  await act(rTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'question');
+  check('the next turn is the other player’s, with a new pile', () => {
+    assert.strictEqual(watcher.latest().party.acting, true); assert.strictEqual(telly.latest().party.got, 0);
+    assert.ok(!all.find((p) => p.includes(first)).includes(telly.latest().party.name));
+  });
+  await act(hTok, { action: 'endGame' });
+  for (const s of [telly, remote, p1, p2]) s.close();
+  app.HEADSUP.showMs = usual;
   })();
 
   // --- streaks ----------------------------------------------------------------

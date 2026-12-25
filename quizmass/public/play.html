@@ -876,6 +876,16 @@
     } else if (kind === "bluff") {
       s.appendChild(node("p", "sub", "One of these is real. Which?"));
       pickList(s, p.options, p.yours, true);
+    } else if (kind === "headsup") {
+      hero(s, "headsup");
+      if (p.acting) {
+        s.appendChild(node("p", "headline", "Your turn: back to the telly!"));
+        s.appendChild(node("p", "sub", "Who are you? Ask the room yes or no questions. Say “pass” to skip one. No peeking behind you."));
+      } else {
+        s.appendChild(node("p", "headline", (p.actor || "Somebody") + " is guessing"));
+        s.appendChild(node("p", "sub", "The name is on the big screen. Answer only yes or no, and do not say the name!"));
+      }
+      s.appendChild(node("p", "leaguegot", p.got + " got · " + p.passed + " passed"));
     } else if (kind === "charades") {
       hero(s, "act");
       if (p.acting) {
@@ -929,6 +939,10 @@
     } else if (kind === "bluff") {
       head = got ? "You spotted it" : state.yourChoice === null || state.yourChoice === undefined ? "Too slow" : "Taken in";
       sub = (last.fooled ? "Your fake took in " + last.fooled + (last.fooled === 1 ? " person. " : " people. ") : "") + "The real answer: " + state.answerText + ".";
+    } else if (kind === "headsup") {
+      head = last.acted ? (p.got ? "You got " + p.got + "!" : "None this time") : (p.actor || "They") + " got " + p.got;
+      sub = p.gotNames && p.gotNames.length ? p.gotNames.join(", ") + "." : "";
+      mark = last.acted ? p.got > 0 : true;
     } else if (kind === "charades") {
       head = last.acted ? (got ? "Well acted!" : "Nobody got it") : got ? "You got it!" : state.winner ? state.winner + " got it" : "Nobody got it";
       sub = "It was: " + p.prompt + ".";

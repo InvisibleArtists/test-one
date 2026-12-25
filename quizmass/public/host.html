@@ -1281,7 +1281,7 @@
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
   var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", whatnext: "What happens next?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", headsup: "Heads up", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -1493,7 +1493,7 @@
   /* ---------- three, two, one before each question ---------- */
   var countTimer = null, countShown = "";
   function stopCount() { if (countTimer) { clearInterval(countTimer); countTimer = null; } countShown = ""; }
-  function countWord(kind) { return kind === "timeline" ? "Card " : kind === "intro" ? "Song " : kind === "reveal" ? "Picture " : kind === "charades" ? "Turn " : "Question "; }
+  function countWord(kind) { return kind === "timeline" ? "Card " : kind === "intro" ? "Song " : kind === "reveal" ? "Picture " : kind === "charades" || kind === "headsup" ? "Turn " : "Question "; }
   function renderReady() {
     // Whatever the last question was playing stops here.
     Tunes.stop(); QMSpotify.pause(); stopVideo();
@@ -2112,7 +2112,7 @@
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
       var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", niche: "The host picks", rather: "The room votes", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
+        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", niche: "The host picks", rather: "The room votes", headsup: "Guess who you are", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
       if (r.cards) style = "Card game";
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
@@ -2186,14 +2186,14 @@
     var isBuzz = kind === "buzz" || isIntro || isReveal;
     var b = state.buzz || { buzzed: null, out: [] };
     var party = state.party || null;
-    el("answered-n").parentNode.classList.toggle("hidden", isBuzz || kind === "charades");
+    el("answered-n").parentNode.classList.toggle("hidden", isBuzz || kind === "charades" || kind === "headsup");
     el("options").classList.toggle("hidden", isBuzz || isLine);
     el("lines").classList.toggle("hidden", !isLine);
     if (isLine) drawLines(revealed);
     el("buzzline").classList.toggle("hidden", !isBuzz);
     el("bigans").classList.toggle("hidden", !((isBuzz || isLine) && revealed));
     if (isLine) el("bigans").textContent = revealed ? state.answerText : "";
-    el("buzzrow").classList.toggle("hidden", (!isBuzz || (revealed && !isIntro)) && !(party && (kind === "charades" || kind === "santa")));
+    el("buzzrow").classList.toggle("hidden", (!isBuzz || (revealed && !isIntro)) && !(party && (kind === "charades" || kind === "santa" || kind === "headsup")));
     el("introbox").classList.toggle("hidden", !isIntro);
     el("worth").classList.toggle("hidden", !(isIntro || isReveal) || revealed);
     el("clearbar").classList.toggle("hidden", !isReveal || revealed);
@@ -2432,6 +2432,18 @@
           row.insertBefore(add(row, "span", "num", String(i + 1)), row.firstChild);
         });
       }
+    } else if (kind === "headsup") {
+      var who = party.actor ? party.actor.name : "Somebody";
+      if (!revealed) {
+        text = party.name || "";
+        help = who + ": back to the telly! Ask yes or no questions to work out who you are. " + party.got + " got, " + party.passed + " passed.";
+      } else {
+        text = who + " got " + party.got + (party.got === 1 ? " name" : " names");
+        help = party.got ? "That is " + (party.got * party.each).toLocaleString("en-GB") + " points." : "Better luck next turn.";
+        party.gotNames.forEach(function (n) { line("top", n, "Got it"); });
+        party.passedNames.forEach(function (n) { line("dim", n, "Passed"); });
+      }
+      drawHeads(party, revealed);
     } else if (kind === "charades") {
       var actor = party.actor ? party.actor.name : "";
       if (!revealed) {
@@ -2474,6 +2486,7 @@
 
     box.classList.toggle("hidden", !box.children.length);
     box.parentNode.classList.toggle("board", !!box.querySelector(".prow"));
+    if (kind !== "headsup") { clearTimeout(headsTimer); el("qtext").style.opacity = ""; }
     el("qtext").textContent = text;
     el("firstline").classList.toggle("hidden", !help);
     el("firstline").classList.remove("won");
@@ -2484,10 +2497,27 @@
     if (!revealed) {
       el("btn-advance").textContent = kind === "bluff" && party.phase === "write" ? "Everyone’s done: show the fakes"
         : kind === "wager" && party.phase === "stake" ? "Stakes are in: show the question"
+        : kind === "headsup" ? "End this turn"
         : kind === "charades" ? "Nobody got it: show the answer"
         : kind === "niche" ? (party.phase === "write" ? "Time’s up: show the answers" : "Nobody wins this one")
         : kind === "likely" || kind === "rather" ? "Count the votes" : "Show the answer";
     }
+  }
+  // Heads up: the name dims after a while, so a glance over the shoulder gives nothing away.
+  var headsTimer = null;
+  function drawHeads(party, revealed) {
+    var row = el("buzzrow"), q = el("qtext");
+    clearTimeout(headsTimer);
+    row.textContent = "";
+    row.classList.toggle("hidden", revealed);
+    q.style.transition = "opacity .8s";
+    q.style.opacity = "";
+    if (revealed) return;
+    if (party.dimIn <= 0) q.style.opacity = ".07";
+    else headsTimer = setTimeout(function () { q.style.opacity = ".07"; }, party.dimIn);
+    handButton(row, "Got it", "btn-primary", { action: "heads", what: "got" });
+    handButton(row, "Pass", "", { action: "heads", what: "pass" });
+    handButton(row, "Show the name again", "", { action: "heads", what: "show" });
   }
   // Charades: the host taps whoever shouted it first.
   function drawGotIt(party, revealed) {

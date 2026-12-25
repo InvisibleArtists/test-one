@@ -40,6 +40,7 @@
       ["Mark a round yourself", "Press and hold a round, on the telly or your remote, to mark it played or to do."],
       ["What Do You Meme?", "Famous short clips from YouTube. Each freezes after a second or two: pick what happens next, or what they say next, then watch it play on."],
       ["Would You Rather", "Two daft choices and no right answer. Pick one on your phone: you score 500 if you side with most of the room."],
+      ["Heads Up", "One player stands with their back to the telly and asks yes or no questions to work out who they are. 60 seconds a turn. The host taps Got it or Pass."],
       ["Streaks", "Get 12 right in a row and everyone sees a celebration: it starts 3 seconds after the answer and lasts 5. A wrong answer, or none, sets you back to zero."],
       ["Pause", "Tap Pause at the top of the telly, or Pause the game on your remote. The clock and the music stop, the question is covered and nobody can answer. Carry on picks up where you left off."],
       ["Finish the game", "Tap Finish the game when you have played enough. That gives out the league points: 5 for first, 3 for second, 2 for third and 1 for taking part."],

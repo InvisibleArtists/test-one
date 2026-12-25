@@ -727,7 +727,19 @@ A party round (`rather`): two daft choices and no right answer. Everyone
 picks one on their phone, and whoever sided with most of the room scores
 500, exactly as in Most Likely To. There is a ready-made round of 40, dealt
 in a new order each time, and it is a style in the quiz editor: write both
-choices with "or" between them. QuizzBot-Tom runs it on the telly too.
+choices with "or" between them.
+
+## Heads Up
+
+A ready-made party round (`headsup`, `data/headsup.js`). Players take turns
+to stand with their back to the telly, which shows a name to the room. They
+ask yes-or-no questions to work out who they are. A turn lasts 60 seconds;
+the host taps *Got it* or *Pass* on the remote (or the telly) for each name,
+and the next one comes up. Each name got is worth 300 to the one guessing.
+The name dims on the telly after 20 seconds, and *Show the name again*
+lights it back up. No phone is ever sent the name. Each turn has its own
+pile of names, so nobody gets one that has been up already. It is not a
+style in the quiz editor. `HEADSUP` in `server.js` holds the numbers.
 
 ## Streaks
 
