@@ -4281,7 +4281,7 @@ function fetchBytes(urlPath, who) {
     check('every ready-made picture is there, credited, and posters wait for the answer', () => {
       const pics = require('../data/pics.js').by, posters = require('../data/posters.js');
       const shown = Object.values(pics).flatMap((p) => [p.answer, p.ask]).filter(Boolean);
-      assert.ok(shown.length > 500, String(shown.length));
+      assert.ok(shown.length > 700, String(shown.length));
       for (const p of shown) {
         assert.ok(p.credit, p.src);
         if (p.src.startsWith('/')) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', p.src)), p.src);
