@@ -1034,6 +1034,7 @@
           <button class="btn-ghost small" id="btn-new-game" type="button">Start a new game</button>
         </span>
       </div>
+      <label class="penaltyswitch"><input type="checkbox" id="chk-double"> <span><b>Double points</b> in the next round, for everyone. It switches itself off again afterwards. Team boards and Secret Santa never double.</span></label>
       <label class="penaltyswitch"><input type="checkbox" id="chk-penalty"> <span><b>Wrong answers count</b> in the next round: <span id="penalty-points">50</span> points off for each wrong answer. It switches itself off again afterwards.</span></label>
       <div class="rounds" id="round-grid"></div>
     </div>
@@ -1151,26 +1152,11 @@
       <p class="what tnum" id="ready-what">Question 1 of 8</p>
       <b class="num" id="ready-num">3</b>
       <p class="word">Get ready</p>
+      <span class="roundtags" id="ready-tags"></span>
     </div>
     <div class="row">
       <button class="btn btn-primary" id="btn-ready-go" type="button" style="flex:1">Start it now</button>
       <button class="btn" id="btn-ready-end" type="button">End round</button>
-    </div>
-  </section>
-
-  <!-- ============ DOUBLE THIS ROUND? ============ -->
-  <section id="view-double" class="hidden" style="display:flex;flex-direction:column;gap:18px;flex:1">
-    <div class="readyup" aria-live="polite">
-      <span class="lozenge" id="double-round">Round</span>
-      <p class="word">Double this round?</p>
-      <p class="what" id="double-what">Everyone has one double a game. Choose on your phone.</p>
-      <div class="waitchips" id="double-waiting"></div>
-      <p class="what" id="double-note"></p>
-      <div class="nextbar hidden" id="double-bar"><i></i></div>
-    </div>
-    <div class="row">
-      <button class="btn btn-primary" id="btn-double-go" type="button" style="flex:1">Start without them</button>
-      <button class="btn" id="btn-double-end" type="button">End round</button>
     </div>
   </section>
 
@@ -1389,7 +1375,7 @@
   function show(which) {
     if (which !== "play") stopClearing();
     if (which !== "ready") stopCount();
-    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid", "double"].forEach(function (v) {
+    ["setup", "editor", "lobby", "play", "survey", "scores", "ready", "grid"].forEach(function (v) {
       el("view-" + v).classList.toggle("hidden", v !== which);
     });
   }
@@ -1409,7 +1395,7 @@
     el("hdr-players").textContent = state.playerCount;
     el("btn-menu").classList.toggle("hidden", state.stage === "lobby" || !!state.finished);
     // Home is there whenever nothing is mid-question: the lobby, between rounds, the final scores.
-    el("btn-home").classList.toggle("hidden", ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) >= 0);
+    el("btn-home").classList.toggle("hidden", ["ready", "question", "reveal", "grid"].indexOf(state.stage) >= 0);
     el("btn-settings").classList.toggle("hidden", el("btn-home").classList.contains("hidden"));
     el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
 
@@ -1421,7 +1407,6 @@
 
     if (state.stage === "lobby") renderLobby();
     else if (state.stage === "ready") renderReady();
-    else if (state.stage === "double") renderDouble();
     else if (state.stage !== "question" && state.stage !== "reveal") {
       if (state.grid && (state.stage === "roundend" || state.stage === "grid")) renderGridEnd(); else renderScores();
     }
@@ -1438,6 +1423,7 @@
     Tunes.stop(); QMSpotify.pause(); stopVideo();
     show("ready");
     QMIcons.label(el("ready-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
+    roundTags(el("ready-tags"));
     el("ready-what").textContent = countWord(state.round.kind) + state.progress.n + (state.progress.total ? " of " + state.progress.total : "");
     var end = Date.now() + state.ready.in;
     var paint = function () {
@@ -1454,27 +1440,9 @@
   }
   el("btn-ready-go").addEventListener("click", function () { act({ action: "next" }); });
 
-  /* ---------- "double this round?": the quizmaster waits for the phones ---------- */
-  function renderDouble() {
-    Tunes.stop(); QMSpotify.pause(); stopVideo();
-    show("double");
-    QMIcons.label(el("double-round"), QMIcons.forRound(state.round.kind, state.round.topic), state.round.name);
-    var d = state.double || { waiting: [], asked: 0 };
-    var box = el("double-waiting");
-    box.textContent = "";
-    d.waiting.forEach(function (name) { add(box, "span", "", name); });
-    el("double-what").textContent = d.waiting.length
-      ? "Everyone has one double a game. Waiting for " + d.waiting.length + " of " + d.asked + " to choose on their phone."
-      : "Everyone has chosen.";
-    el("double-note").textContent = state.round.penalty
-      ? "Wrong answers count this round: " + state.round.penalty + " points off for each one." : "";
-    el("btn-double-go").textContent = d.waiting.length ? "Start without them" : "Start the round";
-    QMNext.paint(el("double-bar"), d.ms ? { in: d.in, ms: d.ms } : null);
-  }
-  el("btn-double-go").addEventListener("click", function () { act({ action: "doubleGo" }); });
   // In one of QuizzBot-Tom's games it skips the round, and he starts another.
   function endRound() { act({ action: state && state.tom ? "tomSkip" : "menu" }); }
-  el("btn-double-end").addEventListener("click", endRound);
+  el("chk-double").addEventListener("change", function () { act({ action: "double", on: this.checked }); });
   el("chk-penalty").addEventListener("change", function () { act({ action: "penalty", on: this.checked }); });
   function finishGame() {
     if (!confirm("Finish the game? The league points are given out and the game is over.")) return;
@@ -1483,12 +1451,12 @@
   el("btn-finish").addEventListener("click", finishGame);
   el("btn-scores-finish").addEventListener("click", finishGame);
   el("btn-scores-again").addEventListener("click", function () { act({ action: "resetScores" }); });
-  // What is different about this round: wrong answers costing points, and who has doubled.
+  // What is different about this round: double points, and wrong answers costing some.
   function roundTags(box) {
     box.textContent = "";
     if (!state.round) return;
     if (state.round.penalty) add(box, "span", "tag warn", "Wrong answers −" + state.round.penalty);
-    if (state.round.doubled && state.round.doubled.length) add(box, "span", "tag", "Doubling: " + state.round.doubled.join(", "));
+    if (state.round.double) add(box, "span", "tag dbl", "Double points");
   }
   el("btn-ready-end").addEventListener("click", endRound);
 
@@ -1565,14 +1533,14 @@
   function endButton(on) {
     el("endgame").classList.toggle("hidden", !on);
     // Beside End round when there is one, otherwise in the corner by itself.
-    var beside = on && state && { question: "btn-abandon", reveal: "btn-abandon", ready: "btn-ready-end", double: "btn-double-end" }[state.stage];
+    var beside = on && state && { question: "btn-abandon", reveal: "btn-abandon", ready: "btn-ready-end" }[state.stage];
     var home = beside ? el(beside).parentNode : el("endgame");
     if (el("btn-end-game").parentNode !== home) home.appendChild(el("btn-end-game"));
     document.body.classList.toggle("ingame", on && !beside);
   }
   function music(st) {
     endButton(st.stage !== "final");
-    ["btn-abandon", "btn-ready-end", "btn-double-end"].forEach(function (id) { el(id).textContent = st.tom ? "Skip round" : "End round"; });
+    ["btn-abandon", "btn-ready-end"].forEach(function (id) { el(id).textContent = st.tom ? "Skip round" : "End round"; });
     var on = !!(st.music && st.music.on);
     if (musicPin !== st.pin) { musicPin = st.pin; musicSkip = st.music ? st.music.skip : 0; }
     var nextTune = false;
@@ -1959,6 +1927,7 @@
         "Tap start here, or on any phone that has joined. You can still start a round yourself below.";
     }
     el("chk-penalty").checked = !!state.penaltyNext;
+    el("chk-double").checked = !!state.doubleNext;
     el("penalty-points").textContent = state.penaltyPoints;
     el("btn-finish").classList.toggle("hidden", !state.canFinish);
     if (el("join-qr").dataset.pin !== state.pin) {
@@ -4683,7 +4652,7 @@
   // but a stray tap mid-question should not cost anyone an answer.
   document.addEventListener("click", function (ev) {
     var a = ev.target.closest && ev.target.closest('a[href="/"]');
-    if (!a || !state || ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) < 0) return;
+    if (!a || !state || ["ready", "question", "reveal", "grid"].indexOf(state.stage) < 0) return;
     if (!confirm("Leave this screen? The game carries on, and you can come back to it.")) ev.preventDefault();
   });
 

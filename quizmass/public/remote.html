@@ -235,26 +235,14 @@
     var main = el("main");
     var keep = window.scrollY;
     main.textContent = "";
-    if (state.stage === "double") {
-      // Every phone is being asked about its double. The quizmaster waits, or does not.
-      stopWorth();
-      el("where").textContent = state.round.name;
-      var d = state.double || { waiting: [], asked: 0 };
-      var ask = node("div", "panel");
-      ask.appendChild(node("p", "eyebrow", "Double this round?"));
-      ask.appendChild(node("p", "qtext", d.waiting.length ? "Waiting for " + d.waiting.join(", ") : "Everyone has chosen"));
-      ask.appendChild(node("p", "muted small", "Everyone has one double a game, and is choosing on their phone. The round starts by itself once they all have."));
-      if (state.round.penalty) ask.appendChild(node("p", "muted small", "Wrong answers count this round: " + state.round.penalty + " points off for each one."));
-      main.appendChild(ask);
-      main.appendChild(doing({ action: "doubleGo" }, "btn-primary big", d.waiting.length ? "Start without them" : "Start the round"));
-      main.appendChild(endRound());
-    } else if (state.stage === "ready") {
+    if (state.stage === "ready") {
       // Three, two, one on the telly. Nothing of the question is here yet.
       stopWorth();
       el("where").textContent = state.round.name;
       var soon = node("div", "panel");
       soon.appendChild(node("p", "eyebrow", "Coming up"));
       soon.appendChild(node("p", "qtext", "Number " + state.progress.n + (state.progress.total ? " of " + state.progress.total : "")));
+      if (state.round.double) soon.appendChild(node("p", "qtext", "Double points"));
       soon.appendChild(node("p", "muted small", "The telly is counting it in: three, two, one."));
       QMNext.paint(soon.appendChild(QMNext.make()), state.ready);
       main.appendChild(soon);
@@ -264,10 +252,9 @@
       el("where").textContent = state.round.name;
       var kind = state.round.kind;
       stopWorth();
-      if (state.round.penalty || (state.round.doubled && state.round.doubled.length)) {
-        var tags = node("p", "muted small", [state.round.penalty ? "Wrong answers cost " + state.round.penalty + "." : "",
-          state.round.doubled && state.round.doubled.length ? "Doubling: " + state.round.doubled.join(", ") + "." : ""].join(" ").trim());
-        main.appendChild(tags);
+      if (state.round.penalty || state.round.double) {
+        main.appendChild(node("p", "muted small", [state.round.double ? "Double points this round." : "",
+          state.round.penalty ? "Wrong answers cost " + state.round.penalty * (state.round.double ? 2 : 1) + "." : ""].join(" ").trim()));
       }
       if (kind === "survey") board(main);
       else if (kind === "buzz" || kind === "intro" || kind === "reveal") buzzer(main);
@@ -709,14 +696,17 @@
     main.appendChild(warm);
     var pick = node("div", "panel");
     pick.appendChild(node("p", "eyebrow", "Start a round"));
-    var sw = node("label", "penaltyswitch");
-    var box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = !!state.penaltyNext;
-    box.addEventListener("change", function () { act({ action: "penalty", on: box.checked }); });
-    sw.appendChild(box);
-    sw.appendChild(node("span", "", "Wrong answers count in the next round: " + state.penaltyPoints + " points off each. It switches itself off afterwards."));
-    pick.appendChild(sw);
+    [["double", !!state.doubleNext, "Double points in the next round, for everyone. Not for team boards or Secret Santa."],
+      ["penalty", !!state.penaltyNext, "Wrong answers count in the next round: " + state.penaltyPoints + " points off each."]].forEach(function (o) {
+      var sw = node("label", "penaltyswitch"), box = document.createElement("input");
+      box.type = "checkbox";
+      box.id = "sw-" + o[0];
+      box.checked = o[1];
+      box.addEventListener("change", function () { act({ action: o[0], on: box.checked }); });
+      sw.appendChild(box);
+      sw.appendChild(node("span", "", o[2] + " It switches itself off afterwards."));
+      pick.appendChild(sw);
+    });
     state.rounds.forEach(function (r) {
       var b = button("", "roundbtn" + (r.played ? " played" : ""), function () {
         if (!state.playerCount && !confirm("Nobody has joined yet. Start anyway?")) return;

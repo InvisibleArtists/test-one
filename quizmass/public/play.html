@@ -136,9 +136,6 @@
   .tomctl .rounds .btn { font-size: .95rem; line-height: 1.15; padding: 8px 10px; }
   .tomctl .rounds .on { background: var(--mustard); color: var(--ink); }
   .x2 { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--plum); color: var(--cream); font: 800 .8rem var(--font-body); vertical-align: middle; }
-  .doubleask { display: flex; flex-direction: column; gap: 14px; width: 100%; }
-  .doubleask .btn { width: 100%; min-height: 68px; font-size: 1.25rem; }
-  .doubleask .picked { outline: 4px solid var(--bulb); }
   .warnline { text-align: center; font-weight: 800; color: var(--rasp-hi); }
   .leaguegot { text-align: center; font-weight: 800; color: var(--holly-hi); font-size: 1.15rem; }
   .streak { font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: var(--mustard); padding: 4px 14px; border-radius: 999px; }
@@ -264,7 +261,7 @@
   // but a stray tap mid-question should not cost anyone an answer.
   document.addEventListener("click", function (ev) {
     var a = ev.target.closest && ev.target.closest('a[href="/"]');
-    if (!a || !state || ["ready", "double", "question", "reveal", "grid"].indexOf(state.stage) < 0) return;
+    if (!a || !state || ["ready", "question", "reveal", "grid"].indexOf(state.stage) < 0) return;
     if (!confirm("Leave this screen? The game carries on, and you can come back to it.")) ev.preventDefault();
   });
 
@@ -351,7 +348,6 @@
     el("my-double").classList.toggle("hidden", !(state.you && state.you.doubled && (live || state.stage === "ready")));
     if (state.stage === "lobby") renderWaiting();
     else if (state.stage === "ready") renderReady();
-    else if (state.stage === "double") renderDouble();
     else if (state.stage === "question") { if (kind === "survey") renderBoard(); else if (buzzed) renderBuzz(); else if (line) renderLine(); else if (partyAsk) renderParty(); else renderQuestion(); }
     else if (state.stage === "reveal") { if (kind === "survey") renderBoardResult(); else if (buzzed) renderBuzzResult(); else if (line) renderLineResult(); else if (party) renderPartyResult(); else renderReveal(); }
     else if (state.grid && state.stage === "grid") renderGridTurn();
@@ -365,9 +361,7 @@
     var counting = state.stage === "reveal" && !!state.next && !state.payoff;
     // The bar counts down to whatever happens next by itself.
     QMNext.paint(el("nextbar"), counting ? state.next
-      : state.stage === "double" && state.double && state.double.ms ? state.double
       : state.stage === "roundend" && state.tom && state.tom.next ? state.tom.next : null);
-    if (state.stage === "double") return;
     if (counting) el("foot").textContent = state.progress && state.progress.total && state.progress.n >= state.progress.total ? "Scores coming up" : "Next one coming up";
     // The picture for this kind of round sits beside its name.
     if (live && state.round && el("foot").textContent) QMIcons.lead(el("foot"), QMIcons.forRound(kind, state.round.topic));
@@ -377,7 +371,7 @@
     var box = el("tomctl"), boss = state.tom && state.tom.boss;
     box.classList.toggle("hidden", !boss);
     if (!boss) { box.dataset.was = ""; box.open = false; return; }
-    var on = ["double", "ready", "question", "reveal"].indexOf(state.stage) >= 0;
+    var on = ["ready", "question", "reveal"].indexOf(state.stage) >= 0;
     var was = JSON.stringify([boss, on, state.stage === "lobby", state.tom.pick]);
     if (was === box.dataset.was) return;
     box.dataset.was = was;
@@ -416,6 +410,8 @@
     hero(wrap, QMIcons.forRound(state.round.kind, state.round.topic));
     var num = wrap.appendChild(node("b", "num", ""));
     wrap.appendChild(node("p", "word", "Get ready"));
+    if (state.round.double) wrap.appendChild(node("p", "headline", "Double points this round!"));
+    if (state.round.penalty) wrap.appendChild(node("p", "warnline", "Wrong answers cost " + state.round.penalty * (state.round.double ? 2 : 1) + " points."));
     wrap.appendChild(node("p", "sub", state.tom && state.tom.phones ? "The question comes up right here." : "Eyes on the big screen."));
     s.appendChild(wrap);
     var end = Date.now() + state.ready.in, shown = "";
@@ -434,37 +430,6 @@
   }
   // A big picture above a headline: what kind of round this is, at a glance.
   function hero(s, name) { s.appendChild(QMIcons.make(name, "hero-ico")); }
-
-  // Before each round: one double a game, and the quizmaster waits for you.
-  function renderDouble() {
-    var s = clearStage();
-    var d = state.double || {};
-    hero(s, QMIcons.forRound(state.round.kind, state.round.topic));
-    s.appendChild(node("p", "sub", state.round.name));
-    if (state.round.penalty) s.appendChild(node("p", "warnline", "Wrong answers count this round: −" + state.round.penalty + " each."));
-    if (!d.left) {
-      s.appendChild(node("p", "headline", "You’ve used your double"));
-      s.appendChild(node("p", "sub", d.waiting ? "Waiting for the others to choose." : "Here it comes."));
-      el("foot").textContent = "One double a game";
-      return;
-    }
-    s.appendChild(node("p", "headline", "Double this round?"));
-    s.appendChild(node("p", "sub", state.round.penalty
-      ? "It doubles what you win, and what you lose. You have one a game."
-      : "It doubles every point you win in this round. You have one a game."));
-    var box = node("div", "doubleask");
-    [[true, "Yes, double it", "btn btn-primary"], [false, "No, save it", "btn"]].forEach(function (opt) {
-      var b = node("button", opt[2] + (d.yours === opt[0] ? " picked" : ""), opt[1]);
-      b.type = "button";
-      b.addEventListener("click", function () { send({ action: "double", yes: opt[0] }); });
-      box.appendChild(b);
-    });
-    s.appendChild(box);
-    if (d.yours !== null && d.yours !== undefined) {
-      s.appendChild(node("p", "sub", (d.yours ? "Doubling. " : "Saving it. ") + "Waiting for " + d.waiting + " more to choose."));
-    }
-    el("foot").textContent = "One double a game";
-  }
 
   function clearStage() { el("stage").textContent = ""; return el("stage"); }
   function node(tag, cls, text) {

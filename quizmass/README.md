@@ -228,13 +228,12 @@ the same buttons as a fallback, but not the answers.
   restarts. The organiser reads it from *Question log* on the home page:
   what was asked, the answer, the round, who hosted and what is still resting.
 
-## Doubles, and "wrong answers count"
+## Double points, and "wrong answers count"
 
-- **One double each, per game.** Before every round each phone asks "Double this round?". Yes doubles every
-  point that player wins in the round. The telly and the host remote show who has not chosen yet, and the
-  round starts by itself once everyone has, or when the host taps **Start without them**.
+- **Double points** is a switch above the rounds, on the telly and on the host remote. The host ticks it and
+  starts a round, and that round is worth double for everyone. It switches itself off afterwards.
 - **Wrong answers count** is a switch above the rounds, on the telly and on the host remote. Tick it before
-  starting a round and each wrong answer in that round costs 50 points (100 if that player doubled). It is
+  starting a round and each wrong answer in that round costs 50 points (100 in a double points round). It is
   the only time anyone loses points, nobody goes below nothing, not answering costs nothing, and it switches
   itself off after the round. It is offered for question, music, picture, buzzer and timeline rounds, not for
   the team board or the party games.
@@ -271,7 +270,7 @@ Tom is an automatic quizmaster, so everyone can play.
   end the game from their own phone. On the telly, use the buttons at the bottom.
 - **On the telly:** on the host page tap **Let QuizzBot-Tom host**. The telly looks as it always does, and
   the phones are answer buttons. Tap start on the telly or on any phone that has joined.
-- **What he does:** picks three rounds at random, asks every phone about its double (15 seconds), counts
+- **What he does:** picks three rounds at random, doubles the points in the last one, counts
   each question in, shows the answer when everyone has answered or the clock runs out, shows the scores, and
   after the last round finishes the game and gives out the league points.
 - **What he runs:** only rounds that need nobody to press anything. On phones: question rounds, lyrics and

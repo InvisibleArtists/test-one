@@ -161,11 +161,10 @@ label { font-size: .76rem; text-transform: uppercase; letter-spacing: .12em; col
 /* The count to the next question, once an answer is up. */
 .nextbar { height: 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
 .nextbar i { display: block; height: 100%; background: var(--mustard); transform-origin: left center; }
-/* Doubles and "wrong answers count": who we are waiting for, and what is different about the round. */
-.waitchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.waitchips span { padding: 8px 18px; border-radius: 999px; border: 2px dashed var(--plum-hi); color: var(--cream); font-weight: 800; font-size: clamp(1rem, 2vw, 1.4rem); }
+/* Double points and "wrong answers count": what is different about the round. */
 .roundtags { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .roundtags .tag { padding: 4px 12px; border-radius: 999px; background: var(--plum); color: var(--cream); font-weight: 800; font-size: .85rem; }
+.roundtags .tag.dbl { background: var(--mustard); color: var(--ink); text-shadow: none; }
 .roundtags .tag.warn { background: var(--rasp); }
 .conn {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px;
