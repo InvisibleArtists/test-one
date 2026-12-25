@@ -2057,11 +2057,11 @@ function cardsAnswer(game, playerToken, body) {
   clearTimer(game);
   cg.slot = choice;
   if (game.players.size < 2) {
-    game.timer = setTimeout(() => revealAnswer(game), 350);
+    startTimer(game, () => revealAnswer(game), 350);
   } else {
     cg.phase = 'call';
     cg.callAt = at;
-    game.timer = setTimeout(() => revealAnswer(game), CARDS.callMs + 400);
+    startTimer(game, () => revealAnswer(game), CARDS.callMs + 400);
   }
   broadcast(game);
   return { ok: true, choice };
@@ -2076,7 +2076,7 @@ function cardsCall(game, playerToken, body) {
   cg.calls.set(playerToken, body.right);
   if (cg.calls.size >= game.players.size - 1) {
     clearTimer(game);
-    game.timer = setTimeout(() => revealAnswer(game), 350);
+    startTimer(game, () => revealAnswer(game), 350);
   }
   broadcast(game);
   return { ok: true };
@@ -2253,7 +2253,7 @@ function partyStart(game, round) {
     game.party = { matches, ids, guesses: new Map(), unmasked: false };
     game.limitMs = pace.tune * 1000;
   }
-  game.timer = setTimeout(then, game.limitMs + 400);
+  startTimer(game, then, game.limitMs + 400);
 }
 
 // Bluff, second half: the fakes go up among the real answer.
@@ -2275,7 +2275,7 @@ function bluffVote(game) {
   game.answers = new Map();
   game.askedAt = Date.now();
   game.limitMs = (PACES[game.pace] || PACES.normal).tune * 1000;
-  game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+  startTimer(game, () => revealAnswer(game), game.limitMs + 400);
   broadcast(game);
 }
 
@@ -2288,7 +2288,7 @@ function wagerAsk(game) {
   game.answers = new Map();
   game.askedAt = Date.now();
   game.limitMs = limitFor(game, round);
-  game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+  startTimer(game, () => revealAnswer(game), game.limitMs + 400);
   broadcast(game);
 }
 
@@ -2305,7 +2305,7 @@ function playerLie(game, playerToken, body) {
     if (plain(other) === plain(text)) return { error: 'Somebody has already written that. Try another.' };
   }
   party.lies.set(playerToken, text);
-  if (party.lies.size >= game.players.size) setTimeout(() => bluffVote(game), 350);
+  if (party.lies.size >= game.players.size) soon(game, bluffVote);
   broadcast(game);
   return { ok: true };
 }
@@ -2322,7 +2322,7 @@ function playerStake(game, playerToken, body) {
     return { error: 'You can stake anything from 0 to ' + most + '.' };
   }
   party.stakes.set(playerToken, amount);
-  if (party.stakes.size >= game.players.size) setTimeout(() => wagerAsk(game), 350);
+  if (party.stakes.size >= game.players.size) soon(game, wagerAsk);
   broadcast(game);
   return { ok: true, amount };
 }
@@ -2361,7 +2361,7 @@ function partyAnswer(game, playerToken, body, kind) {
     entry = { choice, at };
   }
   game.answers.set(playerToken, entry);
-  if (game.answers.size >= expected(game)) setTimeout(() => revealAnswer(game), 350);
+  if (game.answers.size >= expected(game)) soon(game, revealAnswer);
   broadcast(game);
   return { ok: true, choice: entry.choice };
 }
@@ -2816,7 +2816,10 @@ function sseSend(res, event, data) {
 }
 
 function viewFor(game, client) {
-  return client.role === 'host' ? hostView(game) : client.role === 'remote' ? remoteView(game) : playerView(game, client.token);
+  const view = client.role === 'host' ? hostView(game) : client.role === 'remote' ? remoteView(game) : playerView(game, client.token);
+  view.paused = !!game.paused;
+  view.canPause = PAUSABLE.includes(game.stage) && !game.warm;
+  return view;
 }
 
 function broadcast(game) {
@@ -2941,6 +2944,7 @@ function pretendMove(game, playerToken, index, keen) {
   return { action: 'answer', choice: rightOr(question.c, question.a.length) };
 }
 function pretendThink(game) {
+  if (game.paused) return;
   const moment = momentOf(game);
   const free = pretendOf(game).filter(([t]) => !game.lockedOut.has(t)).map(([t]) => t);
   const keen = free.length ? free[Math.floor(Math.random() * free.length)] : null;
@@ -2964,7 +2968,7 @@ function pretendThink(game) {
 }
 // Somebody real has answered: any pretend player still thinking gets on with it.
 function pretendHurry(game) {
-  if (game.stage !== 'question') return;
+  if (game.paused || game.stage !== 'question') return;
   for (const [, player] of pretendOf(game)) {
     if (!player.thinking || !player.move) continue;
     clearTimeout(player.thinking);
@@ -3030,7 +3034,7 @@ function gridReady(game) {
   const free = [...game.players].filter(([t]) => !gridSeatOf(warm, t));
   const pretend = free.find(([, p]) => p.pretend);
   if (!(warm.seats.a || warm.seats.b) || !pretend || free.some(([, p]) => !p.pretend)) return;
-  game.timer = setTimeout(() => { game.timer = null; if (game.players.has(pretend[0])) gridSit(game, pretend[0]); }, GRID.partnerMs);
+  startTimer(game, () => { game.timer = null; if (game.players.has(pretend[0])) gridSit(game, pretend[0]); }, GRID.partnerMs);
   if (game.timer.unref) game.timer.unref();
 }
 // A few seconds to choose a square.
@@ -3042,7 +3046,7 @@ function gridTurn(game) {
   if (!player) return;
   const ms = player.pretend ? GRID.pretendMs : GRID.pickMs;
   warm.pick = { token, team, until: Date.now() + ms, ms };
-  game.timer = setTimeout(() => { game.timer = null; gridPlace(game, null); }, ms);
+  startTimer(game, () => { game.timer = null; gridPlace(game, null); }, ms);
   if (game.timer.unref) game.timer.unref();
 }
 function gridCells(warm) {
@@ -3086,7 +3090,7 @@ function gridPlace(game, cell) {
   } else {
     // A breath to see the mark land, then the other one's turn.
     warm.turn = team === 'a' ? 'b' : 'a';
-    game.timer = setTimeout(() => { game.timer = null; gridTurn(game); broadcast(game); }, GRID.afterMs);
+    startTimer(game, () => { game.timer = null; gridTurn(game); broadcast(game); }, GRID.afterMs);
     if (game.timer.unref) game.timer.unref();
   }
   broadcast(game);
@@ -3163,7 +3167,56 @@ function buzzWorth(game, kind) {
   return BASE_POINTS + SPEED_POINTS;
 }
 
+// Every clock in a game goes through here, so that a pause can stop it.
+function startTimer(game, fn, ms) {
+  game.timerFn = fn;
+  game.timerDue = Date.now() + ms;
+  game.timer = setTimeout(() => { game.timerFn = null; fn(); }, ms);
+}
+// A beat after the last answer comes in. If a pause gets there first, it waits.
+function soon(game, fn) {
+  setTimeout(() => { if (game.paused) game.paused.later = fn; else fn(game); }, 350);
+}
+/* ------------------------------------------------------------------ *
+ *  Pause. Everything on a clock stops where it is, and carries on from
+ *  there: the count-in, the time to answer, the next question. Points for
+ *  speed do not notice, because every start time moves on by as long as
+ *  the pause was. Moving to anything else (ending the round) also ends it.
+ * ------------------------------------------------------------------ */
+const PAUSABLE = ['ready', 'question', 'reveal'];
+const WHILE_PAUSED = ['pause', 'menu', 'endGame', 'kick', 'juke', 'music', 'tomSkip', 'tomPick'];
+function setPause(game, on) {
+  if (!on) return resumeGame(game);
+  if (game.paused) return { ok: true };
+  if (!PAUSABLE.includes(game.stage) || game.warm) return { error: 'There is nothing to pause between rounds.' };
+  game.paused = { at: Date.now(), fn: game.timer ? game.timerFn : null, left: Math.max(0, game.timerDue - Date.now()), later: null,
+    clearing: !!(game.rv && game.rv.since) };
+  revealPause(game);
+  if (game.timer) { clearTimeout(game.timer); game.timer = null; }
+  for (const [, player] of pretendOf(game)) if (player.thinking) { clearTimeout(player.thinking); player.thinking = null; }
+  broadcast(game);
+  return { ok: true };
+}
+function resumeGame(game) {
+  const was = game.paused;
+  if (!was) return { ok: true };
+  game.paused = null;
+  const by = Date.now() - was.at;
+  for (const key of ['askedAt', 'readyAt', 'nextAt']) if (game[key]) game[key] += by;
+  for (const answer of game.answers.values()) if (answer && answer.at) answer.at += by;
+  if (game.cg && game.cg.callAt) game.cg.callAt += by;
+  if (was.clearing) revealResume(game);
+  // The end of a "what happens next?" plays again from its start.
+  if (game.nextAt && game.nextMs === AUTO_NEXT.payoffMs && !game.payoffDone) { was.left = AUTO_NEXT.payoffMs; game.nextAt = Date.now() + was.left; }
+  if (was.fn) startTimer(game, was.fn, was.left);
+  // Pretend players think again about whatever is on.
+  for (const [, player] of pretendOf(game)) player.moment = null;
+  if (was.later) soon(game, was.later);
+  broadcast(game);
+  return { ok: true };
+}
 function clearTimer(game) {
+  game.paused = null;
   if (game.timer) { clearTimeout(game.timer); game.timer = null; }
   game.nextAt = null;
 }
@@ -3177,7 +3230,7 @@ function autoNext(game, sooner) {
   const ms = payoff ? AUTO_NEXT.payoffMs : sooner ? Math.min(sooner, AUTO_NEXT.ms) : AUTO_NEXT.ms;
   game.nextAt = Date.now() + ms;
   game.nextMs = ms;
-  game.timer = setTimeout(() => { game.timer = null; game.nextAt = null; nextQuestion(game); }, ms);
+  startTimer(game, () => { game.timer = null; game.nextAt = null; nextQuestion(game); }, ms);
 }
 // What the screens need to draw the bar: how long is left, out of how long.
 function nextView(game) {
@@ -3445,7 +3498,7 @@ function tomAfterRound(game) {
   if (!game.tom || game.tom.state !== 'running') return false;
   if (game.stage === 'final' || (game.playedRounds.length >= game.tom.rounds && !game.tom.pick)) { tomDone(game); return true; }
   game.tom.nextAt = Date.now() + TOM.breakMs;
-  game.timer = setTimeout(() => { game.timer = null; tomNext(game); }, TOM.breakMs);
+  startTimer(game, () => { game.timer = null; tomNext(game); }, TOM.breakMs);
   return false;
 }
 function startRoundAt(game, index) {
@@ -3495,7 +3548,7 @@ function getReady(game) {
   game.buzzed = null;
   game.winner = null;
   game.waiting = false;
-  game.timer = setTimeout(() => { game.timer = null; askQuestion(game); }, READY.ms);
+  startTimer(game, () => { game.timer = null; askQuestion(game); }, READY.ms);
   broadcast(game);
 }
 function readyView(game) {
@@ -3544,7 +3597,7 @@ function askQuestion(game) {
     partyStart(game, round);
   } else {
     game.limitMs = limitFor(game, round);
-    game.timer = setTimeout(() => revealAnswer(game), game.limitMs + 400);
+    startTimer(game, () => revealAnswer(game), game.limitMs + 400);
   }
   broadcast(game);
 }
@@ -3766,7 +3819,9 @@ function nextQuestion(game) {
  * ------------------------------------------------------------------ */
 
 function hostAction(game, body) {
+  if (game.paused && !WHILE_PAUSED.includes(body.action)) return { error: 'The game is paused. Carry on first.' };
   switch (body.action) {
+    case 'pause': return setPause(game, body.on !== false);
     case 'penalty':
       if (!BREAKS.includes(game.stage)) return { error: 'Set that between rounds.' };
       game.penaltyNext = body.on === true;
@@ -4024,6 +4079,11 @@ function playerAction(game, playerToken, body) {
     if (!player || player.pretend) return { error: 'Not in this game.' };
     return jukeAction(game, { key: player.id, name: player.name, host: false }, body);
   }
+  // Whoever started Tom's game can pause it.
+  if (body.action === 'pause') {
+    return tomBoss(game, game.players.get(playerToken)) ? setPause(game, body.on !== false) : { error: 'Only the host can pause the game.' };
+  }
+  if (game.paused && !['tomSkip', 'tomPick', 'tomEnd', 'ttt'].includes(body.action)) return { error: 'The game is paused.' };
   // With nobody hosting, anyone in the game may press Tom's buttons.
   if (body.action === 'tomStart' || body.action === 'tomAgain' || body.action === 'tomBots') {
     if (!game.tom || !game.players.has(playerToken)) return { error: 'Only in one of QuizzBot-Tom’s games.' };
@@ -4095,7 +4155,7 @@ function playerAnswer(game, playerToken, body) {
 
   // Everyone in: go straight to the reveal rather than waiting out the clock.
   if (game.answers.size >= game.players.size && game.players.size > 0) {
-    setTimeout(() => revealAnswer(game), 350);
+    soon(game, revealAnswer);
   }
   broadcast(game);
   return { ok: true, choice };
@@ -4524,6 +4584,7 @@ async function route(req, res) {
       // (play the clip, play the tune), since the sound comes from there.
       if (body.action === 'cue') {
         const cue = clean(body.cue, 24);
+        if (game.paused) return sendJson(res, 409, { error: 'The game is paused. Carry on first.' });
         if (!/^[a-z]{2,12}(:\d{1,6})?$/.test(cue)) return sendJson(res, 400, { error: 'Unknown cue.' });
         for (const client of game.clients) if (client.role === 'host') sseSend(client.res, 'cue', { cue });
         // Playing something once the answer is up: the game waits for the host.

@@ -3397,6 +3397,96 @@ function fetchBytes(urlPath, who) {
   app.AUTO_NEXT.ms = usual;
   })();
 
+  // --- pause -----------------------------------------------------------------
+  await (async () => {
+  const usual = app.AUTO_NEXT.ms;
+  app.READY.ms = 400; app.AUTO_NEXT.ms = 400;
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const rTok = (await post('/api/remote', { pin }, dan)).body.token;
+  const seat = (await post('/api/join', { pin }, sonia)).body.token;
+  const telly = stream(pin, hTok), phone = stream(pin, seat);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  const none = await act(hTok, { action: 'pause' });
+  check('there is nothing to pause in the lobby', () => { assert.strictEqual(none.status, 409); assert.strictEqual(telly.latest().canPause, false); });
+  const quiz = telly.latest().rounds.find((r) => r.kind === 'quiz');
+  await act(hTok, { action: 'startRound', round: quiz.index });
+  await act(rTok, { action: 'pause' });
+  await wait(700);
+  check('the remote pauses the count-in, and it stays put', () => {
+    assert.strictEqual(telly.latest().stage, 'ready');
+    assert.strictEqual(telly.latest().paused, true);
+    assert.strictEqual(phone.latest().paused, true);
+  });
+  const next = await act(hTok, { action: 'next' });
+  check('nothing moves on while it is paused', () => assert.strictEqual(next.status, 409));
+  await act(hTok, { action: 'pause', on: false });
+  const up = await until(() => telly.latest().stage === 'question', 1500);
+  check('carrying on finishes the count', () => assert.ok(up && !telly.latest().paused));
+  const before = telly.latest().deadline;
+  await act(hTok, { action: 'pause', on: true });
+  const cheeky = await act(seat, { action: 'answer', choice: 0 });
+  const notYou = await act(seat, { action: 'pause', on: false });
+  await wait(500);
+  await act(hTok, { action: 'pause', on: false });
+  await wait(40);
+  check('nobody can answer while it is paused, and a player cannot unpause it', () => {
+    assert.notStrictEqual(cheeky.status, 200); assert.notStrictEqual(notYou.status, 200);
+  });
+  check('the clock moves on by as long as the pause was', () => {
+    const by = telly.latest().deadline - before;
+    assert.ok(by >= 490 && by < 900, String(by));
+  });
+  // Answered, then paused before the answer goes up: it waits.
+  const right = telly.latest();
+  await act(seat, { action: 'answer', choice: 0 });
+  await act(hTok, { action: 'pause' });
+  await wait(600);
+  check('a pause just after the last answer holds the reveal', () => assert.strictEqual(telly.latest().stage, 'question'));
+  await act(hTok, { action: 'pause', on: false });
+  const shown = await until(() => telly.latest().stage === 'reveal', 1500);
+  check('and it goes up after', () => assert.ok(shown));
+  await act(hTok, { action: 'pause' });
+  await wait(700);
+  check('the count to the next question can be paused too', () => assert.strictEqual(telly.latest().stage, 'reveal'));
+  await act(hTok, { action: 'pause', on: false });
+  const moved = await until(() => telly.latest().stage === 'ready' && telly.latest().progress.n === 2, 1500);
+  check('then the next question follows', () => assert.ok(moved));
+  await act(hTok, { action: 'pause' });
+  await act(hTok, { action: 'menu' });
+  await wait(500);
+  check('ending the round ends the pause', () => { assert.strictEqual(telly.latest().paused, false); assert.notStrictEqual(telly.latest().stage, 'ready'); });
+  // Slow reveal: the picture, and what it is worth, wait as well.
+  const slow = telly.latest().rounds.find((r) => r.kind === 'reveal');
+  if (slow) {
+    await act(hTok, { action: 'startRound', round: slow.index });
+    await until(() => telly.latest().stage === 'question');
+    await act(hTok, { action: 'pause' });
+    await wait(60);
+    check('a clearing picture stops', () => assert.strictEqual(telly.latest().reveal.running, false));
+    await act(hTok, { action: 'pause', on: false });
+    await wait(60);
+    check('and carries on clearing', () => assert.strictEqual(telly.latest().reveal.running, true));
+    await act(hTok, { action: 'menu' });
+  }
+  // Pretend players hold off too, and answer once it carries on.
+  await act(hTok, { action: 'pretend', on: true });
+  await act(hTok, { action: 'startRound', round: quiz.index });
+  await until(() => telly.latest().stage === 'question');
+  await act(hTok, { action: 'pause' });
+  const had = telly.latest().answered;
+  await wait(900);
+  check('pretend players wait as well', () => { assert.strictEqual(telly.latest().stage, 'question'); assert.strictEqual(telly.latest().answered, had); });
+  await act(hTok, { action: 'pause', on: false });
+  await act(seat, { action: 'answer', choice: 0 });
+  const joined = await until(() => telly.latest().stage !== 'question', 9000);
+  check('and answer once it carries on', () => assert.ok(joined));
+  for (const s of [telly, phone]) s.close();
+  app.READY.ms = 0; app.AUTO_NEXT.ms = usual;
+  })();
+
   // --- one more pretend player at a time ------------------------------------
   {
     const g = await post('/api/host', { type: 'general' }, dan);

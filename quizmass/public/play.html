@@ -211,6 +211,7 @@
   <div class="timer hidden" id="timer"></div>
 
   <details class="hidden" id="jukebox" style="margin-bottom:14px"></details>
+  <div class="pausecard hidden" id="paused" role="status"><span class="pausemark" aria-hidden="true"></span><p class="headline">Paused</p><p class="sub">The host will carry on in a moment. You won’t lose any time.</p></div>
   <main class="stage" id="stage"></main>
   <details class="tomctl hidden" id="tomctl"></details>
 </div>
@@ -272,6 +273,9 @@
   source.addEventListener("state", function (ev) {
     el("conn").classList.add("hidden");
     try { render(JSON.parse(ev.data)); } catch (e) {}
+    // The question is covered while the host has paused.
+    if (state) document.body.classList.toggle("ispaused", !!state.paused);
+    if (state) el("paused").classList.toggle("hidden", !state.paused);
   });
   source.addEventListener("kicked", function () {
     source.close();
@@ -374,11 +378,11 @@
     box.classList.toggle("hidden", !boss);
     if (!boss) { box.dataset.was = ""; box.open = false; return; }
     var on = ["ready", "question", "reveal"].indexOf(state.stage) >= 0;
-    var was = JSON.stringify([boss, on, state.stage === "lobby", state.tom.pick]);
+    var was = JSON.stringify([boss, on, state.stage === "lobby", state.tom.pick, state.paused, state.canPause]);
     if (was === box.dataset.was) return;
     box.dataset.was = was;
     box.textContent = "";
-    box.appendChild(node("summary", "", on ? "Skip, choose a round or end" : "Choose a round or end the game"));
+    box.appendChild(node("summary", "", state.paused ? "Paused. Tap here to carry on" : on ? "Pause, skip, choose a round or end" : "Choose a round or end the game"));
     var row = node("div", "tomrow");
     function press(where, text, cls, fn) {
       var b = node("button", "btn" + cls, text);
@@ -386,6 +390,7 @@
       b.addEventListener("click", fn);
       where.appendChild(b);
     }
+    if (state.canPause) press(row, state.paused ? "Carry on" : "Pause the game", "", function () { box.open = false; send({ action: "pause", on: !state.paused }); });
     if (on) press(row, "Skip this round", "", function () { box.open = false; send({ action: "tomSkip" }); });
     if (boss.length) {
       row.appendChild(node("p", "sub", state.tom.pick ? "Next: " + state.tom.pick + ". Tap it again to undo." : on ? "What should come next?" : "Start with one of these:"));

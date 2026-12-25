@@ -612,6 +612,7 @@
         <button class="btn-ghost small" id="btn-music-next" type="button" aria-label="Next tune" title="Next tune"></button>
         <input id="music-vol" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume" title="Music volume">
       </div>
+      <button class="btn-ghost small hidden" id="btn-pause" type="button">Pause</button>
       <button class="btn-ghost small hidden" id="btn-menu" type="button">Rounds</button>
       <button class="btn-ghost small phonebtn" id="btn-phone" type="button" onclick="QM.phone(&quot;/&quot;)">On my phone</button>
       <button class="btn-ghost small" id="btn-settings" type="button">Settings</button>
@@ -619,6 +620,14 @@
       <a class="btn-ghost small" id="btn-home" href="/" style="display:inline-flex;align-items:center;text-decoration:none">Home</a>
     </div>
   </header>
+
+  <!-- The whole screen while the host has paused: the question is covered, so nobody gets longer to think. -->
+  <div class="pausecover hidden" id="pausecover" role="status">
+    <span class="pausemark" aria-hidden="true"></span>
+    <h2>Paused</h2>
+    <p>Back in a moment. Nobody loses any time.</p>
+    <button class="btn btn-primary big" id="btn-carry-on" type="button">Carry on</button>
+  </div>
 
   <!-- ============ SETUP: who is hosting, what kind of game ============ -->
   <section id="view-setup" class="hidden" style="display:flex;flex-direction:column;gap:20px;flex:1">
@@ -1399,6 +1408,8 @@
     el("btn-home").classList.toggle("hidden", ["ready", "question", "reveal", "grid"].indexOf(state.stage) >= 0);
     el("btn-settings").classList.toggle("hidden", el("btn-home").classList.contains("hidden"));
     el("btn-phone").classList.toggle("hidden", state.stage !== "lobby");
+    el("btn-pause").classList.toggle("hidden", !state.canPause);
+    pausing(!!state.paused);
 
     var before = heard;
     heard = hearing(state);
@@ -1414,6 +1425,31 @@
     else if (state.round.kind === "survey") renderSurvey();
     else renderPlay();
   }
+
+  /* ---------- pause ---------- */
+  // Whatever was playing stops with the game. Carrying on plays it again from
+  // its start, as nobody remembers where they were in a song.
+  var wasPaused = false, playAgain = null;
+  function pausing(on) {
+    el("pausecover").classList.toggle("hidden", !on);
+    if (on === wasPaused) return;
+    wasPaused = on;
+    if (on) {
+      var intro = state.round && state.round.kind === "intro";
+      var btn = playingButton || (Tunes.isPlaying() ? el("btn-tune") : videoBusy ? el("btn-vplay") : null);
+      playAgain = state.stage !== "question" ? null : soonGo ? soonGo
+        : intro && (clip.song || Tunes.isPlaying()) ? introSoon : btn ? function () { playSoon(btn); } : null;
+      clearTimeout(soonTimer); soonGo = null;
+      Tunes.stop(); QMSpotify.pause(); stopVideo();
+    } else {
+      if (state.payoff) payoffKey = "";   // the end of the video starts over too
+      var again = playAgain;
+      playAgain = null;
+      if (again && state.stage === "question") again();
+    }
+  }
+  el("btn-pause").addEventListener("click", function () { this.blur(); act({ action: "pause", on: true }); });
+  el("btn-carry-on").addEventListener("click", function () { act({ action: "pause", on: false }); });
 
   /* ---------- three, two, one before each question ---------- */
   var countTimer = null, countShown = "";
@@ -1497,6 +1533,7 @@
   var OWN_SOUND = { song: 1, tune: 1, lyric: 1, video: 1, intro: 1 };
   var musicPin = "", musicSkip = 0;
   function musicLevel(st) {
+    if (st.paused) return 0;
     if (st.stage === "ready") return 0.6;
     if (st.stage !== "question" && st.stage !== "reveal") return 1;
     if (clip.song || clip.tune || videoBusy) return 0;
@@ -1567,7 +1604,7 @@
   // its picture on show, so those keep to the breaks.
   function jukeSounding(st) {
     var now = nowOn(st);
-    if (!now || st.juke.paused || hushed) return false;
+    if (!now || st.juke.paused || st.paused || hushed) return false;
     if (BREAK[st.stage] || (st.stage === "grid" && now.kind === "spotify")) return true;
     if (now.kind !== "spotify" || !st.round || (st.buzz && st.buzz.buzzed && st.stage === "question")) return false;
     return !st.round.sound || (st.round.sound === "spotify" && !QMSpotify.ready());
@@ -2135,7 +2172,7 @@
       el("btn-von").classList.add("hidden");
       el("btn-vplay").textContent = revealed ? "Play it all again" : "Play the start again";
       // The answer is up: play on and show what happened.
-      if (revealed && payoffKey !== key) { payoffKey = key; playPayoff(q.video); }
+      if (revealed && payoffKey !== key && !state.paused) { payoffKey = key; playPayoff(q.video); }
     }
     if (!revealed && payoffKey === key) payoffKey = "";
     if (isSong) {
@@ -2163,7 +2200,7 @@
       else if (isNext) playSoon("btn-vplay");
       // Beat the intro: the first second, with nobody pressing anything.
       else if (isIntro && state.intro.step >= 0 && !b.buzzed) introSoon();
-    } else if (fresh) clearTimeout(soonTimer);
+    } else if (fresh) { clearTimeout(soonTimer); soonGo = null; }
 
     var box = el("options");
     if (fresh) box.textContent = "";
@@ -4236,12 +4273,16 @@
     pianoTune();
   });
   // Start a question's music a moment after it appears.
-  var soonTimer = null;
+  // A pause that gets in first leaves it for when the game carries on.
+  var soonTimer = null, soonGo = null;
   function playSoon(target) {
     clearTimeout(soonTimer);
+    soonGo = function () { playSoon(target); };
+    if (state && state.paused) { playAgain = soonGo; soonGo = null; return; }
     var btn = typeof target === "string" ? el(target) : target;
     var key = lastQuestionKey;
     soonTimer = setTimeout(function () {
+      soonGo = null;
       if (!state || state.stage !== "question" || key !== lastQuestionKey) return;
       if (playingButton || Tunes.isPlaying()) return;
       if (btn && btn.offsetParent !== null) btn.click();
@@ -4250,8 +4291,11 @@
   // Beat the intro starts itself too: as much as has been played so far.
   function introSoon() {
     clearTimeout(soonTimer);
+    soonGo = introSoon;
+    if (state && state.paused) { playAgain = introSoon; soonGo = null; return; }
     var key = lastQuestionKey;
     soonTimer = setTimeout(function () {
+      soonGo = null;
       if (!state || state.stage !== "question" || key !== lastQuestionKey) return;
       if (!state.round || state.round.kind !== "intro" || !state.intro || state.intro.step < 0) return;
       if ((state.buzz && state.buzz.buzzed) || Tunes.isPlaying()) return;
@@ -4613,6 +4657,7 @@
     if (ev.code === "Space" || ev.key === "Enter") {
       ev.preventDefault();
       if (ev.repeat) return;   // a held key is one press, not thirty
+      if (state.paused) return void act({ action: "pause", on: false });
       if (state.stage === "question" || state.stage === "reveal") act({ action: "next" });
     }
   });

@@ -302,3 +302,16 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .jukevol input { flex: 1; min-width: 0; min-height: 36px; accent-color: var(--mustard); }
 .jukemix .jukevol { flex: 1 1 200px; }
 .jukemix { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+
+/* While the host has paused: the telly is covered, and so is a phone's question. */
+.pausecover {
+  position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; text-align: center; padding: 24px; background: #17123a; color: #fff;
+}
+.pausecover.hidden { display: none; }
+.pausecover h2 { font-size: clamp(3rem, 9vw, 7rem); line-height: 1; margin: 0; color: #fff; }
+.pausecover p { font-size: clamp(1.1rem, 2.2vw, 1.7rem); margin: 0; color: #fff; }
+.pausecard { text-align: center; padding: 40px 18px; }
+.pausecover .btn { min-width: 260px; font-size: 1.4rem; padding: 16px 40px; }
+.pausemark { display: block; margin-left: auto; margin-right: auto; align-self: center; width: 64px; height: 72px; margin-bottom: 14px; flex: none; border: solid #ffd166; border-width: 0 20px; box-sizing: border-box; }
+.ispaused #stage, .ispaused #timer, .ispaused #nextbar, .ispaused #foot { display: none; }

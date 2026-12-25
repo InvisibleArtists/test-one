@@ -665,6 +665,15 @@ Uploaded videos are kept with your quiz like your photos, and only your own
 host screen can play them. They are not included in a backup file, so keep
 the originals.
 
+## Pause
+
+*Pause* is at the top of the telly and on the host remote, during the count-in,
+a question or an answer. With QuizzBot-Tom, whoever started the game has it on
+their phone. Every clock stops, the music and videos stop, the question is
+covered on every screen and answers are refused. *Carry on* gives back the time
+that was left; points for speed do not notice. A song or video plays again from
+its start. Ending the round also ends the pause.
+
 ## One game each, and ending it
 
 Each host has one open game. Opening another offers the way back to it, or ends

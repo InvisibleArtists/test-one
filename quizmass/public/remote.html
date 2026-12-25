@@ -237,7 +237,18 @@
     var main = el("main");
     var keep = window.scrollY;
     main.textContent = "";
-    if (state.stage === "ready") {
+    if (state.canPause && !state.paused) main.appendChild(button("Pause the game", "btn-ghost small", function () { act({ action: "pause", on: true }); }));
+    if (state.paused) {
+      stopWorth();
+      el("where").textContent = state.round ? state.round.name : "";
+      var held = node("div", "panel pausecard");
+      held.appendChild(node("span", "pausemark"));
+      held.appendChild(node("p", "qtext", "Paused"));
+      held.appendChild(node("p", "muted small", "The clock and the music have stopped, and nobody can answer."));
+      main.appendChild(held);
+      main.appendChild(doing({ action: "pause", on: false }, "btn-primary big", "Carry on"));
+      main.appendChild(endRound());
+    } else if (state.stage === "ready") {
       // Three, two, one on the telly. Nothing of the question is here yet.
       stopWorth();
       el("where").textContent = state.round.name;
