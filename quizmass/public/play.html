@@ -206,6 +206,7 @@
     <span class="who"><span class="nm" id="my-name">&nbsp;</span><span class="rk" id="my-rank">&nbsp;</span></span>
     <b class="sc tnum"><span id="my-score">0</span><span class="x2 hidden" id="my-double">×2</span></b>
   </header>
+  <a class="notice hidden" id="to-remote" href="/remote" style="display:block;text-align:center;font-weight:800;margin-bottom:12px">You are the host. This screen is for playing: tap here for the host remote, with the answers.</a>
   <p class="foot"><span class="lozenge" id="foot"></span></p>
   <div class="nextbar hidden" id="nextbar" aria-hidden="true"><i></i></div>
   <div class="timer hidden" id="timer"></div>
@@ -326,6 +327,8 @@
 
   /* ---------- rendering ---------- */
   function render(next) {
+    el("to-remote").href = "/remote?pin=" + encodeURIComponent(session.pin);
+    el("to-remote").classList.toggle("hidden", !next.hostHere);
     var sameQuestion = state && next.stage === "question" && state.stage === "question" &&
       state.progress && next.progress && state.progress.n === next.progress.n &&
       state.round && next.round && state.round.name === next.round.name;

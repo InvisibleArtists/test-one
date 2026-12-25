@@ -220,9 +220,10 @@ the same buttons as a fallback, but not the answers.
   than five questions, those (never the same question) make the round up.
 - **A round can come up short, or run out.** One whose every question has been
   asked in the last 24 hours is marked *All asked today* and will not start.
-- **Rounds you wrote yourself are played as written**, in your order, with
-  nothing left out. They still count: a band in your round rests in the
-  built-in ones.
+- **Rounds you wrote yourself keep your order**, and the answers stay where
+  you put them, but questions asked in the last 24 hours are left out of
+  them too. Once all of one has been asked it is marked *All asked today*;
+  its host may still repeat it in full, after being asked to confirm.
 - **The question log** keeps the last 3,000 questions for a fortnight, across
   restarts. The organiser reads it from *Question log* on the home page:
   what was asked, the answer, the round, who hosted and what is still resting.

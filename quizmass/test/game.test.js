@@ -3557,6 +3557,7 @@ function fetchBytes(urlPath, who) {
   const s3 = stream(pin, danSeat);
   await wait(80);
   check('the old host joins as a player, and everyone else keeps their points', () => {
+    assert.strictEqual(s3.latest().hostHere, false); assert.strictEqual(s2.latest().hostHere, false);
     assert.strictEqual(s3.latest().you.score, 0);
     assert.strictEqual(s2.latest().you.score, 400);
   });
@@ -3564,11 +3565,34 @@ function fetchBytes(urlPath, who) {
   const back = (await post('/api/join', { pin }, sonia)).body.token;
   const s4 = stream(pin, back);
   await wait(80);
+  const hp = stream(pin, (await post('/api/join', { pin }, dan)).body.token);
+  await wait(80);
+  check('a host playing on their own phone is pointed at the remote', () => { assert.strictEqual(hp.latest().hostHere, true); hp.close(); });
   check('handing back, the one who hosted gets their points back when they rejoin', () => {
     assert.strictEqual(telly.latest().host.name, 'Dan'); assert.strictEqual(s4.latest().you.score, 900);
   });
   await act((await post('/api/remote', { pin }, dan)).body.token, { action: 'endGame' });
   for (const s of [telly, s1, s2, s3, s4, oldRemoteStream]) s.close();
+  })();
+
+  // --- a round somebody wrote rests for 24 hours too ---------------------------
+  await (async () => {
+  const mk = (n) => ({ q: 'Own geography question number ' + n + '?', a: ['Alpha ' + n, 'Beta', 'Gamma', 'Delta'], c: 0 });
+  const round = { id: 'own-geo', name: 'My Geography', kind: 'quiz', topic: 'geography', own: true, questions: [mk(1), mk(2), mk(3)] };
+  const game = app.createGame({ host: { id: 'dan', name: 'Dan', title: '' }, type: 'general', pace: 'normal', rounds: [round], buzzers: 'phone', music: false });
+  const log = app.askedLog(), before = log.length;
+  const dealt = app.DEAL.on; app.DEAL.on = true;
+  for (const n of [1, 2]) { const k = app.aboutQuestion(round, mk(n)); log.push({ at: Date.now(), key: k.key, subjects: [], text: '', quotes: [], q: '', answer: '', round: 'My Geography', kind: 'quiz', host: 'Dan' }); }
+  const act = (body) => post('/api/action', Object.assign({ pin: game.pin, token: game.hostToken }, body));
+  await act({ action: 'startRound', round: 0 });
+  check('a round you wrote leaves out what was asked in the last 24 hours', () => assert.deepStrictEqual(game.rounds[0].questions.map((q) => q.q), [mk(3).q]));
+  await act({ action: 'endRound' });
+  const refused = await act({ action: 'startRound', round: 0 });
+  check('once all of it has been asked it will not start by accident', () => assert.notStrictEqual(refused.status, 200));
+  const onPurpose = await act({ action: 'startRound', round: 0, again: true });
+  check('its host can repeat it on purpose, in full and in order', () => { assert.strictEqual(onPurpose.status, 200); assert.deepStrictEqual(game.rounds[0].questions.map((q) => q.q), [mk(1).q, mk(2).q, mk(3).q]); });
+  await act({ action: 'endGame' });
+  log.splice(before); app.DEAL.on = dealt;
   })();
 
   // --- streaks ----------------------------------------------------------------

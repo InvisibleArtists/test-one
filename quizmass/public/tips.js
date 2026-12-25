@@ -29,7 +29,7 @@
       ["Wake it up", "Open quizzmass.com a minute before you start. The site goes to sleep when nobody is using it."],
       ["Set up", "On the laptop plugged into the telly, tap Host a quiz, pick what to play and tap Open the doors. Then start a round from the lobby."],
       ["While you wait", "Start noughts and crosses from the lobby. The telly shows a QR code, and the first two people to tap Play take each other on. You keep only three marks each, and three in a row wins. It scores no points."],
-      ["Nothing twice in a day", "Built-in rounds are shuffled every time, answers too. No question is asked twice in 24 hours, in any round. A round with nothing new left says All asked today. Rounds you wrote are played as you wrote them."],
+      ["Nothing twice in a day", "No question is asked twice in 24 hours, in any round, yours included. A round with nothing new left says All asked today. Only a round you wrote can be repeated, on purpose."],
       ["What have we played?", "Each round has a badge. A green tick is played, yellow is ended early, a clock is played in an earlier game today, and an empty ring is still to do."],
       ["Double points", "You choose which round is worth double. Tick the switch above the rounds, on the telly or your remote, then start it. It counts for everyone and switches itself off afterwards. End the round early and you get it back."],
       ["Wrong answers count", "Tick the switch above the rounds and each wrong answer in the next round costs 50 points. It is the only time anyone loses points, and it switches itself off afterwards."],

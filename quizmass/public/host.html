@@ -2103,7 +2103,11 @@
       card.appendChild(meta);
       card.appendChild(QMIcons.status(r.mark)).style.marginTop = "auto";
       card.addEventListener("click", function () {
-        if (r.mark === "spent") return alert("Every question in that round has been asked in the last 24 hours. Pick another round.");
+        if (r.mark === "spent" && !r.own) return alert("Every question in that round has been asked in the last 24 hours. Pick another round.");
+        if (r.mark === "spent") {
+          if (confirm("Every question in this round has been asked in the last 24 hours. It is one you wrote, so you can play it again. Repeat it?")) act({ action: "startRound", round: r.index, again: true });
+          return;
+        }
         if (!state.playerCount && !confirm("Nobody has joined yet. Start anyway?")) return;
         if (r.played && !confirm("That round has been played. Play it again?")) return;
         act({ action: "startRound", round: r.index });

@@ -753,6 +753,10 @@
     });
     state.rounds.forEach(function (r) {
       var b = button("", "roundbtn" + (r.played ? " played" : ""), function () {
+        if (r.mark === "spent" && r.own) {
+          if (confirm("Every question in this round has been asked in the last 24 hours. It is one you wrote, so you can play it again. Repeat it?")) act({ action: "startRound", round: r.index, again: true });
+          return;
+        }
         if (!state.playerCount && !confirm("Nobody has joined yet. Start anyway?")) return;
         if (r.played && !confirm("That round has been played. Play it again?")) return;
         act({ action: "startRound", round: r.index });

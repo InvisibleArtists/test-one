@@ -1718,20 +1718,29 @@ function keyOf(round, question) {
 }
 // Has every question in this round been asked in the last day?
 function spentRound(game, round, keys) {
-  if (!DEAL.on || !round || round.cards || round.own || NOT_DEALT.includes(round.kind)) return false;
+  if (!DEAL.on || !round || round.cards || NOT_DEALT.includes(round.kind)) return false;
   const full = (game.fullRounds && game.fullRounds.get(round.id)) || round.questions;
   if (!full.length) return false;
   const recent = keys || new Set(recentlyAsked(Date.now()).map((e) => e.key));
   return full.every((q) => recent.has(keyOf(round, q)));
 }
-function dealRound(game, index) {
+function dealRound(game, index, again) {
   const round = game.rounds[index];
   if (!DEAL.on || !round) return;
   // A card game plays its whole deck, in a new order every time.
   if (round.cards) { game.rounds[index] = Object.assign({}, round, { questions: shuffled(round.questions) }); return; }
-  if (round.own || NOT_DEALT.includes(round.kind)) return;
+  if (NOT_DEALT.includes(round.kind)) return;
   if (!game.fullRounds) game.fullRounds = new Map();
   if (!game.fullRounds.has(round.id)) game.fullRounds.set(round.id, round.questions);
+  // A round somebody wrote keeps its order and its answers where they were put, but
+  // the 24 hours hold for it too. Its writer may play it again in full, on purpose.
+  if (round.own) {
+    const whole = game.fullRounds.get(round.id);
+    const recent = new Set(recentlyAsked(Date.now()).map((e) => e.key));
+    const fresh = whole.filter((q) => !recent.has(keyOf(round, q)));
+    game.rounds[index] = Object.assign({}, round, { questions: again || !fresh.length ? whole : fresh });
+    return;
+  }
   const full = Object.assign({}, round, { questions: game.fullRounds.get(round.id) });
   game.rounds[index] = Object.assign({}, round, { questions: dealQuestions(full, Date.now()) });
 }
@@ -2623,7 +2632,10 @@ function playerView(game, playerToken) {
   const question = currentQuestion(game);
   const board = leaderboard(game);
   const mine = board.find((p) => me && p.id === me.id) || null;
+  // The host playing along on their own phone: the answers are on their remote, a tap away.
+  const hostHere = !!(me && me.personId && game.host && me.personId === game.host.id && !(game.tom && game.tom.phones));
   const view = {
+    hostHere,
     role: 'player',
     pin: game.pin,
     host: game.host,
@@ -3684,9 +3696,9 @@ function tomAfterRound(game) {
   startTimer(game, () => { game.timer = null; tomNext(game); }, TOM.breakMs);
   return false;
 }
-function startRoundAt(game, index) {
+function startRoundAt(game, index, again) {
   // A fresh shuffle each time, with nothing from the last 24 hours.
-  dealRound(game, index);
+  dealRound(game, index, again);
   fetchCovers(game.rounds[index]).catch(() => {});
   game.warm = null;
   game.roundIndex = index;
@@ -4052,11 +4064,12 @@ function hostAction(game, body) {
         return { error: 'No such round.' };
       }
       if (game.finished) return { error: 'That game is finished. Start a new one to play on.' };
-      if (spentRound(game, game.rounds[index])) return { error: 'Every question in that round has been asked in the last 24 hours. Pick another round.' };
+      const againOwn = body.again === true && !!game.rounds[index].own;
+      if (spentRound(game, game.rounds[index]) && !againOwn) return { error: 'Every question in that round has been asked in the last 24 hours. Pick another round.' };
       if (body.penalty === true || body.penalty === false) game.penaltyNext = body.penalty;
       // Started by hand in one of Tom's games: he carries on from there.
       if (game.tom) game.tom.state = 'running';
-      startRoundAt(game, index);
+      startRoundAt(game, index, againOwn);
       return { ok: true };
     }
     // ---- on the buzzers: the host says who was first, and if they were right
