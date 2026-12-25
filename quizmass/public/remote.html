@@ -131,7 +131,7 @@
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
   var STYLE = { tune: "Piano", song: "Song clips", video: "Video", whatnext: "What next?", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -449,8 +449,8 @@
     if (kind === "closest") {
       card.appendChild(node("p", "qtext", q.text));
       help = revealed ? "The telly shows every guess, nearest first." : state.answered + " of " + of + " have guessed.";
-    } else if (kind === "likely") {
-      card.appendChild(node("p", "qtext", q.text));
+    } else if (kind === "likely" || kind === "rather") {
+      card.appendChild(node("p", "qtext", kind === "rather" ? q.text + " " + p.names.join(", or ") + "?" : q.text));
       help = revealed ? "No right answer here: whoever the room chose is up on the telly." : state.answered + " of " + of + " have voted.";
       label = "Count the votes";
     } else if (kind === "niche") {

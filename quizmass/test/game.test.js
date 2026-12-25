@@ -573,8 +573,8 @@ function fetchBytes(urlPath, who) {
   const typeRounds = (id) => setup.types.find((t) => t.id === id).rounds;
   check('music night has the music rounds, the song clips and the lyrics', () => assert.strictEqual(typeRounds('music'), 11));
   check('film night leaves out the music-only rounds', () => assert.strictEqual(typeRounds('film'), 8));
-  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 11));
-  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 32));
+  check('general knowledge has food, nature, history, geography, the buzzers and the board', () => assert.strictEqual(typeRounds('general'), 12));
+  check('the full special has the lot', () => assert.strictEqual(typeRounds('christmas'), 33));
   // Whose hair is it anyway? A built-in round, on the Christmas night only.
   const hairRound = QUIZ.rounds.find((r) => r.id === 'whose-hair-christmas');
   check('the Christmas hair round is in the full special and on no other night', () => {
@@ -681,7 +681,7 @@ function fetchBytes(urlPath, who) {
   check('a film round joins film night and the song clip joins music night', () => {
     assert.strictEqual(setup2.types.find((t) => t.id === 'film').rounds, 9);
     assert.strictEqual(setup2.types.find((t) => t.id === 'music').rounds, 12);
-    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 11);
+    assert.strictEqual(setup2.types.find((t) => t.id === 'general').rounds, 12);
   });
   check('setup info carries no answers', () => assert.ok(!JSON.stringify(setup2).includes('Die Hard')));
 
@@ -768,7 +768,7 @@ function fetchBytes(urlPath, who) {
   const rachelSetup = (await get('/api/setup', rachelAgain)).body;
   check('a food round joins general knowledge and nothing else', () => {
     assert.strictEqual(subject.body.rounds[0].topic, 'food');
-    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 12);
+    assert.strictEqual(rachelSetup.types.find((t) => t.id === 'general').rounds, 13);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'music').rounds, 11);
     assert.strictEqual(rachelSetup.types.find((t) => t.id === 'film').rounds, 8);
   });
@@ -3701,6 +3701,32 @@ function fetchBytes(urlPath, who) {
     for (const q of r.questions) { assert.ok(/^[A-Za-z0-9_-]{11}$/.test(q.video.id)); assert.ok(q.video.end > q.video.start && q.video.end <= 10); assert.strictEqual(q.a.length, 4); assert.ok(q.c >= 0 && q.c < 4); }
     assert.strictEqual(new Set(r.questions.map((q) => q.video.id)).size, r.questions.length);
   });
+
+  // --- would you rather --------------------------------------------------------
+  await (async () => {
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const seats = []; for (const who of [sonia, isla, autumn]) seats.push((await post('/api/join', { pin }, who)).body.token);
+  const telly = stream(pin, hTok), phones = seats.map((t) => stream(pin, t));
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  const round = telly.latest().rounds.find((r) => r.kind === 'rather');
+  check('there is a ready-made Would You Rather round of forty', () => { assert.strictEqual(round.name, 'Would You Rather'); assert.strictEqual(round.questions, 40); });
+  await act(hTok, { action: 'startRound', round: round.index });
+  await until(() => phones[0].latest().stage === 'question');
+  check('every phone gets the same two choices', () => { assert.strictEqual(phones[0].latest().party.names.length, 2); assert.deepStrictEqual(phones[1].latest().party.names, telly.latest().party.names); });
+  await act(seats[0], { action: 'answer', choice: 0 }); await act(seats[1], { action: 'answer', choice: 0 }); await act(seats[2], { action: 'answer', choice: 1 });
+  await until(() => telly.latest().stage === 'reveal');
+  check('the bigger side scores, and the telly shows who chose what', () => {
+    assert.strictEqual(phones[0].latest().you.score, app.LIKELY_POINTS); assert.strictEqual(phones[1].latest().you.score, app.LIKELY_POINTS); assert.strictEqual(phones[2].latest().you.score, 0);
+    const top = telly.latest().party.rows.find((r) => r.top); assert.strictEqual(top.votes, 2); assert.deepStrictEqual(top.voters.slice().sort(), ['Isla', 'Sonia']);
+  });
+  const mine = app.tidyBank({ rounds: [{ name: 'Ours', kind: 'rather', topic: 'mixed', questions: [{ q: 'Would you rather…', a: ['be a cat', 'be a dog'] }, { q: 'Would you rather…', a: ['only one'] }] }] });
+  check('your own needs both choices', () => assert.ok(mine.error && /two choices/.test(mine.error)));
+  await act(hTok, { action: 'endGame' });
+  for (const s of [telly].concat(phones)) s.close();
+  })();
 
   // --- streaks ----------------------------------------------------------------
   await (async () => {

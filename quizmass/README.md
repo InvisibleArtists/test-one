@@ -721,6 +721,14 @@ happens next, or what is said next. The freeze points were set without
 watching the clips on a telly, so run the round once and nudge any `end`
 that stops late.
 
+## Would You Rather
+
+A party round (`rather`): two daft choices and no right answer. Everyone
+picks one on their phone, and whoever sided with most of the room scores
+500, exactly as in Most Likely To. There is a ready-made round of 40, dealt
+in a new order each time, and it is a style in the quiz editor: write both
+choices with "or" between them. QuizzBot-Tom runs it on the telly too.
+
 ## Streaks
 
 A player who reaches twelve right answers in a row (and every twelve after

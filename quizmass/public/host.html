@@ -786,6 +786,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="likely"><span>Most likely to</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="bluff"><span>Bluff</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="niche"><span>Most niche wins</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="rather"><span>Would you rather</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="charades"><span>Charades</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="wager"><span>Double or nothing</span></label>
             </div>
@@ -1280,7 +1281,7 @@
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
   var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", whatnext: "What happens next?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -2111,7 +2112,7 @@
       add(card, "span", "d", r.blurb);
       var meta = document.createElement("span"); meta.className = "meta";
       var style = { tune: "Piano", song: "Spotify", video: "Video", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Two teams", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", niche: "The host picks", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
+        emoji: "Emojis", closest: "Type a guess", likely: "The room votes", niche: "The host picks", rather: "The room votes", bluff: "Fake answers", charades: "Acted out", wager: "Stake your points", santa: "After the presents" }[r.kind];
       if (r.cards) style = "Card game";
       if (style) add(meta, "span", "pill tune", style);
       add(meta, "span", "pill " + r.topic, TOPICS[r.topic] || r.topic);
@@ -2384,9 +2385,10 @@
           points(row, g.points);
         });
       }
-    } else if (kind === "likely") {
+    } else if (kind === "likely" || kind === "rather") {
+      if (kind === "rather") box.classList.add("one");
       if (!revealed) {
-        help = "Vote on your phone. You score if the room agrees with you.";
+        help = kind === "rather" ? "Pick one on your phone. No right answer: you score if you side with most of the room." : "Vote on your phone. You score if the room agrees with you.";
         var chips = add(box, "div", "pchips", "");
         party.names.forEach(function (n) { add(chips, "span", "", n); });
       } else {
@@ -2394,7 +2396,7 @@
         help = tops.length ? "The room says: " + list(tops) + "." : "The room could not agree. No points this time.";
         party.rows.forEach(function (r) {
           if (!r.votes) return;
-          row = line(r.top ? "top" : "", r.name, "Voted for by " + list(r.voters));
+          row = line(r.top ? "top" : "", r.name, (kind === "rather" ? "Chosen by " : "Voted for by ") + list(r.voters));
           add(row, "span", "big", r.votes + (r.votes === 1 ? " vote" : " votes"));
         });
       }
@@ -2484,7 +2486,7 @@
         : kind === "wager" && party.phase === "stake" ? "Stakes are in: show the question"
         : kind === "charades" ? "Nobody got it: show the answer"
         : kind === "niche" ? (party.phase === "write" ? "Time’s up: show the answers" : "Nobody wins this one")
-        : kind === "likely" ? "Count the votes" : "Show the answer";
+        : kind === "likely" || kind === "rather" ? "Count the votes" : "Show the answer";
     }
   }
   // Charades: the host taps whoever shouted it first.
@@ -3137,6 +3139,7 @@
       else add(text, "p", "q", q.song ? "♪ " + q.song.title + (q.song.artist ? ", " + q.song.artist : "") + (q.song.start ? " (from " + clock(q.song.start) + ")" : "") : q.q);
       if (q.board) add(text, "p", "r", q.board.map(function (r) { return r.t + " " + r.p; }).join(" · "));
       else if (round.kind === "likely") add(text, "p", "r", "No right answer: the room votes.");
+      else if (round.kind === "rather") add(text, "p", "r", q.a.join("  or  "));
       else if (round.kind === "niche") add(text, "p", "r", "Everyone types an answer, and you pick the most niche.");
       else if (round.kind === "charades") add(text, "p", "r", q.hint ? "The clue: " + q.hint : "Acted out, with no clue.");
       else if (round.kind === "closest") add(text, "p", "r", "Answer: " + q.n + (q.unit ? " " + q.unit : ""));
@@ -3233,7 +3236,7 @@
     el("name-chips").classList.toggle("hidden", !photo);
     el("suggest-row").classList.toggle("hidden", kind !== "quiz");
     var buzz = kind === "buzz" || reveal, survey = kind === "survey";
-    var emoji = kind === "emoji", closest = kind === "closest", likely = kind === "likely" || kind === "niche", bluff = kind === "bluff";
+    var emoji = kind === "emoji", closest = kind === "closest", likely = kind === "likely" || kind === "niche" || kind === "rather", bluff = kind === "bluff";
     var charades = kind === "charades", wager = kind === "wager";
     el("buzz-fields").classList.toggle("hidden", !(buzz || bluff));
     el("b-help").textContent = bluff
@@ -3247,10 +3250,11 @@
     el("survey-fields").classList.toggle("hidden", !survey);
     el("answers-field").classList.toggle("hidden", buzz || survey || intro || line || closest || likely || bluff || charades);
     el("q-label").textContent = line ? "What is it? (leave blank for a record)" : lyric ? "The line, up to where they take over"
-      : emoji ? "The emojis" : charades ? "What to act out" : ASKS[kind] ? "Question (optional)" : "Question";
+      : emoji ? "The emojis" : kind === "rather" ? "Would you rather… (both choices, with “or” between them)" : charades ? "What to act out" : ASKS[kind] ? "Question (optional)" : "Question";
     el("q-text").placeholder = emoji ? "🏠👦😱🎄"
       : closest ? "How many miles is it from our front door to Grandma’s?"
       : kind === "niche" ? "Name a cheese."
+      : kind === "rather" ? "have a nose that honks or feet that squeak"
       : likely ? "Who is most likely to fall asleep before the King’s speech?"
       : bluff ? "What is a tittle?"
       : charades ? "Dad untangling the fairy lights"
@@ -4200,7 +4204,7 @@
   function loadForm(index) {
     var q = current().questions[index];
     editingQuestion = index;
-    el("q-text").value = q.q === ASKS[current().kind] ? "" : q.q;
+    el("q-text").value = current().kind === "rather" && q.a && q.a.length === 2 ? q.a.join(" or ") : q.q === ASKS[current().kind] ? "" : q.q;
     photo = q.image ? { id: q.image.id, x: q.image.x == null ? 0.5 : q.image.x, y: q.image.y == null ? 0.25 : q.image.y, zoom: q.image.zoom || 4 } : null;
     el("p-status").textContent = "";
     pickRadio("p-fx", q.image && q.image.fx === "zoom" ? "zoom" : "blur");
@@ -4224,7 +4228,7 @@
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     var kind = current().kind;
     var spoken = kind === "buzz" || kind === "intro" || kind === "reveal" || kind === "timeline" ||
-      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "niche" || kind === "charades";
+      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "niche" || kind === "rather" || kind === "charades";
     el("y-year").value = q.year || "";
     el("n-answer").value = q.n == null ? "" : q.n;
     el("n-unit").value = q.unit || "";
@@ -4323,6 +4327,10 @@
       if (!/^-?\d{1,9}$/.test(figure)) return problem("Type the answer as a whole number, like 364.");
       question = { q: text, n: Number(figure), a: [String(Number(figure))], c: 0 };
       if (el("n-unit").value.trim()) question.unit = el("n-unit").value.trim();
+    } else if (kind === "rather") {
+      var two = text.replace(/^would you rather\s*/i, "").replace(/\?+$/, "").split(/\s+or\s+/i);
+      if (two.length !== 2 || !two[0].trim() || !two[1].trim()) return problem("Write both choices with one “or” between them, like: have a nose that honks or feet that squeak.");
+      question = { q: "Would you rather…", a: [two[0].trim(), two[1].trim()], c: 0 };
     } else if (kind === "likely" || kind === "niche") {
       question = { q: text, a: [], c: 0 };
     } else if (kind === "bluff") {

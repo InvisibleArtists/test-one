@@ -98,13 +98,14 @@ const GAME_TYPES = [
 //   bluff     everyone writes a fake answer, then all try to pick the real one
 //   charades  one phone gets the prompt, and its owner acts it out
 //   wager     double or nothing: stake your points, then answer
+//   rather    would you rather: two choices, and you score for siding with the room
 //   niche     most niche wins: everyone types an answer, and the host picks the most obscure
 // One more is never written, only dealt in by the game itself:
 //   santa     guess who your Secret Santa was
 const STYLES = ['quiz', 'song', 'video', 'whatnext', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline',
-  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager', 'niche'];
+  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'rather'];
 // The party rounds: each has its own way of answering and of scoring.
-const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'santa'];
+const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'rather', 'santa'];
 // Most niche wins: how long to type, what the winner gets, and how long an answer may be.
 const NICHE = { seconds: 45, points: 1000, text: 60 };
 const PARTY_STYLES = PARTY.filter((k) => k !== 'santa');
@@ -169,7 +170,7 @@ const LEAGUE = { places: [5, 3, 2], part: 1, minPlayers: 2, keep: 400, seasons: 
 // rounds that need no host, and on phones alone only ones that need no telly.
 const TOM = {
   id: 'tom', name: 'QuizzBot-Tom', rounds: 3, roundChoices: [2, 3, 5], breakMs: 9000,
-  telly: ['quiz', 'lyric', 'emoji', 'tune', 'timeline', 'closest', 'likely'], spotify: ['song'], phones: ['quiz', 'lyric', 'emoji']
+  telly: ['quiz', 'lyric', 'emoji', 'tune', 'timeline', 'closest', 'likely', 'rather'], spotify: ['song'], phones: ['quiz', 'lyric', 'emoji']
 };
 
 // Rounds written before styles and subjects were separate called a words
@@ -736,6 +737,9 @@ function partyQuestion(kind, item, where) {
     out = { q, n: Math.round(n), a: [String(Math.round(n))], c: 0 };
     const unit = clean(item.unit, 20);
     if (unit) out.unit = unit;
+  } else if (kind === 'rather') {
+    if (!answers[0] || !answers[1]) return { error: where + ' needs its two choices.' };
+    out = { q: q || 'Would you rather…', a: [answers[0], answers[1]], c: 0 };
   } else if (kind === 'likely' || kind === 'niche') {
     out = { q, a: [], c: 0 };
   } else if (kind === 'bluff') {
@@ -1144,7 +1148,7 @@ const PICS = require('./data/pics.js');
 // The rest: more free photos, then film posters loaded from Wikipedia.
 for (const [key, more] of Object.entries(require('./data/pics-more.js').by)) PICS.by[key] = Object.assign({}, more, PICS.by[key]);
 for (const [key, src] of Object.entries(require('./data/posters.js'))) PICS.by[key] = Object.assign({ answer: { src, credit: 'Poster or cover from Wikipedia' } }, PICS.by[key]);
-const NO_PICS = ['niche', 'survey', 'likely', 'charades', 'hair', 'photo', 'reveal', 'video', 'whatnext', 'santa', 'grid'];
+const NO_PICS = ['rather', 'niche', 'survey', 'likely', 'charades', 'hair', 'photo', 'reveal', 'video', 'whatnext', 'santa', 'grid'];
 const songKey = (song) => song.title + '|' + (song.artist || '');
 const plainAnswer = (text) => String(text).toLowerCase().replace(/[“”]/g, '').replace(/'/g, '’').replace(/^(the|a|an) /, '').trim();
 function coverOf(song) {
@@ -1993,7 +1997,7 @@ function remoteView(game) {
   if (round && question && (game.stage === 'question' || game.stage === 'reveal')) {
     view.secret = { note: question.note || '' };
     if (round.kind === 'survey') view.secret.board = surveyView(game, question, true).board;
-    else if (round.kind === 'likely' || round.kind === 'santa' || round.kind === 'niche') {
+    else if (round.kind === 'likely' || round.kind === 'santa' || round.kind === 'niche' || round.kind === 'rather') {
       // No right answer to give away, or one that is nobody's business.
     } else if (PARTY.includes(round.kind) && round.kind !== 'wager') {
       view.secret.answerText = round.kind === 'closest' ? closestText(question) : question.a[0];
@@ -2271,6 +2275,10 @@ function partyStart(game, round) {
     if (game.host && game.host.name && !hostPlays) names.push({ id: 'host', name: game.host.name });
     names.sort((a, b) => a.name.localeCompare(b.name));
     game.party = { names, counts: null, top: [] };
+  } else if (kind === 'rather') {
+    // The two choices stand where the names do in Most Likely To: the room votes, and the bigger side scores.
+    const question = currentQuestion(game);
+    game.party = { names: question.a.slice(0, 2).map((text, i) => ({ id: 'choice' + i, name: text })), counts: null, top: [] };
   } else if (kind === 'bluff') {
     game.party = { phase: 'write', lies: new Map(), options: null };
     game.limitMs = pace.tune * 1000;
@@ -2410,7 +2418,7 @@ function playerStake(game, playerToken, body) {
 // there is nothing to tap: the answer is typed, shouted or not theirs to give.
 function partyCount(game, playerToken, kind, question) {
   const party = game.party || {};
-  if (kind === 'likely') return party.names ? party.names.length : 0;
+  if (kind === 'likely' || kind === 'rather') return party.names ? party.names.length : 0;
   if (kind === 'bluff') return party.options ? party.options.length : 0;
   if (kind === 'wager') return party.phase === 'ask' ? question.a.length : 0;
   if (kind === 'santa') { const c = santaChoices(game, playerToken); return c ? c.list.length : 0; }
@@ -2469,7 +2477,7 @@ function partyReveal(game, kind, question) {
       player.last = { correct: place === 0, points, streak: player.streak, place: place + 1, off };
       party.results.set(playerToken, { guess: answer.guess, off, points });
     }
-  } else if (kind === 'likely') {
+  } else if (kind === 'likely' || kind === 'rather') {
     // No right answer: you score for voting with the room. With three or
     // more voting, it takes two votes to count as the room's choice.
     const counts = party.names.map(() => 0);
@@ -2571,7 +2579,7 @@ function partyHost(game, round, question, view) {
         return r ? { name: pair[1].name, guess: r.guess, off: r.off, points: r.points } : null;
       }).filter(Boolean).sort((a, b) => a.off - b.off || a.name.localeCompare(b.name));
     }
-  } else if (kind === 'likely') {
+  } else if (kind === 'likely' || kind === 'rather') {
     out.names = (party.names || []).map((n) => n.name);
     if (revealed) {
       out.rows = (party.names || []).map((n, i) => ({ name: n.name, votes: party.counts ? party.counts[i] : 0,
@@ -2648,7 +2656,7 @@ function partyPlayer(game, playerToken, round, question, view) {
     out.unit = question.unit || '';
     out.guess = mine ? mine.guess : null;
     if (revealed) { out.answer = question.n; view.answerText = closestText(question); }
-  } else if (kind === 'likely') {
+  } else if (kind === 'likely' || kind === 'rather') {
     out.names = (party.names || []).map((n) => n.name);
     if (revealed) out.top = party.top.map((i) => party.names[i].name);
   } else if (kind === 'niche') {
@@ -3058,7 +3066,7 @@ function pretendMove(game, playerToken, index, keen) {
     const off = question.n === 0 ? pick(5) : Math.round(question.n * (Math.random() * 0.8 - 0.4));
     return { action: 'answer', guess: question.n + off };
   }
-  if (kind === 'likely') return party.names && party.names.length ? { action: 'answer', choice: pick(party.names.length) } : null;
+  if (kind === 'likely' || kind === 'rather') return party.names && party.names.length ? { action: 'answer', choice: pick(party.names.length) } : null;
   if (kind === 'bluff') {
     if (party.phase === 'write') {
       if (party.lies.has(playerToken)) return null;

@@ -23,6 +23,7 @@ const number = (q, n, unit, note) => {
   return out;
 };
 const ask = (q) => ({ q, a: [], c: 0 });
+const rather = (one, other) => ({ q: 'Would you rather…', a: [one, other], c: 0 });
 // The real answer, then two lies of the house's own, so there is always
 // something to pick from even if nobody writes one.
 const bluff = (q, truth, lies, note) => {
@@ -98,6 +99,55 @@ module.exports = {
         number('How many dots are there on a pair of dice?', 42, 'dots'),
         number('How many minutes are there in a day?', 1440, 'minutes'),
         number('How tall is the Eiffel Tower, in metres, to the very tip?', 330, 'metres')
+      ]
+    },
+    {
+      id: 'would-you-rather',
+      name: 'Would You Rather',
+      kind: 'rather',
+      topic: 'mixed',
+      blurb: 'Two daft choices and no right answer. Score by siding with most of the room.',
+      questions: [
+        rather('have nipples the size of pizzas', 'have pizzas the size of nipples'),
+        rather('have fingers as long as your legs', 'have legs as short as your fingers'),
+        rather('sneeze glitter', 'burp Christmas carols'),
+        rather('have a nose that honks when you laugh', 'have feet that squeak when you walk'),
+        rather('only be able to whisper', 'only be able to shout'),
+        rather('eat a sprout-flavoured ice cream', 'eat an ice-cream-flavoured sprout'),
+        rather('have Christmas every week', 'have your birthday every month'),
+        rather('fight one horse-sized duck', 'fight a hundred duck-sized horses'),
+        rather('have spaghetti for hair', 'sweat gravy'),
+        rather('always have to hop everywhere', 'always have to walk backwards'),
+        rather('have a pet dragon the size of a cat', 'have a pet cat the size of a dragon'),
+        rather('be able to talk to animals', 'be able to speak every language'),
+        rather('never eat chocolate again', 'never eat cheese again'),
+        rather('have hiccups for a year', 'feel a sneeze coming for a year and never sneeze'),
+        rather('wear wet socks for ever', 'wear a scratchy Christmas jumper for ever'),
+        rather('have a rewind button for your life', 'have a pause button for your life'),
+        rather('live in a gingerbread house', 'live in an igloo'),
+        rather('be Santa for one night', 'be the King for one day'),
+        rather('have a tail that wags when you are happy', 'have ears that go red when you fib'),
+        rather('only eat Christmas dinner for a year', 'never eat Christmas dinner again'),
+        rather('have hands for feet', 'have feet for hands'),
+        rather('be three feet tall', 'be nine feet tall'),
+        rather('always smell faintly of onions', 'always hear faint bagpipes'),
+        rather('have a personal theme tune that plays when you walk in', 'have a laugh track after everything you say'),
+        rather('be chased by one angry goose every day', 'be followed by fifty friendly pigeons for ever'),
+        rather('have to sing everything you say', 'have to dance everywhere you go'),
+        rather('give up your phone for a month', 'give up your bed for a month'),
+        rather('have teeth made of chocolate', 'have hair made of candyfloss'),
+        rather('know when the biscuits will run out', 'know who ate the last one'),
+        rather('meet your great-great-grandchildren', 'meet your great-great-grandparents'),
+        rather('have eyebrows that never stop growing', 'have no eyebrows at all'),
+        rather('be stuck in a lift with a brass band', 'be stuck in a lift with a hungry toddler'),
+        rather('wake up as a different animal each Monday', 'wake up in a different country each Monday'),
+        rather('have every film spoiled', 'have every present spoiled'),
+        rather('be the funniest person in the room', 'be the cleverest person in the room'),
+        rather('have a snowman who comes to life', 'have a reindeer who can fly'),
+        rather('eat cereal with orange juice', 'eat chips with custard'),
+        rather('be able to fly, but only as fast as you walk', 'be able to turn invisible, but only when nobody is looking'),
+        rather('lose every board game for ever', 'never be allowed to play one again'),
+        rather('have a doorbell for a belly button', 'have a car horn for a sneeze')
       ]
     },
     {

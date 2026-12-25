@@ -843,6 +843,9 @@
         typeBox(s, { label: "Your guess", placeholder: "A number", button: "Lock it in", empty: "Type a number first.",
           payload: function (v) { return { action: "answer", guess: v.replace(/[,\s]/g, "") }; } });
       }
+    } else if (kind === "rather") {
+      s.appendChild(node("p", "sub", "Would you rather… No right answer: you score if you side with most of the room."));
+      pickList(s, p.names, -1);
     } else if (kind === "likely") {
       s.appendChild(node("p", "sub", "Look at the big screen. Who is it most likely to be? You score if the room agrees."));
       pickList(s, p.names, -1);
@@ -920,7 +923,7 @@
     } else if (kind === "niche") {
       head = got ? "Most niche!" : p.winner ? p.winner + " wins it" : "No winner this time";
       sub = p.winner ? (got ? "The host chose yours: “" : "The host chose “") + p.winning + "”." : "";
-    } else if (kind === "likely") {
+    } else if (kind === "likely" || kind === "rather") {
       head = got ? "With the room" : last.missed ? "Too slow" : "On your own";
       sub = p.top && p.top.length ? "The room said: " + p.top.join(", ") + "." : "The room could not agree.";
     } else if (kind === "bluff") {
