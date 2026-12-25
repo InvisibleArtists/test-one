@@ -8,6 +8,9 @@
   var ICONS = {
     // ---- is a round done? A solid tick, or an empty ring still to fill
     done: '<circle cx="12" cy="12" r="10"' + F + '/><path d="M7.2 12.4l3.3 3.3 6.4-7" stroke="#1a0620" stroke-width="2.6"/>',
+    tick: '<path d="M4 12.8l5.4 5.4L20.5 6.4" stroke-width="4"/>',
+    half: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z"' + F + '/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
     todo: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.6 3.47"/>',
     // ---- how a round plays
     quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9.6a2.8 2.8 0 1 1 4.3 2.3c-.9.6-1.6 1.2-1.6 2.3"/><circle cx="12" cy="17.2" r="1"' + F + '/>',
@@ -73,11 +76,13 @@
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || ICONS.quiz) + '</svg>';
   }
   // Whether a round has been played: the symbol and a word for it.
-  function status(played) {
+  var MARKS = { played: ["tick", "Played"], part: ["half", "Part played"], earlier: ["clock", "Played earlier"], todo: ["todo", "To do"] };
+  function status(mark) {
     var s = document.createElement("span");
-    s.className = "rstatus " + (played ? "isdone" : "istodo");
-    s.appendChild(make(played ? "done" : "todo"));
-    s.appendChild(document.createTextNode(played ? "Done" : "To do"));
+    var m = MARKS[mark] || MARKS.todo;
+    s.className = "rstatus is-" + (MARKS[mark] ? mark : "todo");
+    s.appendChild(make(m[0]));
+    s.appendChild(document.createTextNode(m[1]));
     return s;
   }
   function make(name, cls) {

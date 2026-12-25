@@ -277,11 +277,14 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .jukepick button { background: none; color: inherit; border: 0; padding: 8px 20px; min-height: 44px; font: inherit; font-weight: 800; cursor: pointer; }
 .jukepick button[aria-pressed="true"] { background: var(--mustard); color: #2a0a2e; text-shadow: none; }
 
-/* Is a round done, or still to do? */
-.rstatus { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font: 800 .78rem/1 var(--font-body, Nunito), sans-serif; letter-spacing: .02em; text-transform: none; vertical-align: middle; }
+/* Has a round been played? A filled badge says yes, an empty one says no. */
+.rstatus { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 5px 12px 5px 7px; border-radius: 999px; border: 2px solid transparent; font: 800 .85rem/1 var(--font-body, Nunito), sans-serif; letter-spacing: .01em; text-transform: none; text-shadow: none; white-space: nowrap; }
 .rstatus .ico { width: 20px; height: 20px; flex: none; }
-.rstatus.isdone { color: var(--teal); }
-.rstatus.istodo { color: var(--cream); opacity: .8; }
+.rstatus.is-played { background: var(--teal); color: #1a0620; }
+.rstatus.is-part { background: var(--mustard); color: #1a0620; }
+.rstatus.is-earlier { border-color: var(--teal); color: var(--teal); }
+.rstatus.is-todo { border-color: rgba(255, 255, 255, .45); color: var(--cream); }
+.roundcard.played, .roundbtn.played { border-color: var(--teal); }
 .roundcard.played .t, .roundcard.played .d, .roundbtn.played .t, .roundbtn.played .m { opacity: .6; }
 
 /* The jukebox's player: what is next, and how loud. */

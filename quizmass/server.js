@@ -1645,6 +1645,16 @@ function recentlyAsked(now) {
   return askedLog().filter((e) => now - e.at < REPEAT.ms);
 }
 
+// How far this game has got with a round, for the mark on it: played, part
+// played (ended early), played in an earlier game today, or still to do.
+const EARLIER_MS = 18 * 3600000;
+function roundMarks(game) {
+  const since = Math.max(0, Date.now() - EARLIER_MS);
+  const before = new Set(askedLog().filter((e) => e.at >= since && e.at < game.createdAt).map((e) => e.kind + '|' + e.round));
+  return (r) => game.playedRounds.includes(r.id) ? 'played' : game.partRounds.has(r.id) ? 'part'
+    : before.has(r.kind + '|' + String(r.name || '').slice(0, 60)) ? 'earlier' : 'todo';
+}
+
 function logQuestion(game, round, question) {
   const about = aboutQuestion(round, question);
   const log = askedLog();
@@ -1756,7 +1766,8 @@ function createGame(config, joinHost) {
     party: null,               // a party round's own state, see partyStart
     actTurn: 0,                // charades: whose go it is to act
     timer: null,
-    playedRounds: []
+    playedRounds: [],
+    partRounds: new Set()      // rounds that have shown a question, finished or not
   };
   games.set(pin, game);
   return game;
@@ -1831,6 +1842,7 @@ function surveyView(game, question, everything) {
 function hostView(game) {
   const round = currentRound(game);
   const question = currentQuestion(game);
+  const markOf = roundMarks(game);
   const view = {
     role: 'host',
     pin: game.pin,
@@ -1850,7 +1862,7 @@ function hostView(game) {
     ttt: tttHostView(game),
     rounds: game.rounds.map((r, i) => ({
       index: i, id: r.id, name: r.name, kind: r.kind, topic: r.topic, blurb: r.blurb, own: !!r.own,
-      questions: (game.fullRounds && game.fullRounds.get(r.id) || r.questions).length, played: game.playedRounds.includes(r.id),
+      questions: (game.fullRounds && game.fullRounds.get(r.id) || r.questions).length, played: game.playedRounds.includes(r.id), mark: markOf(r),
       canPenalty: PENALTY.kinds.includes(r.kind), canDouble: !DOUBLE.not.includes(r.kind), cards: !!r.cards
     })),
     penaltyNext: !!game.penaltyNext,
@@ -3452,6 +3464,8 @@ function resetGame(game) {
   game.doubleNext = false;
   game.penaltyNext = false;
   game.playedRounds = [];
+  game.partRounds = new Set();
+  game.createdAt = Date.now();   // what came before is an earlier game now
   clearTimer(game);
   game.warm = null;
   game.stage = 'lobby';
@@ -3503,7 +3517,7 @@ function askQuestion(game) {
   game.askedAt = Date.now();
   game.before = new Map([...game.players].map(([t, pl]) => [t, pl.score]));
   if (game.warm) game.warm.count += 1;
-  else if (currentQuestion(game)) logQuestion(game, round, currentQuestion(game));
+  else if (currentQuestion(game)) { game.partRounds.add(round.id); logQuestion(game, round, currentQuestion(game)); }
   for (const p of game.players.values()) p.last = null;
   if (HOSTED.includes(round.kind)) {
     // The host runs these: there is no clock to run out.

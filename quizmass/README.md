@@ -228,6 +228,11 @@ the same buttons as a fallback, but not the answers.
   restarts. The organiser reads it from *Question log* on the home page:
   what was asked, the answer, the round, who hosted and what is still resting.
 
+## Which rounds have been played
+
+Every round has a badge, on the telly and on the host remote: **Played** (a tick), **Part played** (ended
+early), **Played earlier** (in another game in the last 18 hours) or **To do**.
+
 ## Double points, and "wrong answers count"
 
 - **Double points** is a switch above the rounds, on the telly and on the host remote. The host ticks it and

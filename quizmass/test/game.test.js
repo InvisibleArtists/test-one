@@ -533,6 +533,8 @@ function fetchBytes(urlPath, who) {
     const v = hostStream.latest();
     assert.strictEqual(v.stage, 'roundend');
     assert.strictEqual(v.rounds[0].played, true);
+    assert.strictEqual(v.rounds[0].mark, 'played');
+    assert.strictEqual(v.rounds[3].mark, 'todo');
   });
 
   const bobId = hostStream.latest().players.find((p) => p.name === 'Autumn').id;
@@ -3886,6 +3888,12 @@ function fetchBytes(urlPath, who) {
     await act(host, { action: 'penalty', on: true });
     await wait(80);
     check('the host can switch wrong answers count on for the next round', () => assert.strictEqual(hs.latest().penaltyNext, true));
+    // The marks on the rounds: ended early, and played in a game before this one.
+    await act(host, { action: 'startRound', round: r2.index });
+    await wait(60);
+    await act(host, { action: 'menu' });
+    await wait(60);
+    check('a round ended early is marked part played', () => assert.strictEqual(hs.latest().rounds[r2.index].mark, 'part'));
     const cheek = await act(s1, { action: 'double', on: true });
     await wait(60);
     check('a player cannot set the double points switch', () => {
@@ -4034,6 +4042,8 @@ function fetchBytes(urlPath, who) {
       assert.strictEqual(hs.latest().stage, 'lobby');
       assert.strictEqual(hs.latest().doubleNext, false);
       assert.strictEqual(ss.latest().you.score, 0);
+      assert.strictEqual(hs.latest().rounds[r1.index].played, false);
+      assert.strictEqual(hs.latest().rounds[r1.index].mark, 'earlier', 'played in the game before');
       assert.strictEqual(hs.latest().awards, null);
       assert.strictEqual(afterReset.table.reduce((n, row) => n + row.games, 0), 3);
     });
