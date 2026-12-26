@@ -744,6 +744,43 @@ again* lights it back up. No phone is ever sent the name. It is a style in
 the quiz editor too (one name per question), and *Create it for me* can
 fill one. `HEADSUP` in `server.js` holds the numbers.
 
+## Create it for me, in any style
+
+*Create a round* builds the round in the style ticked under "How it plays".
+Questions, Buzzers and Double or nothing are written from the suggestion
+pool and take a subject. The other styles copy from the ready-made rounds of
+that style (`GET /api/make?kind=`, `madeFor` in `server.js`), leaving out
+anything already in your rounds. Photos, Whose hair and Slow reveal need the
+host's own pictures, so those are not made. *Create a whole quiz* is still
+three rounds of plain questions.
+
+## Desktop and phone sizes
+
+Every page but the telly is built for a phone. At 900px wide and up
+(`studio.css`, and the home page's own styles) those pages get bigger type,
+more width and, on the home page, two columns of cards. The telly page
+(`/host`) is built for a big screen; at 700px wide and under it scrolls like
+any page, its buttons wrap, and End game sits at the foot instead of
+floating.
+
+## The end of a game: scores, each player's game, and a picture to share
+
+*Finish and add up the scores* sits under the list of rounds (host remote,
+and the telly when its rounds are shown). A game can be finished once any
+question has been asked, even if every round was ended early.
+
+Every answer is noted as it is scored (`noteAnswers`, called from `settle`
+in `server.js`): the question, what was said, the right answer, the points
+and the time taken. Once the game is finished, each phone gets its own
+breakdown (`report` in the player's view) and the telly and remote get
+everybody's (`reports`): right answers, average and fastest answer time,
+then a drop-down for each round and one for each answer. `public/report.js`
+draws it, and makes the share picture on a canvas in the browser: *Share*
+(the phone's share sheet, where it can share files), *Save picture* (PNG)
+and *Save PDF* (the same picture as a one-page PDF). Nothing is uploaded.
+The breakdown lives with the game in memory, so it does not survive a
+restart of the site.
+
 ## Streaks
 
 A player who reaches twelve right answers in a row (and every twelve after
