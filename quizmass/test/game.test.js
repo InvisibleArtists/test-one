@@ -3810,6 +3810,44 @@ function fetchBytes(urlPath, who) {
   const noPhotos = (await get('/api/make?kind=hair', dan)).body.questions;
   check('photo styles are not made for you', () => assert.strictEqual(noPhotos.length, 0));
 
+  // --- each player's game, answer by answer ------------------------------------
+  await (async () => {
+  const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
+  const pin = g.body.pin, hTok = g.body.token;
+  const a1 = (await post('/api/join', { pin }, sonia)).body.token, a2 = (await post('/api/join', { pin }, isla)).body.token;
+  const telly = stream(pin, hTok), p1 = stream(pin, a1), p2 = stream(pin, a2);
+  const act = (token, body) => post('/api/action', Object.assign({ pin, token }, body));
+  const until = async (test, ms) => { for (let i = 0; i < (ms || 3000) / 20 && !test(); i++) await wait(20); return test(); };
+  await wait(80);
+  // A round QuizzBot-Tom never takes, so his tests further down find theirs untouched.
+  const round = telly.latest().rounds.find((r) => r.kind === 'video');
+  await act(hTok, { action: 'startRound', round: round.index });
+  await until(() => p1.latest().stage === 'question');
+  const asked = app.gameOf(pin).rounds[round.index].questions[0];
+  await act(a1, { action: 'answer', choice: asked.c });
+  await act(hTok, { action: 'next' });
+  await until(() => telly.latest().stage === 'reveal');
+  const midway = { report: p1.latest().report, reports: telly.latest().reports };
+  const m1 = await act(hTok, { action: 'menu' });
+  await until(() => ['lobby', 'roundend'].includes(telly.latest().stage));
+  const m2 = await act(hTok, { action: 'finish' });
+  await until(() => p1.latest().stage === 'final' && p2.latest().stage === 'final' && telly.latest().stage === 'final');
+  const mine = p1.latest().report, theirs = p2.latest().report, all = telly.latest().reports;
+  check('nobody gets a breakdown until the game is finished', () => { assert.strictEqual(midway.report, null); assert.strictEqual(midway.reports, null); });
+  check('your game: what you were asked, what you said, how long it took', () => {
+    assert.strictEqual(mine.asked, 1); assert.strictEqual(mine.right, 1); assert.ok(mine.avgMs >= 0 && mine.avgMs < 3000); assert.strictEqual(mine.fastestMs, mine.avgMs);
+    assert.strictEqual(mine.rounds.length, 1); assert.strictEqual(mine.rounds[0].name, round.name); assert.strictEqual(mine.best, round.name);
+    const a = mine.rounds[0].answers[0];
+    assert.strictEqual(a.q, asked.q); assert.strictEqual(a.said, asked.a[asked.c]); assert.strictEqual(a.right, true); assert.ok(a.points >= 500); assert.strictEqual(mine.rounds[0].points, a.points);
+  });
+  check('one you never answered is in there too, as missed', () => {
+    assert.strictEqual(theirs.asked, 1); assert.strictEqual(theirs.answered, 0); assert.strictEqual(theirs.right, 0); assert.strictEqual(theirs.avgMs, null);
+    assert.strictEqual(theirs.rounds[0].answers[0].missed, true); assert.strictEqual(theirs.rounds[0].answers[0].answer, asked.a[asked.c]);
+  });
+  check('the host has everybody’s', () => { assert.strictEqual(Object.keys(all).length, 2); assert.ok(Object.values(all).some((r) => r.right === 1)); });
+  for (const s of [telly, p1, p2]) s.close();
+  })();
+
   // --- streaks ----------------------------------------------------------------
   await (async () => {
   check('a streak is twelve, celebrated three seconds in, for five', () => assert.deepStrictEqual(app.STREAK, { at: 12, delayMs: 3000, ms: 5000 }));

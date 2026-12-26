@@ -1067,6 +1067,7 @@
       <label class="penaltyswitch"><input type="checkbox" id="chk-double"> <span><b>Double points</b> in the next round, for everyone. It switches itself off again afterwards. Team boards and Secret Santa never double.</span></label>
       <label class="penaltyswitch"><input type="checkbox" id="chk-penalty"> <span><b>Wrong answers count</b> in the next round: <span id="penalty-points">50</span> points off for each wrong answer. It switches itself off again afterwards.</span></label>
       <div class="rounds" id="round-grid"></div>
+      <button class="btn btn-primary hidden" id="btn-rounds-finish" type="button" style="margin-top:12px;width:100%">Finish and add up the scores</button>
       </div>
     </div>
   </section>
@@ -1255,6 +1256,7 @@
     <div class="awards hidden" id="scores-awards"></div>
     <div class="tomnext hidden" id="scores-tom"><span>QuizzBot-Tom is picking the next round</span><div class="nextbar" id="scores-bar"><i></i></div></div>
     <div class="ladder" id="ladder"></div>
+    <div class="stack hidden" id="scores-reports" style="gap:8px"></div>
     <div class="tttstrip hidden" id="ttt-scores"></div>
   </section>
 </div>
@@ -1278,6 +1280,7 @@
 <script src="/ttt.js"></script>
 <script src="/invaders.js"></script>
 <script src="/streak.js"></script>
+<script src="/report.js"></script>
 <script src="/sfx.js"></script>
 <script src="/muzak.js"></script>
 <script src="/tips.js"></script>
@@ -1541,6 +1544,7 @@
     act({ action: "finish" });
   }
   el("btn-finish").addEventListener("click", finishGame);
+  el("btn-rounds-finish").addEventListener("click", finishGame);
   el("btn-scores-finish").addEventListener("click", finishGame);
   el("btn-scores-again").addEventListener("click", function () { act({ action: "resetScores" }); });
   // What is different about this round, in words, before its first question.
@@ -2058,6 +2062,7 @@
     el("chk-double").checked = !!state.doubleNext;
     el("penalty-points").textContent = state.penaltyPoints;
     el("btn-finish").classList.toggle("hidden", !state.canFinish);
+    el("btn-rounds-finish").classList.toggle("hidden", !state.canFinish);
     if (el("join-qr").dataset.pin !== state.pin) {
       el("join-qr").dataset.pin = state.pin;
       el("join-qr").src = "/api/game/" + state.pin + "/qr";
@@ -2799,6 +2804,22 @@
       add(rung, "span", "pts", p.score.toLocaleString("en-GB"));
       ladder.appendChild(rung);
     });
+    // Each player's game, answer by answer: a drop-down under the board. Kept open across updates.
+    var reps = el("scores-reports"), key = final && state.reports ? state.pin + ":" + state.players.map(function (p) { return p.id + p.score; }).join(",") : "";
+    reps.classList.toggle("hidden", !key);
+    if (reps.getAttribute("data-key") !== key) {
+      reps.setAttribute("data-key", key);
+      reps.textContent = "";
+      if (key) {
+        add(reps, "p", "eyebrow", "Each player’s game");
+        state.players.forEach(function (p, i) {
+          var d = add(reps, "details", "rpwho", "");
+          add(d, "summary", "", (i + 1) + ". " + p.name + " · " + p.score.toLocaleString("en-GB"));
+          d.appendChild(QMReport.panel(state.reports[p.id], state.pin + p.id));
+          d.appendChild(QMReport.share({ name: p.name, rank: i + 1, of: state.players.length, score: p.score, report: state.reports[p.id] }));
+        });
+      }
+    }
   }
 
   /* ---------- setup: who is hosting, what kind of game ---------- */

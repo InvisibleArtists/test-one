@@ -122,6 +122,7 @@
 
 <script src="/qm.js"></script>
 <script src="/icons.js"></script>
+<script src="/report.js"></script>
 <script src="/nextbar.js"></script>
 <script src="/juke.js"></script>
 <script src="/ttt.js"></script>
@@ -734,6 +735,19 @@
         scores.appendChild(node("p", "muted small", "League points: " + state.awards.map(function (a) { return a.name + " +" + a.pts; }).join(", ") + "."));
       }
       main.appendChild(scores);
+      // Each player's game, answer by answer.
+      if (state.stage === "final" && state.reports) {
+        var each = node("div", "panel");
+        each.appendChild(node("p", "eyebrow", "Each player’s game"));
+        state.players.forEach(function (p, i) {
+          var d = QMReport.keep(node("details", "rpwho"), "who" + state.pin + p.id);
+          d.appendChild(node("summary", "", (i + 1) + ". " + p.name + " · " + p.score.toLocaleString("en-GB")));
+          d.appendChild(QMReport.panel(state.reports[p.id], state.pin + p.id));
+          d.appendChild(QMReport.share({ name: p.name, rank: i + 1, of: state.players.length, score: p.score, report: state.reports[p.id] }));
+          each.appendChild(d);
+        });
+        main.appendChild(each);
+      }
       if (state.stage !== "lobby" && !state.finished) main.appendChild(doing({ action: "menu" }, "btn big", "Show the rounds on the telly"));
       if (state.canFinish) {
         main.appendChild(button("Finish the game", "big", function () {
@@ -806,6 +820,12 @@
       holdToMark(b, r);
       pick.appendChild(b);
     });
+    // The end of the night: add it all up.
+    if (state.canFinish) {
+      pick.appendChild(button("Finish and add up the scores", "btn-primary big", function () {
+        if (confirm("Finish the game? The scores are added up, the league points are given out and the game is over.")) act({ action: "finish" });
+      }));
+    }
     main.appendChild(pick);
     if (state.players.length) main.appendChild(teamsPanel("Teams, for the board rounds"));
     main.appendChild(node("p", "muted small", state.buzzers === "phone"

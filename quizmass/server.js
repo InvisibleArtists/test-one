@@ -1944,11 +1944,12 @@ function hostView(game) {
     penaltyNext: !!game.penaltyNext,
     doubleNext: !!game.doubleNext,
     penaltyPoints: PENALTY.points,
-    canFinish: game.playedRounds.length > 0 && !game.finished,
+    canFinish: (game.playedRounds.length > 0 || !!(game.partRounds && game.partRounds.size)) && !game.finished,
     tom: tomView(game),
     finished: !!game.finished,
     roundWon: game.roundWon || null,
     awards: game.awards || null,
+    reports: game.stage === 'final' ? reportsOf(game) : null,
     answered: game.answers.size,
     carried: !!game.carriedOver && game.playedRounds.length === 0
   };
@@ -2809,6 +2810,7 @@ function playerView(game, playerToken) {
     tom: tomView(game, me),
     roundWon: game.roundWon || null,
     awards: game.awards || null,
+    report: me && game.stage === 'final' ? reportFor(game, me) : null,
     top: board.slice(0, 5).map((p) => ({ name: p.name, score: p.score, rank: p.rank, gained: p.gained }))
   };
   if (BREAKS.includes(game.stage) && me) view.juke = jukeView(game, me.id);
@@ -3635,6 +3637,70 @@ function settle(game) {
     if (wrong) last.lost = before - score;
     player.score = score;
   }
+  noteAnswers(game, round, question);
+}
+
+/* ---- each player's game, answer by answer, for the breakdown at the end ---- */
+// What somebody answered, in words, where the round has words for it.
+function saidText(game, round, question, playerToken, answer) {
+  const kind = round.kind, party = game.party;
+  if (kind === 'santa') return '';
+  if (kind === 'headsup') return party && party.actor === playerToken ? 'Got ' + party.got.length + ' of ' + party.pile.length : '';
+  if (kind === 'charades' || BUZZED.includes(kind)) return playerToken === game.winner ? 'Got it first' : '';
+  if (kind === 'niche') return party && party.entries && party.entries.get(playerToken) ? String(party.entries.get(playerToken).text || party.entries.get(playerToken)) : '';
+  if (!answer) return '';
+  if (typeof answer.text === 'string') return answer.text;
+  if (answer.value != null) return String(answer.value);
+  if (answer.guess != null) return String(answer.guess);
+  if (!Number.isInteger(answer.choice)) return '';
+  if ((kind === 'likely' || kind === 'rather') && party && party.names && party.names[answer.choice]) return party.names[answer.choice].name;
+  if (kind === 'bluff' && party && party.options && party.options[answer.choice]) return String(party.options[answer.choice].text || '');
+  if (kind === 'timeline') return '';
+  return Array.isArray(question.a) && question.a[answer.choice] != null ? String(question.a[answer.choice]) : '';
+}
+function noteAnswers(game, round, question) {
+  if (!game.log) game.log = new Map();
+  const noRight = ['santa', 'likely', 'rather', 'niche', 'headsup'];
+  for (const [playerToken, player] of game.players) {
+    const last = player.last;
+    if (!last) continue;
+    const list = game.log.get(player.id) || [];
+    const prev = list[list.length - 1];
+    if (prev && prev.ri === game.roundIndex && prev.qi === game.questionIndex && prev.n === game.playedRounds.length) continue;
+    const answer = game.answers.get(playerToken);
+    const said = saidText(game, round, question, playerToken, answer).slice(0, 120);
+    list.push({
+      ri: game.roundIndex, qi: game.questionIndex, n: game.playedRounds.length, round: String(round.name || '').slice(0, 60), kind: round.kind,
+      q: String(question.q || '').slice(0, 200), said, answer: noRight.includes(round.kind) ? '' : rightAnswer(question).slice(0, 120),
+      right: !!last.correct, points: last.points || 0, missed: !!last.missed && !said,
+      ms: answer && answer.at ? Math.max(0, answer.at - game.askedAt) : null
+    });
+    game.log.set(player.id, list);
+  }
+}
+// One player's game: the totals, then round by round with every answer.
+function reportFor(game, player) {
+  const list = (game.log && game.log.get(player.id)) || [];
+  const avg = (items) => { const t = items.filter((e) => e.ms != null); return t.length ? Math.round(t.reduce((n, e) => n + e.ms, 0) / t.length) : null; };
+  const rounds = [];
+  for (const e of list) {
+    let r = rounds[rounds.length - 1];
+    if (!r || r.key !== e.n + ':' + e.ri) { r = { key: e.n + ':' + e.ri, name: e.round, kind: e.kind, points: 0, right: 0, of: 0, answers: [] }; rounds.push(r); }
+    r.points += e.points; r.of += 1; if (e.right) r.right += 1;
+    r.answers.push({ q: e.q, said: e.said, answer: e.answer, right: e.right, points: e.points, ms: e.ms, missed: e.missed });
+  }
+  for (const r of rounds) { r.avgMs = avg(r.answers); delete r.key; }
+  const fast = list.filter((e) => e.right && e.ms != null).map((e) => e.ms);
+  const best = rounds.slice().sort((a, b) => b.points - a.points)[0];
+  return {
+    asked: list.length, answered: list.filter((e) => !e.missed).length, right: list.filter((e) => e.right).length,
+    avgMs: avg(list), fastestMs: fast.length ? Math.min(...fast) : null, best: best && best.points > 0 ? best.name : '', rounds
+  };
+}
+function reportsOf(game) {
+  const out = {};
+  for (const player of game.players.values()) out[player.id] = reportFor(game, player);
+  return out;
 }
 
 /* ------------------------------------------------------------------ *
@@ -3883,6 +3949,7 @@ function startRoundAt(game, index, again) {
 }
 // A new game for the same people: the one just played goes on the league table first.
 function resetGame(game) {
+  game.log = new Map();
   finishGame(game);
   for (const player of game.players.values()) { player.score = 0; player.streak = 0; player.last = null; delete player.gained; }
   game.leagueId = crypto.randomBytes(6).toString('hex');
@@ -4223,7 +4290,7 @@ function hostAction(game, body) {
     }
     case 'finish':
       if (!BREAKS.includes(game.stage)) return { error: 'Finish the round first.' };
-      if (!game.playedRounds.length) return { error: 'Play a round first.' };
+      if (!game.playedRounds.length && !(game.partRounds && game.partRounds.size)) return { error: 'Play a round first.' };
       clearTimer(game);
       game.warm = null;
       game.finished = true;
@@ -5583,4 +5650,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { madeFor, STYLES, HEADSUP, NICHE, STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };
+module.exports = { reportFor, madeFor, STYLES, HEADSUP, NICHE, STREAK, gameOf: (pin) => games.get(pin), spentRound, carryFor, CARRY, INV, nineThatDay, remindersView, CARDS, cardsTarget, tomConfig, JUKE, youtubeLinkIn, youtubePlaylist, youtubeImport, YOUTUBE_IMPORT, AUTO_NEXT, READY, DEAL, TOM, DOUBLE, PENALTY, LEAGUE, leagueTable, leaguePlaces, settlePending, mixOptions, GRID, REPEAT, ROUND_MIN, askedLog, aboutQuestion, clashes, dealQuestions, PRETEND_NAMES, PRETEND_PACE, PRETEND_HURRY, HOSTING, PARTY, CLOSEST_POINTS, CLOSEST_EXACT, LIKELY_POINTS, BLUFF_TRUTH, BLUFF_FOOL, SANTA_POINTS, WAGER_FLOOR, GAME_TYPES, BASE_POINTS, SPEED_POINTS, PACES, INTRO_STEPS, REVEAL_TOP, REVEAL_FLOOR, LINE_BONUS, server, ready, store, games, clock, home, anchorFor, fitsLine, plans, remindersFor, handoffs, pinTries, personTries, createGame, hostConfig, QUIZ, SUGGESTIONS, tidyBank, roundsFor, santaDraw, people, ensurePeople, checkTikTok };

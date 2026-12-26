@@ -223,6 +223,7 @@
 <script src="/ttt.js"></script>
 <script src="/invaders.js"></script>
 <script src="/streak.js"></script>
+<script src="/report.js"></script>
 <script src="/tips.js"></script>
 <script src="/nextbar.js"></script>
 <script src="/juke.js"></script>
@@ -1297,6 +1298,14 @@
     });
     var busy = state.ttt && (state.ttt.state === "playing" || state.ttt.state === "over");
     if (!busy) s.appendChild(top);
+    // Your own game, answer by answer, and a picture of it to share.
+    if (final && state.you && state.report) {
+      var mine = node("div", "waitcard");
+      mine.appendChild(node("p", "eyebrow", "Your game"));
+      mine.appendChild(QMReport.panel(state.report, "me" + state.pin));
+      mine.appendChild(QMReport.share({ name: state.you.name, rank: state.you.rank, of: state.playerCount, score: state.you.score, report: state.report }));
+      s.appendChild(mine);
+    }
     whileYouWait(s);
     if (!(ch && ch.you)) roundList(s);
     el("foot").textContent = final ? "Game " + state.pin : state.tom ? "Round " + (state.tom.played + 1) + " of " + state.tom.rounds + " next" : "Waiting for the next round";

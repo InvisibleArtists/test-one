@@ -345,3 +345,24 @@ details.juke[open] > summary { border-bottom: 2px dashed var(--line); white-spac
 .rulecard p { margin: 0; font-size: clamp(1.05rem, 2.3vw, 1.7rem); line-height: 1.3; }
 .rulecard p + p { margin-top: .5em; }
 .rulecard b { color: var(--mustard); }
+
+/* ---- a player's game, answer by answer (report.js) ---- */
+.report { display: flex; flex-direction: column; gap: 8px; text-align: left; width: 100%; }
+.rptiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rptile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 12px; background: rgba(255, 255, 255, .08); text-align: center; }
+.rptile b { font-family: var(--font-display); font-size: 1.35rem; color: var(--teal); }
+.rptile span { font-size: .74rem; font-weight: 700; color: var(--cream); }
+.rpround { border: 2px solid var(--line); border-radius: 12px; background: rgba(42, 11, 48, .88); }
+.rpround > summary { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; cursor: pointer; font-weight: 800; color: var(--cream); }
+.rpround .rpsum { font-weight: 700; color: var(--label); white-space: nowrap; font-size: .85rem; }
+.rpanswer { border-top: 1px solid var(--line); }
+.rpanswer > summary { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 8px; padding: 8px 12px; cursor: pointer; font-size: .9rem; color: var(--cream); list-style: none; }
+.rpanswer > summary::-webkit-details-marker { display: none; }
+.rpanswer.ok .rpmark { color: var(--teal); } .rpanswer.no .rpmark { color: var(--pink, #ff4f9a); } .rpanswer.miss { opacity: .7; }
+.rpanswer .rppts { font-weight: 800; }
+.rpmore { padding: 0 12px 10px 2.6rem; font-size: .85rem; color: var(--cream); }
+.rpmore p { margin: 2px 0; }
+.rpshare { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.rpwho { border: 2px solid var(--frame); border-radius: 14px; background: rgba(42, 11, 48, .9); padding: 0 10px; }
+.rpwho > summary { padding: 10px 4px; cursor: pointer; font-weight: 800; color: var(--cream); }
+.rpwho[open] { padding-bottom: 10px; }
