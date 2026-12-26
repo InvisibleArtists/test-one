@@ -101,19 +101,19 @@ const GAME_TYPES = [
 //   wager     double or nothing: stake your points, then answer
 //   rather    would you rather: two choices, and you score for siding with the room
 //   niche     most niche wins: everyone types an answer, and the host picks the most obscure
-// Heads Up is ready-made only: each turn has its own pile of names.
-//   headsup   one player guesses who they are from yes-or-no questions; the name is on the telly behind them
+//   headsup   who am I?: one name a question, dealt into turns of eight; one player guesses who they are from yes-or-no questions; the name is on the telly behind them
 // One more is never written, only dealt in by the game itself:
 //   santa     guess who your Secret Santa was
 const STYLES = ['quiz', 'song', 'video', 'whatnext', 'lyric', 'photo', 'hair', 'buzz', 'survey', 'intro', 'reveal', 'timeline',
-  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'rather'];
+  'emoji', 'closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'rather', 'headsup'];
 // The party rounds: each has its own way of answering and of scoring.
 const PARTY = ['closest', 'likely', 'bluff', 'charades', 'wager', 'niche', 'rather', 'headsup', 'santa'];
-// Heads Up: how long a turn lasts, how long a name stays bright on the telly, and what each one guessed is worth.
-const HEADSUP = { seconds: 60, showMs: 20000, points: 300 };
+// Who Am I?: names in a turn, seconds for each name (it then counts as a pass), how long a name
+// stays bright on the telly, and what each one guessed is worth.
+const HEADSUP = { names: 8, seconds: 30, showMs: 20000, points: 300, title: 'Who Am I?' };
 // Most niche wins: how long to type, what the winner gets, and how long an answer may be.
 const NICHE = { seconds: 45, points: 1000, text: 60 };
-const PARTY_STYLES = PARTY.filter((k) => k !== 'santa' && k !== 'headsup');
+const PARTY_STYLES = PARTY.filter((k) => k !== 'santa');
 const CLOSEST_POINTS = [1000, 600, 300];   // nearest, second nearest, third
 const CLOSEST_EXACT = 250;                 // on top, for a guess that is spot on
 const CLOSEST_MAX = 1e9;
@@ -183,7 +183,7 @@ const TOM = {
 function shapeOf(round) {
   let kind = round.kind, topic = round.topic;
   if (TOPICS.includes(kind)) { if (!TOPICS.includes(topic)) topic = kind; kind = 'quiz'; }
-  if (kind !== 'tune' && kind !== 'headsup' && !STYLES.includes(kind)) kind = 'quiz';
+  if (kind !== 'tune' && !STYLES.includes(kind)) kind = 'quiz';
   if (!TOPICS.includes(topic)) {
     topic = kind === 'song' || kind === 'lyric' || kind === 'intro' ? 'music' : kind === 'video' || kind === 'tune' ? 'film' : 'mixed';
   }
@@ -753,7 +753,7 @@ function partyQuestion(kind, item, where) {
     // Fakes of the host's own, to pad the list out when few are playing.
     const lies = (Array.isArray(item.d) ? item.d : []).map((x) => clean(x, BANK_LIMITS.answer)).filter(Boolean).slice(0, 3);
     if (lies.length) out.d = lies;
-  } else if (kind === 'charades') {
+  } else if (kind === 'charades' || kind === 'headsup') {
     out = { q, a: [q], c: 0 };
   } else {
     const c = Number(item.c);
@@ -1569,7 +1569,7 @@ const REPEAT = { ms: 24 * 60 * 60 * 1000 };       // how long before a question,
 const ASKED_KEEP = 3000;                      // log entries kept
 const ASKED_DAYS = 14;
 const ROUND_MIN = 5;                         // a round never shrinks below this while it has questions to spare
-const NOT_DEALT = ['santa'];
+const NOT_DEALT = ['santa', 'headsup'];
 // Where the right answer names a song, a singer or a film.
 const NAMING_KINDS = ['song', 'tune', 'intro', 'emoji', 'charades'];
 const NAMING_TOPICS = ['film', 'music'];
@@ -1739,6 +1739,36 @@ function spentRound(game, round, keys) {
   if (!full.length) return false;
   const recent = keys || new Set(recentlyAsked(Date.now()).map((e) => e.key));
   return full.every((q) => recent.has(keyOf(round, q)));
+}
+// Who Am I?: every name in the round, mixed up and dealt into one turn for
+// each player, eight names a turn where there are enough to go round.
+function dealHeads(game, index) {
+  const round = game.rounds[index];
+  if (!round || round.kind !== 'headsup') return;
+  if (!game.headsAll) game.headsAll = new Map();
+  if (!game.headsAll.has(round.id)) game.headsAll.set(round.id, round.questions.map((q) => q.q));
+  const names = shuffled(game.headsAll.get(round.id));
+  const real = [...game.players.values()].filter((p) => !p.pretend).length;
+  const want = Math.max(1, real || game.players.size);
+  const per = Math.min(HEADSUP.names, Math.floor(names.length / want)) || 1;
+  const turns = Math.max(1, Math.min(want, Math.floor(names.length / per)));
+  const questions = Array.from({ length: turns }, (_, i) => ({ q: HEADSUP.title, a: [], c: 0, names: names.slice(i * per, (i + 1) * per) }));
+  game.rounds[index] = Object.assign({}, round, { questions });
+}
+// The name in front of the room is done with: got, or passed (by the host, or by its clock).
+function headsStep(game, what) {
+  const round = currentRound(game), party = game.party;
+  if (game.stage !== 'question' || !round || round.kind !== 'headsup' || !party) return;
+  const name = party.pile[party.at];
+  if (name) (what === 'got' ? party.got : party.passed).push(name);
+  party.at += 1;
+  clearTimer(game);
+  // The last name of the turn: on to the scores.
+  if (party.at >= party.pile.length) return revealAnswer(game);
+  party.shownAt = Date.now();
+  game.askedAt = Date.now();
+  startTimer(game, () => headsStep(game, 'pass'), game.limitMs + 400);
+  broadcast(game);
 }
 function dealRound(game, index, again) {
   const round = game.rounds[index];
@@ -2319,8 +2349,9 @@ function partyStart(game, round) {
     const actor = tokens.length ? tokens[game.actTurn % tokens.length] : null;
     game.actTurn += 1;
     const question = currentQuestion(game);
-    game.party = { actor, pile: shuffled(question.names || []), at: 0, got: [], passed: [], shownAt: Date.now() };
+    game.party = { actor, pile: (question.names || [question.q]).slice(), at: 0, got: [], passed: [], shownAt: Date.now() };
     game.limitMs = HEADSUP.seconds * 1000;
+    then = () => headsStep(game, 'pass');
   } else if (kind === 'wager') {
     game.party = { phase: 'stake', stakes: new Map() };
     game.limitMs = STAKE_SECONDS * 1000;
@@ -2623,6 +2654,7 @@ function partyHost(game, round, question, view) {
     const actor = party.actor && game.players.get(party.actor);
     out.actor = actor ? { id: actor.id, name: actor.name } : null;
     out.got = party.got.length; out.passed = party.passed.length; out.each = HEADSUP.points;
+    out.of = party.pile.length; out.at = Math.min(party.at + 1, party.pile.length);
     view.question.text = '';
     if (revealed) { out.gotNames = party.got.slice(); out.passedNames = party.passed.slice(); }
     else {
@@ -3838,6 +3870,7 @@ function tomAfterRound(game) {
 function startRoundAt(game, index, again) {
   // A fresh shuffle each time, with nothing from the last 24 hours.
   dealRound(game, index, again);
+  dealHeads(game, index);
   fetchCovers(game.rounds[index]).catch(() => {});
   game.warm = null;
   game.roundIndex = index;
@@ -4352,20 +4385,14 @@ function hostAction(game, body) {
       return { ok: true };
     // ---- somebody else hosts from here: same game, same players, same points
     case 'nichePick': return nichePick(game, body);
-    // ---- heads up: the host marks each name got or passed, and can light the name up again
+    // ---- who am I?: the host marks each name got or passed, and can light the name up again
     case 'heads': {
       const round = currentRound(game), party = game.party;
       if (game.stage !== 'question' || !round || round.kind !== 'headsup' || !party) return { error: 'Nobody is guessing right now.' };
       if (body.what === 'show') { party.shownAt = Date.now(); broadcast(game); return { ok: true }; }
       if (body.what !== 'got' && body.what !== 'pass') return { error: 'Got it, or pass?' };
-      const name = party.pile[party.at];
-      if (!name) return { error: 'That pile is finished.' };
-      (body.what === 'got' ? party.got : party.passed).push(name);
-      party.at += 1;
-      party.shownAt = Date.now();
-      // Out of names before the clock: the turn is over.
-      if (party.at >= party.pile.length) { revealAnswer(game); return { ok: true }; }
-      broadcast(game);
+      if (!party.pile[party.at]) return { error: 'That turn is finished.' };
+      headsStep(game, body.what);
       return { ok: true };
     }
     // The host's own say on a round: played, or still to do.

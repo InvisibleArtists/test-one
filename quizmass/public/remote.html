@@ -131,7 +131,7 @@
   var el = QM.el, node = QM.node;
   var LETTERS = ["A", "B", "C", "D"];
   var STYLE = { tune: "Piano", song: "Song clips", video: "Video", whatnext: "What next?", lyric: "Lyrics", photo: "Photos", hair: "First wins", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", headsup: "Heads up", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", headsup: "Who am I?", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var session = null, state = null, source = null;
 
   function say(lines) {
@@ -464,7 +464,7 @@
       else help = revealed ? "The telly shows who wrote what, and who fell for it." : state.answered + " of " + of + " have picked.";
     } else if (kind === "headsup") {
       card.appendChild(node("p", "qtext", p.actor ? p.actor.name + " is guessing" : "Nobody to guess"));
-      help = revealed ? "Got " + p.got + ", passed " + p.passed + "." : "Got " + p.got + ", passed " + p.passed + ". The name on the telly dims after 20 seconds.";
+      help = revealed ? "Got " + p.got + ", passed " + p.passed + "." : "Name " + p.at + " of " + p.of + ". Got " + p.got + ", passed " + p.passed + ". A name left 30 seconds counts as a pass. It dims on the telly after 20.";
       label = "End this turn";
     } else if (kind === "charades") {
       card.appendChild(node("p", "qtext", p.actor ? p.actor.name + " is acting" : "Nobody to act this one"));

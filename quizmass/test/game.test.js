@@ -3728,11 +3728,13 @@ function fetchBytes(urlPath, who) {
   for (const s of [telly].concat(phones)) s.close();
   })();
 
-  // --- heads up ----------------------------------------------------------------
+  // --- who am I? ---------------------------------------------------------------
   await (async () => {
-  check('heads up: 60 seconds a turn, and the name dims after 20', () => { assert.strictEqual(app.HEADSUP.seconds, 60); assert.strictEqual(app.HEADSUP.showMs, 20000); });
-  const all = app.QUIZ.rounds.find((r) => r.id === 'heads-up').questions.map((q) => q.names);
-  check('no name is in two piles', () => { const flat = [].concat(...all); assert.strictEqual(new Set(flat).size, flat.length); assert.ok(all.every((p) => p.length >= 15)); });
+  check('who am I: eight names a turn, 30 seconds a name, and the name dims after 20', () => { assert.strictEqual(app.HEADSUP.names, 8); assert.strictEqual(app.HEADSUP.seconds, 30); assert.strictEqual(app.HEADSUP.showMs, 20000); });
+  const whoRound = app.QUIZ.rounds.find((r) => r.id === 'heads-up');
+  const all = [whoRound.questions.map((q) => q.q)];
+  check('it is called Who Am I?', () => assert.strictEqual(whoRound.name, 'Who Am I?'));
+  check('no name is in it twice', () => { assert.strictEqual(new Set(all[0]).size, all[0].length); assert.ok(all[0].length >= 100); });
   const usual = app.HEADSUP.showMs; app.HEADSUP.showMs = 150;
   const g = await post('/api/host', { type: 'christmas', pace: 'normal' }, dan);
   const pin = g.body.pin, hTok = g.body.token;
@@ -3748,7 +3750,7 @@ function fetchBytes(urlPath, who) {
   const guesser = [p1, p2].find((p) => p.latest().party.acting), watcher = [p1, p2].find((p) => !p.latest().party.acting);
   check('the telly and the remote have the name, and no phone does', () => {
     assert.ok(first && all.some((p) => p.includes(first))); assert.strictEqual(remote.latest().secret.answerText, first);
-    assert.ok(guesser && watcher); assert.strictEqual(telly.latest().limitMs, 60000);
+    assert.ok(guesser && watcher); assert.strictEqual(telly.latest().limitMs, 30000); assert.strictEqual(telly.latest().party.of, 8); assert.strictEqual(telly.latest().rounds.find((r) => r.kind === 'headsup').questions, 2);
     for (const p of [p1, p2]) assert.ok(!JSON.stringify(p.latest()).includes(first));
   });
   await wait(220);
@@ -3779,8 +3781,21 @@ function fetchBytes(urlPath, who) {
   await until(() => telly.latest().stage === 'question');
   check('the next turn is the other player’s, with a new pile', () => {
     assert.strictEqual(watcher.latest().party.acting, true); assert.strictEqual(telly.latest().party.got, 0);
-    assert.ok(!all.find((p) => p.includes(first)).includes(telly.latest().party.name));
+    assert.ok(![first, second].includes(telly.latest().party.name));
   });
+  // Eight names and the turn is over; a name left on its clock counts as a pass.
+  for (let i = 0; i < 6; i++) await act(rTok, { action: 'heads', what: 'got' });
+  app.gameOf(pin).limitMs = 100;
+  await act(rTok, { action: 'heads', what: 'got' });
+  await wait(60);
+  const lastUp = { stage: telly.latest().stage, at: telly.latest().party.at, got: telly.latest().party.got };
+  await until(() => telly.latest().stage === 'reveal', 4000);
+  check('the turn ends after its eighth name, and a name left on its clock counts as a pass', () => {
+    assert.deepStrictEqual(lastUp, { stage: 'question', at: 8, got: 7 });
+    assert.strictEqual(telly.latest().stage, 'reveal'); assert.strictEqual(telly.latest().party.got, 7); assert.strictEqual(telly.latest().party.passed, 1);
+  });
+  const own = app.tidyBank({ rounds: [{ name: 'Us', kind: 'headsup', topic: 'mixed', questions: [{ q: 'Granny Pat' }, { q: 'Uncle Bob' }] }] });
+  check('you can write your own, one name a question', () => { assert.ok(!own.error, own.error); assert.deepStrictEqual(own.bank.rounds[0].questions[1], { q: 'Uncle Bob', a: ['Uncle Bob'], c: 0 }); });
   await act(hTok, { action: 'endGame' });
   for (const s of [telly, remote, p1, p2]) s.close();
   app.HEADSUP.showMs = usual;

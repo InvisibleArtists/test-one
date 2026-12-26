@@ -729,36 +729,20 @@ picks one on their phone, and whoever sided with most of the room scores
 in a new order each time, and it is a style in the quiz editor: write both
 choices with "or" between them.
 
-## Heads Up
+## Who Am I?
 
-A ready-made party round (`headsup`, `data/headsup.js`). Players take turns
-to stand with their back to the telly, which shows a name to the room. They
-ask yes-or-no questions to work out who they are. A turn lasts 60 seconds;
-the host taps *Got it* or *Pass* on the remote (or the telly) for each name,
-and the next one comes up. Each name got is worth 300 to the one guessing.
-The name dims on the telly after 20 seconds, and *Show the name again*
-lights it back up. No phone is ever sent the name. Each turn has its own
-pile of names, so nobody gets one that has been up already. It is not a
-style in the quiz editor. `HEADSUP` in `server.js` holds the numbers.
-
-## Create it for me, in any style
-
-*Create a round* builds the round in the style ticked under "How it plays".
-Questions, Buzzers and Double or nothing are written from the suggestion
-pool and take a subject. The other styles copy from the ready-made rounds of
-that style (`GET /api/make?kind=`, `madeFor` in `server.js`), leaving out
-anything already in your rounds. Photos, Whose hair and Slow reveal need the
-host's own pictures, so those are not made. *Create a whole quiz* is still
-three rounds of plain questions.
-
-## Desktop and phone sizes
-
-Every page but the telly is built for a phone. At 900px wide and up
-(`studio.css`, and the home page's own styles) those pages get bigger type,
-more width and, on the home page, two columns of cards. The telly page
-(`/host`) is built for a big screen; at 700px wide and under it scrolls like
-any page, its buttons wrap, and End game sits at the foot instead of
-floating.
+A party round (`headsup`; the ready-made one is in `data/headsup.js`, 144
+names). Players take turns to stand with their back to the telly, which
+shows a name to the room. They ask yes-or-no questions to work out who they
+are. A round holds one name per question. When it starts, the names are
+mixed and dealt into one turn for each player, eight names a turn where
+there are enough (`dealHeads`). Each name has 30 seconds, then it counts as
+a pass; the host taps *Got it* or *Pass* on the remote or the telly, and
+the turn ends after its last name. Each name got is worth 300 to the one
+guessing. The name dims on the telly after 20 seconds, and *Show the name
+again* lights it back up. No phone is ever sent the name. It is a style in
+the quiz editor too (one name per question), and *Create it for me* can
+fill one. `HEADSUP` in `server.js` holds the numbers.
 
 ## Streaks
 

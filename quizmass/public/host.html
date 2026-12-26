@@ -789,6 +789,7 @@
               <label class="choice"><input type="radio" name="round-kind" value="niche"><span>Most niche wins</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="rather"><span>Would you rather</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="charades"><span>Charades</span></label>
+              <label class="choice"><input type="radio" name="round-kind" value="headsup"><span>Who am I?</span></label>
               <label class="choice"><input type="radio" name="round-kind" value="wager"><span>Double or nothing</span></label>
             </div>
             <div class="kindnote hidden" id="kind-note" role="status"></div>
@@ -1287,7 +1288,7 @@
   var el = function (id) { return document.getElementById(id); };
   var LETTERS = ["A", "B", "C", "D"];
   var KINDS = { quiz: "Questions", song: "Song clips", lyric: "Next lyric", video: "Video clips", photo: "Photos", hair: "Whose hair is it anyway?", whatnext: "What happens next?", buzz: "Buzzers", survey: "Top answers", intro: "Beat the intro", reveal: "Slow reveal", timeline: "Timeline",
-    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", headsup: "Heads up", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
+    emoji: "Emojis", closest: "Closest wins", likely: "Most likely to", niche: "Most niche wins", rather: "Would you rather", headsup: "Who am I?", bluff: "Bluff", charades: "Charades", wager: "Double or nothing", santa: "Secret Santa" };
   var TOPICS = { music: "Music", film: "Film", food: "Food", nature: "Nature", history: "History", geography: "Geography", mixed: "Mixed" };
   var session = null;      // {pin, token}
   var state = null;
@@ -2442,7 +2443,7 @@
       var who = party.actor ? party.actor.name : "Somebody";
       if (!revealed) {
         text = party.name || "";
-        help = who + ": back to the telly! Ask yes or no questions to work out who you are. " + party.got + " got, " + party.passed + " passed.";
+        help = who + ": back to the telly! Ask yes or no questions to work out who you are. Name " + party.at + " of " + party.of + " · " + party.got + " got, " + party.passed + " passed.";
       } else {
         text = who + " got " + party.got + (party.got === 1 ? " name" : " names");
         help = party.got ? "That is " + (party.got * party.each).toLocaleString("en-GB") + " points." : "Better luck next turn.";
@@ -2509,7 +2510,7 @@
         : kind === "likely" || kind === "rather" ? "Count the votes" : "Show the answer";
     }
   }
-  // Heads up: the name dims after a while, so a glance over the shoulder gives nothing away.
+  // Who am I?: the name dims after a while, so a glance over the shoulder gives nothing away.
   var headsTimer = null;
   function drawHeads(party, revealed) {
     var row = el("buzzrow"), q = el("qtext");
@@ -3178,6 +3179,7 @@
       else if (round.kind === "likely") add(text, "p", "r", "No right answer: the room votes.");
       else if (round.kind === "rather") add(text, "p", "r", q.a.join("  or  "));
       else if (round.kind === "niche") add(text, "p", "r", "Everyone types an answer, and you pick the most niche.");
+      else if (round.kind === "headsup") add(text, "p", "r", "One of the names. Each player gets up to eight.");
       else if (round.kind === "charades") add(text, "p", "r", q.hint ? "The clue: " + q.hint : "Acted out, with no clue.");
       else if (round.kind === "closest") add(text, "p", "r", "Answer: " + q.n + (q.unit ? " " + q.unit : ""));
       else if (round.kind === "bluff") add(text, "p", "r", "Real answer: " + q.a[0] + (q.d && q.d.length ? " · Fakes: " + q.d.join(" · ") : ""));
@@ -3274,26 +3276,27 @@
     el("suggest-row").classList.toggle("hidden", kind !== "quiz");
     var buzz = kind === "buzz" || reveal, survey = kind === "survey";
     var emoji = kind === "emoji", closest = kind === "closest", likely = kind === "likely" || kind === "niche" || kind === "rather", bluff = kind === "bluff";
-    var charades = kind === "charades", wager = kind === "wager";
+    var heads = kind === "headsup", charades = kind === "charades" || heads, wager = kind === "wager";
     el("buzz-fields").classList.toggle("hidden", !(buzz || bluff));
     el("b-help").textContent = bluff
       ? "The real one. On the night it is mixed in with everyone’s fakes, and they try to pick it out."
       : "It is shouted out, so there are no wrong answers to write. Only your own phone shows this, on the host remote.";
     el("lie-fields").classList.toggle("hidden", !bluff);
     el("num-fields").classList.toggle("hidden", !closest);
-    el("hint-field").classList.toggle("hidden", !(charades || wager));
+    el("hint-field").classList.toggle("hidden", !(charades || wager) || heads);
     el("h-label").textContent = wager ? "The subject, shown while they stake (optional)" : "The clue everyone is told (optional)";
     el("h-hint").placeholder = wager ? "Christmas films" : "A film";
     el("survey-fields").classList.toggle("hidden", !survey);
     el("answers-field").classList.toggle("hidden", buzz || survey || intro || line || closest || likely || bluff || charades);
     el("q-label").textContent = line ? "What is it? (leave blank for a record)" : lyric ? "The line, up to where they take over"
-      : emoji ? "The emojis" : kind === "rather" ? "Would you rather… (both choices, with “or” between them)" : charades ? "What to act out" : ASKS[kind] ? "Question (optional)" : "Question";
+      : emoji ? "The emojis" : kind === "rather" ? "Would you rather… (both choices, with “or” between them)" : heads ? "Who they are (one name; add at least eight for each player)" : charades ? "What to act out" : ASKS[kind] ? "Question (optional)" : "Question";
     el("q-text").placeholder = emoji ? "🏠👦😱🎄"
       : closest ? "How many miles is it from our front door to Grandma’s?"
       : kind === "niche" ? "Name a cheese."
       : kind === "rather" ? "have a nose that honks or feet that squeak"
       : likely ? "Who is most likely to fall asleep before the King’s speech?"
       : bluff ? "What is a tittle?"
+      : heads ? "Paddington Bear"
       : charades ? "Dad untangling the fairy lights"
       : wager ? "In Home Alone, where is the family flying to for Christmas?"
       : line ? "The year we moved to this house"
@@ -4382,7 +4385,7 @@
     testedUri = q.song && q.song.uri ? { key: songKey(), uri: q.song.uri } : null;
     var kind = current().kind;
     var spoken = kind === "buzz" || kind === "intro" || kind === "reveal" || kind === "timeline" ||
-      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "niche" || kind === "rather" || kind === "charades";
+      kind === "bluff" || kind === "closest" || kind === "likely" || kind === "niche" || kind === "rather" || kind === "charades" || kind === "headsup";
     el("y-year").value = q.year || "";
     el("n-answer").value = q.n == null ? "" : q.n;
     el("n-unit").value = q.unit || "";
@@ -4459,6 +4462,7 @@
       if (!text) text = ASKS[kind];
     }
     if (!text) return problem(kind === "timeline" ? "Say what it is, or name a song." : kind === "emoji" ? "Put the emojis in first."
+      : kind === "headsup" ? "Type the name first."
       : kind === "charades" ? "Say what is to be acted out." : "Write the question first.");
     var question;
     if (kind === "timeline") {
@@ -4493,7 +4497,7 @@
       question = { q: text, a: [real], c: 0 };
       var fakes = [el("d-0").value.trim(), el("d-1").value.trim()].filter(function (x) { return x; });
       if (fakes.length) question.d = fakes;
-    } else if (kind === "charades") {
+    } else if (kind === "charades" || kind === "headsup") {
       question = { q: text, a: [text], c: 0 };
     } else {
     var answers = [], right = null;
