@@ -367,8 +367,11 @@
     font-family: var(--font-display); font-size: clamp(1.2rem, 2.4vw, 1.8rem); color: var(--mustard);
     transition: opacity .25s ease;
   }
-  /* YouTube writes the video's title across the top as it starts, which would give the answer away. */
-  .vtop { position: absolute; inset: 0 0 auto 0; height: max(64px, 15%); background: #2a0b30; }
+  /* YouTube writes the video's title across the top, and its own link across the foot. Its player
+     is made taller than the frame, so both fall outside it. A widescreen picture stays whole: the
+     extra height is only the black bands YouTube puts above and below it. */
+  .vframe #vplayer iframe, .vframe #juke-player iframe { top: -80px; bottom: auto; height: calc(100% + 160px); }
+  .vtop { display: none; }
   .vcover.gone { opacity: 0; pointer-events: none; }
   /* What happens next?: the picture holds where it stopped, with the question across the bottom. */
   .vcover.peek { inset: auto 0 0 0; padding: 10px 16px; background: rgba(42, 11, 48, .82); font-size: clamp(1.1rem, 2vw, 1.5rem); }

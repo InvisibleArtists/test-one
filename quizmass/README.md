@@ -781,6 +781,15 @@ and *Save PDF* (the same picture as a one-page PDF). Nothing is uploaded.
 The breakdown lives with the game in memory, so it does not survive a
 restart of the site.
 
+## No title over a YouTube video
+
+YouTube's player writes the video's title across the top and "Watch on
+YouTube" across the foot, and has no setting to turn them off. On the telly
+its player is made 160px taller than the frame it sits in (`.vframe` in
+`host.html`), so both strips fall outside the frame. A widescreen video
+keeps its whole picture. A square or upright one loses a little off its top
+and bottom.
+
 ## Streaks
 
 A player who reaches twelve right answers in a row (and every twelve after
